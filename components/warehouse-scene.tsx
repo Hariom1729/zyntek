@@ -167,10 +167,14 @@ export default function WarehouseScene({onUnavailable,onReady}:{onUnavailable:(v
     if(!host)return;
     let renderer:THREE.WebGLRenderer;
     try {
-      renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,failIfMajorPerformanceCaveat:true,powerPreference:'low-power'});
+      renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,powerPreference:'low-power'});
     } catch {
-      onUnavailable(true);
-      return;
+      try {
+        renderer=new THREE.WebGLRenderer({alpha:true,antialias:false});
+      } catch {
+        onUnavailable(true);
+        return;
+      }
     }
     const initialDark=document.documentElement.dataset.theme==='dark';
     const environment=new THREE.Scene();

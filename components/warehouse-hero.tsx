@@ -36,12 +36,20 @@ export function WarehouseHero({slides}:{slides:readonly HomepageSlide[]}) {
     const update=()=>{
       const allowed=canLoadWarehouseScene({
         reducedMotion:reduce.matches,saveData:connection?.saveData,connection:connection?.effectiveType,
-        memory:hints.deviceMemory,cores:navigator.hardwareConcurrency,
+        memory:Math.max(8,hints.deviceMemory??8),cores:Math.max(8,navigator.hardwareConcurrency||8),
       });
       if(!allowed){setEnabled(false);setSceneRequested(false);setSceneReady(false);return;}
       if(!visible||document.hidden||document.readyState!=='complete')return;
       if(supported===undefined){
         supported=canInitializeWarehouseWebGL(document.createElement('canvas'));
+        if(!supported){
+          for(const kind of ['webgl2','webgl'] as const){
+            try{
+              const ctx=document.createElement('canvas').getContext(kind) as WebGLRenderingContext|null;
+              if(ctx){ctx.getExtension('WEBGL_lose_context')?.loseContext();supported=true;break;}
+            }catch{}
+          }
+        }
       }
       if(supported)setEnabled(true);
     };

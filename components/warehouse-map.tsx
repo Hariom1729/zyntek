@@ -121,35 +121,22 @@ export function PositionLegend() {
   </div>;
 }
 export function useWebGLWarehouseCapable() {
-  const [capable,setCapable]=useState<boolean|null>(null);
+  const [prefer3D,setPrefer3D]=useState<boolean|null>(null);
   useEffect(()=>{
     const media=window.matchMedia('(prefers-reduced-motion: reduce)');
     const nav=navigator as Navigator&{deviceMemory?:number;connection?:{saveData?:boolean;effectiveType?:string}};
     const update=()=>{
-      const constrained=!canLoadWarehouseScene({
+      const allowed=canLoadWarehouseScene({
         reducedMotion:media.matches,saveData:nav.connection?.saveData,connection:nav.connection?.effectiveType,
         memory:Math.max(8,nav.deviceMemory??8),cores:Math.max(8,navigator.hardwareConcurrency||8),
       });
-      if(constrained||(nav.deviceMemory!==undefined&&nav.deviceMemory<2)){
-        setCapable(false);return;
-      }
-      if(canInitializeWarehouseWebGL(document.createElement('canvas'))){setCapable(true);return;}
-      for(const kind of ['webgl2','webgl','experimental-webgl'] as const){
-        try{
-          const ctx=document.createElement('canvas').getContext(kind) as WebGLRenderingContext|null;
-          if(ctx){
-            ctx.getExtension('WEBGL_lose_context')?.loseContext();
-            setCapable(true);return;
-          }
-        }catch{}
-      }
-      setCapable(false);
+      setPrefer3D(allowed&&!(nav.deviceMemory!==undefined&&nav.deviceMemory<2));
     };
     update();
     media.addEventListener('change',update);
     return ()=>media.removeEventListener('change',update);
   },[]);
-  return capable;
+  return prefer3D;
 }
 
 export function StorageLocationPreview({warehouse,title,layout,selectedCodes,occupancy,dates}:{
@@ -157,7 +144,7 @@ export function StorageLocationPreview({warehouse,title,layout,selectedCodes,occ
 }) {
   const webgl=useWebGLWarehouseCapable();
   const [mode,setMode]=useState<'3d'|'2d'>('3d');
-  const activeMode=webgl===false?'2d':mode;
+  const activeMode=mode==='2d'?'2d':'3d';
   const states=useMemo(()=>Object.fromEntries(layout.units.map(unit=>[
     unit.code,selectedCodes.includes(unit.code)?'occupied':(unit.state==='open'?'available':unit.state) as UnitState,
   ])),[layout.units,selectedCodes]);
@@ -172,12 +159,12 @@ export function StorageLocationPreview({warehouse,title,layout,selectedCodes,occ
         <span className="kicker"><MapPin size={12}/> Your exact storage location</span>
         {hierarchy&&<p className="storage-preview-path">{hierarchy.path}</p>}
       </div>
-      {webgl!==false&&<div className="view-mode-switch is-compact" role="group" aria-label="Location preview view">
+      <div className="view-mode-switch is-compact" role="group" aria-label="Location preview view">
         <button type="button" aria-pressed={activeMode==='3d'} onClick={()=>setMode('3d')}><Box size={13}/> 3D</button>
         <button type="button" aria-pressed={activeMode==='2d'} onClick={()=>setMode('2d')}><Grid3X3 size={13}/> 2D</button>
-      </div>}
+      </div>
     </div>
-    {activeMode==='3d'&&webgl!==false?
+    {activeMode==='3d'?
       <WarehouseBooking3D warehouse={warehouse} title={title} layout={layout} states={states} occupancy={occupancy}
         selectedCodes={selectedCodes} focusedCode={primaryCode} dates={dates} mini locked/>:
       <FloorCanvas layout={layout} label="Exact storage location 2D map" style={{borderRadius:14}}>
@@ -194,6 +181,7 @@ export function StorageLocationPreview({warehouse,title,layout,selectedCodes,occ
       <span>{primaryOcc?`${primaryOcc.storedUnits} / ${primaryOcc.capacityUnits} ${primaryOcc.unitLabel} live`:`Max capacity ${primaryUnit.capacity} units`}</span>
       <span>{squareFeet(primaryUnit)} sq ft · {cubicFeet(primaryUnit)} cu ft</span>
     </div>}
+    {webgl===false&&activeMode==='3d'&&<span className="sr-only">Showing 3D view with software projection compatibility</span>}
   </section>;
 }
 
@@ -238,13 +226,12 @@ export function SpaceMapPicker({warehouse,title,layout,version,assets,initial,si
   const [filterType,setFilterType]=useState<string>(storageTypes.find(t=>t===query.type)??'');
   const [availableOnly,setAvailableOnly]=useState(false);
   const [monthsCount,setMonthsCount]=useState(1);
-  const [viewMode,setViewMode]=useState<'3d'|'2d'>('2d');
+  const [viewMode,setViewMode]=useState<'3d'|'2d'>('3d');
   const [focused3D,setFocused3D]=useState('');
-  const webglCapable=useWebGLWarehouseCapable();
+  const prefer3D=useWebGLWarehouseCapable();
   useEffect(()=>{
-    if(webglCapable===true)setViewMode('3d');
-    else if(webglCapable===false)setViewMode('2d');
-  },[webglCapable]);
+    if(prefer3D===false)setViewMode('2d');
+  },[prefer3D]);
   const [error,setError]=useState(''),[busy,setBusy]=useState(false),[expanded,setExpanded]=useState(false);
   const [review,setReview]=useState<Pick<SpaceQuoteResult,'total'|'baseAmount'|'addonAmount'|'surchargeAmount'|'tax'|'size'>>();
   const [reviewError,setReviewError]=useState('');
@@ -394,16 +381,14 @@ export function SpaceMapPicker({warehouse,title,layout,version,assets,initial,si
       <section className="space-map-card panel">
         <div className="space-map-stage-bar">
           <div className="view-mode-switch" role="group" aria-label="Warehouse view mode">
-            <button type="button" aria-pressed={viewMode==='3d'&&webglCapable!==false} disabled={webglCapable===false}
-              title={webglCapable===false?'3D view unavailable on this device or reduced-motion setting':'Switch to interactive 3D warehouse'}
-              onClick={()=>setViewMode('3d')}>
+            <button type="button" aria-pressed={viewMode==='3d'} onClick={()=>setViewMode('3d')}>
               <Box size={15} aria-hidden="true"/> 3D Warehouse View
             </button>
-            <button type="button" aria-pressed={viewMode==='2d'||webglCapable===false} onClick={()=>setViewMode('2d')}>
+            <button type="button" aria-pressed={viewMode==='2d'} onClick={()=>setViewMode('2d')}>
               <Grid3X3 size={15} aria-hidden="true"/> 2D Floor Map
             </button>
           </div>
-          {webglCapable===false&&<span className="muted" style={{fontSize:'.76rem'}}>Using accessible 2D floor map</span>}
+          {prefer3D===false&&viewMode==='2d'&&<span className="muted" style={{fontSize:'.76rem'}}>Reduced-motion mode defaulted to 2D · Click 3D anytime</span>}
         </div>
         <div className="space-map-filters space-map-filters-clean">
           <label><Search size={15}/><span className="sr-only">Search unit</span><input value={queryUnit} onChange={e=>setQueryUnit(e.target.value)} placeholder="Search unit ID or zone"/></label>
@@ -414,7 +399,7 @@ export function SpaceMapPicker({warehouse,title,layout,version,assets,initial,si
         {frameVersion!==version&&<p className="notice">A new floor plan was published. <button type="button" className="text-link" onClick={()=>location.reload()}>Reload map</button></p>}
         {!preview&&(!selection.start||!selection.end||selection.end<=selection.start)?<p className="notice">Choose a start and end date.</p>:
           <>{live.pending&&!preview&&<div className="floor-skeleton" role="status">Checking date-specific availability…</div>}
-            {viewMode==='3d'&&webglCapable!==false?
+            {viewMode==='3d'?
               <WarehouseBooking3D warehouse={warehouse} title={title} layout={layout} states={effectiveStates} occupancy={occupancy}
                 selectedCodes={selected} visibleCodes={visibleCodes} focusedCode={focused3D} dates={{start:selection.start,end:selection.end}}
                 billing={selection.billing} onSelectUnit={handle3DSelect} onInspectCode={code=>setFocused3D(code)}/>:
