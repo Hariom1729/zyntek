@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {canInitializeWarehouseWebGL,canLoadWarehouseScene} from '../lib/warehouse-hero-policy';
+import {canAutoAdvance,SLIDE_INTERVAL_MS,wrapSlide} from '../lib/slideshow-policy';
+import {HERO_SLIDES,OPERATIONS_SLIDES,homepageHeroSlides} from '../lib/hero-media';
+import existingCatalogue from '../lib/stock-photography.json';
+import {readFile} from 'node:fs/promises';
+
+test('warehouse hero preserves the photo on motion-reduced, data-saving and constrained devices',()=>{
+  const desktop={reducedMotion:false,saveData:false,connection:'4g',memory:8,cores:8};
+  assert.equal(canLoadWarehouseScene(desktop),true);
+  assert.equal(canLoadWarehouseScene({...desktop,reducedMotion:true}),false);
+  assert.equal(canLoadWarehouseScene({...desktop,saveData:true}),false);
+  for(const connection of ['slow-2g','2g','3g'])assert.equal(canLoadWarehouseScene({...desktop,connection}),false);
+  assert.equal(canLoadWarehouseScene({...desktop,memory:4}),false);
+  assert.equal(canLoadWarehouseScene({...desktop,cores:2}),false);
+  assert.equal(canLoadWarehouseScene({reducedMotion:false}),true);
+});
+
+test('warehouse hero detects missing WebGL and releases a successful probe',()=>{
+  assert.equal(canInitializeWarehouseWebGL({getContext:()=>null}),false);
+  assert.equal(canInitializeWarehouseWebGL({getContext:()=>{throw new Error('WebGL is disabled');}}),false);
+  let released=false;
+  const canvas={getContext:()=>({getExtension:()=>({loseContext:()=>{released=true;}})})};
+  assert.equal(canInitializeWarehouseWebGL(canvas),true);
+  assert.equal(released,true);
+});
+
+test('manual previous, next and direct navigation wrap within each photo set',()=>{
+  for(const count of [HERO_SLIDES.length,OPERATIONS_SLIDES.length]){
+    assert.equal(wrapSlide(0-1,count),count-1);
+    assert.equal(wrapSlide(count-1+1,count),0);
+    assert.equal(wrapSlide(3,count),3);
+    assert.equal(wrapSlide(count*2+2,count),2);
+  }
+  assert.equal(wrapSlide(-1,0),0);
+});
+
+test('photo autoplay runs every 5.5 seconds only when the slideshow is visible and eligible',()=>{
+  assert.equal(SLIDE_INTERVAL_MS,5500);
+  const ready={playing:true,active:true,visible:true,reducedMotion:false,hovered:false,focused:false,loading:false,count:6};
+  assert.equal(canAutoAdvance(ready),true);
+  for(const flag of ['playing','active','visible','reducedMotion','hovered','focused','loading'] as const)
+    assert.equal(canAutoAdvance({...ready,[flag]:!ready[flag]}),false,flag);
+  assert.equal(canAutoAdvance({...ready,count:1}),false);
+});
+
+test('homepage showcases use distinct media and keep a unique configured hero image',async()=>{
+  assert.equal(HERO_SLIDES.length,6);
+  assert.equal(OPERATIONS_SLIDES.length,8);
+  const slides=[...HERO_SLIDES,...OPERATIONS_SLIDES];
+  assert.equal(new Set(slides.map(slide=>slide.src)).size,slides.length);
+  const sources=await readFile('public/photography/home-showcase/SOURCES.md','utf8');
+  const sourcePages=[...sources.matchAll(/https:\/\/www\.pexels\.com\/photo\/\d+\//g)].map(match=>match[0]);
+  assert.equal(new Set(sourcePages).size,slides.length);
+  for(const source of sourcePages)assert.ok(!existingCatalogue.some(image=>image.source===source));
+  const configured={src:'/uploads/facility.webp',alt:'A dispatch floor'};
+  assert.equal(homepageHeroSlides(configured)[0].src,configured.src);
+  assert.equal(homepageHeroSlides(configured,[configured.src])[0].src,HERO_SLIDES[0].src);
+  assert.equal(homepageHeroSlides({src:OPERATIONS_SLIDES[0].src,alt:'Duplicate'})[0].src,HERO_SLIDES[0].src);
+});

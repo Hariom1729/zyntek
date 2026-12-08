@@ -1,0 +1,327 @@
+'use client';
+import {useEffect,useRef,useState,type CSSProperties,type ReactNode} from 'react';
+import {ArrowRight,Check,ChevronUp,Circle,Clock3,LocateFixed,Lock,Minus,Plus,Search,ShieldAlert,Warehouse,X} from 'lucide-react';
+import {asDate,cubicFeet,indiaDate,inr,iso,squareFeet,statusLabel,storageTypes,typeLabel,type Layout,type Position,type Selection,type StorageRequirements,type UnitState} from '@/lib/space-shared';
+import {post} from './interactive';
+import type {Visual} from '@/lib/visuals';
+import type {SpaceQuoteResult} from '@/lib/warehouse-spaces';
+
+export type MapAssets={background?:Visual;images?:Record<string,Visual>};
+export type Snapshot={version:number;states:Record<string,UnitState>;closed:boolean};
+export type HoldView={id:string;warehouse:string;start:string;end:string;expiresAt:string;state:string;selection:Selection;bookingKey?:string};
+const legendStates:UnitState[]=['available','held','occupied','maintenance','reserved'];
+const money=(rupees:number)=>inr(Math.round(rupees*100));
+const journeySteps=['Dates & Map','Summary & Details','Payment','Confirmation'];
+export function BookingJourneyStepper({currentStep}:{currentStep:number}) {
+  const stage=currentStep<=5?1:currentStep<=8?2:currentStep===9?3:4;
+  return <nav className="journey-stepper panel" aria-label="Warehouse booking progress">
+    <ol>{journeySteps.map((label,index)=>{
+      const stepNum=index+1;
+      const done=stepNum<stage,active=stepNum===stage;
+      return <li key={label} className={done?'done':active?'active':''} aria-current={active?'step':undefined}>
+        <span>{done?<Check size={12}/>:stepNum}</span><strong>{label}</strong>
+      </li>;
+    })}</ol>
+  </nav>;
+}
+export async function spaceGet<T>(path:string,signal?:AbortSignal):Promise<T>{
+  const result=await fetch('/api/warehouses/'+path,{cache:'no-store',signal});
+  if(!result.ok)throw Error((await result.json().catch(()=>null))?.error??'The warehouse could not be loaded.');
+  return result.json();
+}
+export const roomUrl=(warehouse:string,kind:string,start:string,end:string)=>warehouse+'/'+kind+'?'+new URLSearchParams({start,end});
+export function useLiveSpaces(warehouse:string,start:string,end:string,initial?:Snapshot,admin=false) {
+  const [snapshot,setSnapshot]=useState(initial),[pending,setPending]=useState(!initial),[connection,setConnection]=useState('Connecting'),[error,setError]=useState('');
+  const pathname=(kind:string)=>roomUrl(warehouse,kind,start,end)+(admin?'&staff=1':'');
+  useEffect(()=>{
+    if(!start||!end||end<=start)return;
+    const controller=new AbortController();
+    setPending(true);setError('');setConnection('Connecting');
+    let source:EventSource|undefined;
+    spaceGet<Snapshot>(pathname('availability'),controller.signal).then(value=>{
+      if(controller.signal.aborted)return;
+      setSnapshot(value);setPending(false);
+      source=new EventSource('/api/warehouses/'+pathname('stream'));
+      source.onopen=()=>setConnection('Live');
+      source.addEventListener('availability',message=>{
+        const next=JSON.parse(message.data) as Snapshot;
+        setSnapshot(next);setPending(false);setConnection('Live');
+      });
+      source.onerror=()=>setConnection('Reconnecting');
+    }).catch(error=>{if(!controller.signal.aborted){setError(error.message);setPending(false);setConnection('Unavailable');}});
+    return ()=>{controller.abort();source?.close();};
+  },[warehouse,start,end,admin]);
+  async function refresh(){if(start&&end&&end>start)setSnapshot(await spaceGet<Snapshot>(pathname('availability')));}
+  return {snapshot,pending,connection,error,refresh};
+}
+export function FloorCanvas({layout,background,children,style,label='Warehouse floor plan'}:{layout:Layout;background?:Visual;children:ReactNode;style?:CSSProperties;label?:string}) {
+  const [zoom,setZoom]=useState(1);
+  const view=useRef<HTMLDivElement>(null);
+  const pan=useRef<{id:number;x:number;y:number;left:number;top:number}|null>(null);
+  const [panning,setPanning]=useState(false);
+  function change(amount:number){setZoom(value=>Math.max(.6,Math.min(2.5,Math.round((value+amount)*100)/100)));}
+  return <div className="floor-shell" style={style}>
+    <div className="floor-tools" role="group" aria-label="Map view controls">
+      <div className="floor-zoom"><button aria-label="Zoom out" title="Zoom out" type="button" onClick={()=>change(-.2)} disabled={zoom<=.6}><Minus size={16}/></button>
+      <span aria-live="polite">{Math.round(zoom*100)}%</span><button aria-label="Zoom in" title="Zoom in" type="button" onClick={()=>change(.2)} disabled={zoom>=2.5}><Plus size={16}/></button></div>
+      <button type="button" aria-label="Reset map view" title="Reset map view" className="floor-reset" onClick={()=>{setZoom(1);view.current?.scrollTo({left:0,top:0});}}><LocateFixed size={16}/></button>
+    </div>
+    <div ref={view} className={'floor-viewport'+(panning?' is-panning':'')} role="region" aria-label={label} tabIndex={0}
+      onWheel={event=>{if(event.ctrlKey||event.metaKey){event.preventDefault();change(event.deltaY<0?.15:-.15);}}}
+      onPointerDown={event=>{
+        if(event.pointerType!=='mouse'||event.button!==0||(event.target as HTMLElement).closest('button,[data-map-item]'))return;
+        const element=event.currentTarget;
+        pan.current={id:event.pointerId,x:event.clientX,y:event.clientY,left:element.scrollLeft,top:element.scrollTop};
+        element.setPointerCapture(event.pointerId);setPanning(true);
+      }}
+      onPointerMove={event=>{
+        const point=pan.current;if(!point||point.id!==event.pointerId)return;
+        event.currentTarget.scrollLeft=point.left+point.x-event.clientX;
+        event.currentTarget.scrollTop=point.top+point.y-event.clientY;
+      }}
+      onLostPointerCapture={()=>{pan.current=null;setPanning(false);}}
+      onPointerUp={()=>{pan.current=null;setPanning(false);}}
+      onKeyDown={event=>{
+        if(event.target!==event.currentTarget)return;
+        if(event.key==='+'||event.key==='='){change(.2);event.preventDefault();}
+        if(event.key==='-'){change(-.2);event.preventDefault();}
+      }}>
+      <div className="floor-scroll-area" style={{width:layout.width*zoom,height:layout.height*zoom}}>
+        <div className="floor-plane" style={{width:layout.width,height:layout.height,transform:'scale('+zoom+')'}}>
+          {background&&<img className="floor-plan-image" src={background.src} alt={background.alt} draggable={false}/>}
+          {children}
+        </div>
+      </div>
+    </div>
+  </div>;
+}
+export function FloorAreas({layout}:{layout:Layout}) {
+  return layout.areas.map(area=><div key={area.id} className={'floor-area area-'+area.kind} style={{
+    left:area.x,top:area.y,width:area.w,height:area.h,transform:'rotate('+area.rotation+'deg)','--area-color':area.color,
+  } as CSSProperties}><span>{area.label}</span></div>);
+}
+function StateIcon({state,size=11}:{state:UnitState|'selected';size?:number}) {
+  if(state==='selected')return <Check size={size} strokeWidth={2.5} aria-hidden="true"/>;
+  if(state==='held')return <Clock3 size={size} aria-hidden="true"/>;
+  if(state==='occupied')return <Lock size={size} aria-hidden="true"/>;
+  if(state==='maintenance')return <X size={size} strokeWidth={2.4} aria-hidden="true"/>;
+  if(state==='reserved')return <ShieldAlert size={size} aria-hidden="true"/>;
+  return <Circle size={Math.max(9,size-1)} aria-hidden="true"/>;
+}
+export function PositionLegend() {
+  return <div className="floor-legend" aria-label="Position statuses">
+    {(['available','selected','held','occupied','maintenance','reserved'] as const).map(state=><span key={state}><i className={'state-'+state}><StateIcon state={state} size={10}/></i>{state==='selected'?'Selected':statusLabel[state]}</span>)}
+  </div>;
+}
+type ViewUnit=Position&{status:UnitState};
+function SpaceFacts({unit,dates,image}:{unit:ViewUnit;dates:{start:string;end:string};image?:Visual}) {
+  return <div className="space-facts">
+    {image&&<img src={image.src} alt={image.alt}/>}
+    <div className="space-facts-heading"><div><span className="kicker">{unit.zone||'Warehouse floor'}</span><strong>{unit.code}</strong></div><span className={'space-status state-'+unit.status}>{statusLabel[unit.status]}</span></div>
+    <p>{typeLabel[unit.type]} · {unit.width} × {unit.length} × {unit.height} ft</p>
+    <dl><div><dt>Area</dt><dd>{squareFeet(unit)} sq ft</dd></div><div><dt>Volume</dt><dd>{cubicFeet(unit)} cu ft</dd></div>
+      <div><dt>Capacity</dt><dd>{unit.capacity} units</dd></div><div><dt>Max weight</dt><dd>{unit.weight} kg</dd></div>
+      <div><dt>Monthly</dt><dd>{money(unit.monthly)}</dd></div><div><dt>Daily</dt><dd>{unit.daily!=null?money(unit.daily):'Monthly only'}</dd></div></dl>
+    <p className="muted">{dates.start} to {dates.end}</p>
+    {!!unit.features.length&&<div className="space-tags">{unit.features.map(value=><span key={value}>{value}</span>)}</div>}
+  </div>;
+}
+const nextDay=(date:string,days=1)=>iso(new Date(asDate(date).getTime()+days*86400_000));
+export function HoldCountdown({expiresAt,onExpire}:{expiresAt:string;onExpire?:()=>void}) {
+  const [now,setNow]=useState(Date.now);
+  const done=useRef(false);
+  useEffect(()=>{done.current=false;setNow(Date.now());const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer);},[expiresAt]);
+  const remaining=Math.max(0,Math.ceil((Date.parse(expiresAt)-now)/1000));
+  useEffect(()=>{if(remaining===0&&!done.current){done.current=true;onExpire?.();}},[remaining,onExpire]);
+  return <span className={'hold-clock'+(remaining<=60?' urgent':'')} aria-label={remaining?'Hold expires in '+remaining+' seconds':'Hold expired'}>
+    {remaining?String(Math.floor(remaining/60)).padStart(2,'0')+':'+String(remaining%60).padStart(2,'0'):'Expired'}
+  </span>;
+}
+const emptyReq:StorageRequirements={pallets:0,bins:0,shelves:0,lockers:0,racks:0,sqft:0,cuft:0};
+export function SpaceMapPicker({warehouse,title,layout,version,assets,initial,signedIn,query,preview=false}:{warehouse:string;title:string;layout:Layout;version:number;assets:MapAssets;initial?:HoldView|null;signedIn:boolean;query:Record<string,string|undefined>;preview?:boolean}) {
+  const defaultStart=nextDay(indiaDate()),defaultEnd=nextDay(defaultStart);
+  const initialStart=typeof query.start==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(query.start)&&Number.isFinite(Date.parse(query.start))?query.start:defaultStart;
+  const initialEnd=typeof query.end==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(query.end)&&Number.isFinite(Date.parse(query.end))?query.end:initialStart===defaultStart?defaultEnd:nextDay(initialStart);
+  const initialQuantity=Number(query.quantity);
+  const defaultSelection:Selection={start:initialStart,end:initialEnd,billing:query.billing==='custom'?'custom':'daily',
+    codes:[],count:Number.isInteger(initialQuantity)&&initialQuantity>0&&initialQuantity<=100000?initialQuantity:0,weight:0,category:'',
+    requirement:undefined,requested:undefined,requirements:emptyReq};
+  const [selection,setSelection]=useState<Selection>(initial?.selection?{...defaultSelection,...initial.selection,requirements:{...emptyReq,...initial.selection.requirements}}:defaultSelection);
+  const [hold,setHold]=useState(initial??null),[activeCode,setActiveCode]=useState(initial?.selection.codes?.[0]??''),[queryUnit,setQueryUnit]=useState('');
+  const [filterType,setFilterType]=useState<string>(storageTypes.find(t=>t===query.type)??'');
+  const [availableOnly,setAvailableOnly]=useState(false);
+  const [monthsCount,setMonthsCount]=useState(1);
+  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[expanded,setExpanded]=useState(false);
+  const [review,setReview]=useState<Pick<SpaceQuoteResult,'total'|'baseAmount'|'addonAmount'|'surchargeAmount'|'tax'|'size'>>();
+  const [reviewError,setReviewError]=useState('');
+  const dialog=useRef<HTMLDialogElement>(null);
+  const live=useLiveSpaces(warehouse,preview?'':selection.start,preview?'':selection.end);
+  const states=live.snapshot?.states??{};
+  const frameVersion=live.snapshot?.version??version;
+  const selected=selection.codes;
+  const getState=(unit:Position):UnitState=>states[unit.code]??(preview&&unit.state==='open'?'available':unit.state==='open'?'unavailable':unit.state);
+  const inspectedCode=selected.includes(activeCode)?activeCode:(selected.at(-1)??'');
+  const viewing=inspectedCode?layout.units.find(unit=>unit.code===inspectedCode):undefined;
+  const visible=layout.units.filter(unit=>{
+    const state=getState(unit);
+    return (selected.includes(unit.code)||(!availableOnly||state==='available'))&&(!filterType||unit.type===filterType)&&
+      (!queryUnit||[unit.code,unit.zone,typeLabel[unit.type]].some(value=>value.toLowerCase().includes(queryUnit.toLowerCase())));
+  });
+  const req=selection.requirements??emptyReq;
+  const durationDays=selection.start&&selection.end&&selection.end>selection.start?Math.round((Date.parse(selection.end)-Date.parse(selection.start))/86400_000):0;
+
+  useEffect(()=>{
+    if(!hold?.id||preview||hold.state!=='held'){setReview(undefined);setReviewError('');return;}
+    let ignore=false;
+    setReviewError('');
+    post('warehouses/holds/'+hold.id+'/price',{}).then(result=>{if(!ignore)setReview(result.quote);})
+      .catch(error=>{if(!ignore){setReview(undefined);setReviewError(error.message);}});
+    return()=>{ignore=true;};
+  },[hold,preview]);
+
+  async function syncSelection(nextSelection:Selection) {
+    if(frameVersion!==version){setError('The floor plan has changed. Reload before choosing positions.');return;}
+    if(preview){setSelection(nextSelection);return;}
+    if(!signedIn){setSelection(nextSelection);if(nextSelection.codes.length)setError('Sign in to hold your positions. The selected dates will be kept.');return;}
+    if(!nextSelection.codes.length&&!hold){setSelection(nextSelection);return;}
+    setBusy(true);setError('');
+    try {
+      const result=await post('warehouses/'+warehouse+'/hold',{selection:nextSelection,hold:hold?.id});
+      setHold(result);setSelection(nextSelection);await live.refresh();
+    }catch(error){setError((error as Error).message);void live.refresh().catch(()=>{});}
+    finally{setBusy(false);}
+  }
+
+  async function setUnits(codes:string[]) {
+    if(codes.length)setActiveCode(codes.at(-1)!);
+    await syncSelection({...selection,codes});
+  }
+
+  async function changeDates(next:Partial<Selection>) {
+    if(busy)return;
+    setBusy(true);setError('');
+    try {
+      if(hold&&!preview)await post('warehouses/holds/'+hold.id+'/release',{});
+      setHold(null);setActiveCode('');setSelection(current=>({...current,...next,codes:[]}));
+    }catch(error){setError((error as Error).message);}
+    finally{setBusy(false);}
+  }
+
+  async function updateRequirements(patch:Partial<Selection>,reqPatch?:Partial<StorageRequirements>) {
+    const nextSel:Selection={
+      ...selection,
+      ...patch,
+      requirements:reqPatch?{...(selection.requirements??emptyReq),...reqPatch}:selection.requirements,
+    };
+    if(hold&&!preview&&nextSel.codes.length){
+      await syncSelection(nextSel);
+    } else {
+      setSelection(nextSel);
+    }
+  }
+
+  const clearExpired=()=>{setHold(null);setActiveCode('');setSelection(state=>({...state,codes:[]}));setError('Your ten-minute hold ended. Select positions again.');void live.refresh().catch(()=>{});};
+  const resumeParams=new URLSearchParams({start:selection.start,end:selection.end});
+  if(selection.count>0)resumeParams.set('quantity',String(selection.count));
+  if(filterType)resumeParams.set('type',filterType);
+  if(selection.billing==='custom')resumeParams.set('billing','custom');
+  const resume='/warehouse-booking/'+warehouse+'/map?'+resumeParams;
+  const total=review?.total;
+
+  const details=<>
+    <div className="space-summary-title"><div><span className="kicker">Selected units</span><h2>{selected.length} {selected.length===1?'position':'positions'}</h2></div>{hold&&<HoldCountdown expiresAt={hold.expiresAt} onExpire={clearExpired}/>}</div>
+    <p>{title} · {selection.start} to {selection.end} ({durationDays}d)</p>
+    {selected.length>0?<ul className="selected-positions">{selected.map(code=><li key={code}><button type="button" className="text-link" onClick={()=>setActiveCode(code)} style={{width:'auto'}}>{code}</button><button type="button" aria-label={'Remove '+code} disabled={busy} onClick={()=>setUnits(selected.filter(value=>value!==code))}><X size={14}/></button></li>)}</ul>:<p className="muted">Select an available unit on the map to view specifications and pricing.</p>}
+    {review&&<dl className="space-review-list space-map-price">
+      <div><dt>Storage</dt><dd>{inr(review.baseAmount)}</dd></div>
+      {review.addonAmount>0&&<div><dt>Add-ons</dt><dd>{inr(review.addonAmount)}</dd></div>}
+      {review.surchargeAmount>0&&<div><dt>Handling &amp; surcharges</dt><dd>{inr(review.surchargeAmount)}</dd></div>}
+      <div><dt>GST</dt><dd>{inr(review.tax)}</dd></div>
+      <div className="space-total"><dt>Total incl. GST</dt><dd>{inr(review.total)}</dd></div>
+    </dl>}
+    {reviewError&&<p className="form-error" role="alert">{reviewError}</p>}
+    {review&&!review.size.sufficient&&<p className="notice">Select additional positions to meet your storage requirements.</p>}
+    {!preview&&(signedIn?(hold&&review?.size.sufficient?<a className="button" href={'/warehouse-booking/checkout?hold='+hold.id}>Continue to checkout <ArrowRight size={17}/></a>:null):<a className="button" href={'/login?next='+encodeURIComponent(resume)}>Sign in to hold positions</a>)}
+    {viewing&&<SpaceFacts unit={{...viewing,status:getState(viewing)}} dates={selection} image={assets.images?.[viewing.code]}/>}
+  </>;
+
+  return <div className="space-picker">
+    {!preview&&<BookingJourneyStepper currentStep={selected.length?5:4}/>}
+    {!preview&&<div className="space-date-panel panel">
+      <div className="space-date-heading"><Warehouse size={20}/><div><h2>{title}</h2><p>Select your dates and storage units below. <a className="text-link" href="/warehouse-booking">Change warehouse</a></p></div><span className={'live-map-status '+(live.connection==='Live'?'connected':'')} role="status">{live.connection}</span></div>
+      <div className="space-fields">
+        <label>Duration mode<select value={selection.billing} disabled={busy} onChange={e=>{
+          const billing=e.target.value as Selection['billing'];
+          if(billing==='monthly'){
+            const end=nextDay(selection.start,monthsCount*30);
+            void changeDates({billing,end});
+          } else {
+            void changeDates({billing});
+          }
+        }}><option value="daily">Daily booking</option><option value="monthly">Monthly booking</option><option value="custom">Custom duration</option></select></label>
+        <label>Start date<input aria-label="Storage start" type="date" min={indiaDate()} value={selection.start} disabled={busy} onChange={e=>{
+          const start=e.target.value;
+          const end=selection.billing==='monthly'?nextDay(start,monthsCount*30):(selection.end<=start?nextDay(start):selection.end);
+          void changeDates({start,end});
+        }}/></label>
+        {selection.billing==='monthly'?<label>Months<select value={monthsCount} disabled={busy} onChange={e=>{
+          const m=Number(e.target.value);setMonthsCount(m);
+          void changeDates({end:nextDay(selection.start,m*30)});
+        }}>{[1,2,3,4,5,6,9,12].map(m=><option key={m} value={m}>{m} {m===1?'month':'months'}</option>)}</select></label>:
+        <label>End date<input aria-label="Storage end" type="date" min={selection.start?nextDay(selection.start):undefined} value={selection.end} disabled={busy} onChange={e=>changeDates({end:e.target.value})}/></label>}
+        <label>Product category<input maxLength={150} value={selection.category} placeholder="e.g. Apparel" onChange={e=>void updateRequirements({category:e.target.value})}/></label>
+      </div>
+      <details className="space-requirements"><summary>Storage requirements (pallets, bins, shelves, area, volume, weight)</summary>
+        <div className="space-fields">
+          <label>Pallets<input type="number" min="0" value={req.pallets||''} placeholder="0" onChange={e=>void updateRequirements({},{pallets:Math.max(0,Math.floor(Number(e.target.value)||0))})}/></label>
+          <label>Bins<input type="number" min="0" value={req.bins||''} placeholder="0" onChange={e=>void updateRequirements({},{bins:Math.max(0,Math.floor(Number(e.target.value)||0))})}/></label>
+          <label>Shelves<input type="number" min="0" value={req.shelves||''} placeholder="0" onChange={e=>void updateRequirements({},{shelves:Math.max(0,Math.floor(Number(e.target.value)||0))})}/></label>
+          <label>Required sq ft<input type="number" min="0" step="0.5" value={req.sqft||''} placeholder="0" onChange={e=>void updateRequirements({},{sqft:Math.max(0,Number(e.target.value)||0)})}/></label>
+          <label>Required cu ft<input type="number" min="0" step="0.5" value={req.cuft||''} placeholder="0" onChange={e=>void updateRequirements({},{cuft:Math.max(0,Number(e.target.value)||0)})}/></label>
+          <label>Estimated qty<input type="number" min="0" value={selection.count||''} placeholder="0" onChange={e=>void updateRequirements({count:Math.max(0,Math.floor(Number(e.target.value)||0))})}/></label>
+          <label>Estimated weight (kg)<input type="number" min="0" value={selection.weight||''} placeholder="0" onChange={e=>void updateRequirements({weight:Math.max(0,Number(e.target.value)||0)})}/></label>
+        </div>
+      </details>
+    </div>}
+    <div className="space-map-layout">
+      <section className="space-map-card panel">
+        <div className="space-map-filters space-map-filters-clean">
+          <label><Search size={15}/><span className="sr-only">Search unit</span><input value={queryUnit} onChange={e=>setQueryUnit(e.target.value)} placeholder="Search unit ID or zone"/></label>
+          <label>Storage type<select value={filterType} onChange={e=>setFilterType(e.target.value)}><option value="">All storage types</option>{storageTypes.map(type=><option value={type} key={type}>{typeLabel[type]}</option>)}</select></label>
+          <label className="inline-label"><input type="checkbox" checked={availableOnly} onChange={e=>setAvailableOnly(e.target.checked)}/> Available only</label>
+        </div>
+        <PositionLegend/>
+        {frameVersion!==version&&<p className="notice">A new floor plan was published. <button type="button" className="text-link" onClick={()=>location.reload()}>Reload map</button></p>}
+        {!preview&&(!selection.start||!selection.end||selection.end<=selection.start)?<p className="notice">Choose a start and end date.</p>:
+          <>{live.pending&&!preview&&<div className="floor-skeleton" role="status">Checking date-specific availability…</div>}
+            <FloorCanvas layout={layout} background={assets.background}>
+              <FloorAreas layout={layout}/>
+              {visible.map(unit=>{
+                const state=getState(unit),on=selected.includes(unit.code);
+                const selectable=on||state==='available'&&(selection.billing!=='daily'||unit.daily!==null||!!layout.typeRules?.some(r=>r.type===unit.type&&r.daily!==null));
+                return <button key={unit.code} className={'floor-unit state-'+(on?'selected':state)} type="button" aria-pressed={on} data-map-item
+                  aria-label={unit.code+' · '+typeLabel[unit.type]+' · '+(on?'Selected':statusLabel[state])} aria-disabled={!selectable||busy||live.pending&&!preview}
+                  style={{left:unit.x,top:unit.y,width:unit.w,height:unit.h,transform:'rotate('+unit.rotation+'deg)'}}
+                  title={unit.code+' · '+typeLabel[unit.type]+' · '+statusLabel[state]}
+                  onClick={()=>{if(on)setActiveCode(unit.code);if(selectable&&!busy&&(!live.pending||preview))void setUnits(on?selected.filter(value=>value!==unit.code):[...selected,unit.code]);}}>
+                  <StateIcon state={on?'selected':state} size={11}/><span>{unit.code}</span></button>;
+              })}
+            </FloorCanvas></>}
+        {!visible.length&&!live.pending&&<p className="empty">No positions match your filters. Try another date range or clear the filters.</p>}
+        {(error||live.error)&&<p className="form-error" role="alert">{error||live.error}</p>}
+      </section>
+      <aside className="panel space-summary space-summary-desktop layer-stack">{details}</aside>
+    </div>
+    <div className="space-mobile-summary">
+      <div className="space-mobile-count"><strong>{selected.length} selected</strong>{total!=null&&<span>{inr(total)}</span>}</div>
+      <div className="actions">
+        <button type="button" className={'button small '+(availableOnly?'':'secondary')} onClick={()=>setAvailableOnly(v=>!v)}>Available only</button>
+        <button type="button" className="button small" onClick={()=>{setExpanded(true);dialog.current?.showModal();}}>View selected units <ChevronUp size={16}/></button>
+      </div>
+    </div>
+    <dialog ref={dialog} className="space-sheet" aria-label="Selected warehouse positions" onClose={()=>setExpanded(false)}>
+      <button type="button" className="sheet-close icon-btn" aria-label="Close selected positions" onClick={()=>dialog.current?.close()}><X size={18}/></button>
+      {expanded&&details}
+    </dialog>
+  </div>;
+}

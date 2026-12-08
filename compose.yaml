@@ -1,0 +1,13 @@
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: zyntek
+      POSTGRES_USER: zyntek
+      POSTGRES_PASSWORD: zyntek-local
+    ports:
+      - "127.0.0.1:54329:5432"
+    volumes:
+      - zyntek-postgres:/var/lib/postgresql/data
+volumes:
+  zyntek-postgres:

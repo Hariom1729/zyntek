@@ -1,0 +1,237 @@
+import {ChatbotWidget} from './assistant-widget';
+import {assistantName} from '@/lib/assistant-language';
+import {speechConfigured} from '@/lib/assistant-speech';
+import Link from 'next/link';
+import {AnimatedCounter,AnimatedHero,EmptyState,ImageFrame,PageTransition,RelatedRail,ScrollReveal,Workflow} from './cinematic';
+import {visuals,type Visual} from '@/lib/visuals';
+import {ArrowUpRight,ArrowRight,Warehouse,Store,TrendingUp,ChevronDown,MapPin,Layers3,ClipboardCheck,Mail,Phone,Search,Grid3X3,ShieldCheck,Clock3} from 'lucide-react';
+import {active,sorted,type Row} from '@/lib/db';
+import {groups} from '@/lib/seed-data';
+import {currentRate,amountINR} from '@/lib/commerce';
+import {indiaDate} from '@/lib/space-shared';
+import {CartAdd,ContactForm,Consent,MobileNav,NavLink,StickyHeader,StorageJump} from './interactive';
+import {ServicesCarousel} from './services-carousel';
+import {SectionNavigation,SiteScroll} from './site-scroll';
+import {ThemeToggle} from './theme-toggle';
+import {HomepageSlideshow} from './homepage-slideshow';
+import {homepageHeroSlides,OPERATIONS_SLIDES} from '@/lib/hero-media';
+export function Brand({site}:{site:Row}) {
+  return <Link className="brand" href="/" aria-label={site.brand+' home'}>{site.logo?<img src={site.logo} alt="" width="38" height="38"/>:<span className="brand-mark"><Layers3 size={20} strokeWidth={2.5}/></span>}<strong>{site.brand}<i>.</i></strong></Link>;
+}
+const navigation=[['Home','/'],['Warehouse Booking','/warehouse-booking'],['Products','/products'],['About','/about'],['Contact','/contact']];
+export function Header({site,signedIn}:{site:Row;signedIn:boolean}) {
+  const drawer=[navigation[0],['Services','/services'],...navigation.slice(1)];
+  return <StickyHeader><div className="shell header-row"><Brand site={site}/><nav aria-label="Main navigation" className="desktop-nav">
+    <NavLink href="/">Home</NavLink><div className="services-menu"><NavLink href="/services">Services <ChevronDown size={13}/></NavLink><div className="menu-panel">{groups.map(g=><Link key={g.key} href={'/'+g.key}><strong>{g.title}</strong><span>{g.description}</span></Link>)}<Link href="/services">Browse all services <ArrowRight size={15}/></Link></div></div>
+    {navigation.slice(1).map(([label,href])=><NavLink key={href} href={href}>{label}</NavLink>)}</nav>
+    <div className="header-actions"><ThemeToggle className="desktop-theme-toggle"/><Link className="login-link" href={signedIn?'/account':'/login'}>{signedIn?'Account':'Login'}</Link><Link className="button small header-cta" href="/warehouse-booking">Book a Slot</Link><MobileNav items={[...drawer,[signedIn?'Account':'Login',signedIn?'/account':'/login'],['Book a Slot','/warehouse-booking']]}/></div>
+  </div></StickyHeader>;
+}
+export function Footer({site}:{site:Row}) {
+  const links=[['Privacy Policy','/privacy-policy'],['Terms','/terms'],['Refund Policy','/refund-policy'],['Shipping Policy','/shipping-policy'],['Cookie Policy','/cookie-policy'],...(site.footerLinks??[]).map((l:Row)=>[l.label,l.url])];
+  return <footer className="footer"><div className="shell footer-grid">
+    <div><Brand site={site}/><p>{site.about}</p></div>
+    <div><strong>Services</strong>{groups.map(g=><Link key={g.key} href={'/'+g.key}>{g.title}</Link>)}<Link href="/products">Products</Link></div>
+    <div><strong>Explore</strong><Link href="/warehouses">Warehouses</Link><Link href="/how-it-works">How it works</Link><Link href="/blog">Resources</Link><Link href="/faq">FAQs</Link><Link href="/about">About</Link></div>
+    <div><strong>Contact</strong><span><MapPin size={15}/> {site.address}</span><a href={'tel:'+site.phone.replace(/\s/g,'')}><Phone size={15}/> {site.phone}</a><a href={'mailto:'+site.email}><Mail size={15}/> {site.email}</a><a href={'https://wa.me/'+site.whatsapp}>WhatsApp</a>{site.gst&&<span>GSTIN {site.gst}</span>}{site.socials?.map((social:Row)=><a key={social.url} href={social.url}>{social.label}</a>)}</div>
+  </div><div className="shell footer-bottom"><span>© {new Date().getFullYear()} {site.brand}</span><div>{links.map(([label,url])=><Link key={url} href={url}>{label}</Link>)}</div></div></footer>;
+}
+export function PublicFrame({site,signedIn,assistant,children,checkoutPage}:{site:Row;signedIn:boolean;assistant:Row|null;children:React.ReactNode;checkoutPage?:boolean;blockEnquiry?:boolean}) {
+  return <><Header site={site} signedIn={signedIn}/><main id="main"><PageTransition>{children}</PageTransition></main><Footer site={site}/>
+    <SiteScroll/>
+    <ChatbotWidget inline={checkoutPage} config={{name:assistantName(assistant?.name),suggestions:assistant?.suggestions??[],
+      chatGreeting:assistant?.welcome==='Hello! Ask me about marketplace services, products or warehouse storage.'?undefined:assistant?.welcome,
+      voice:assistant?.voice!==false,voiceReady:speechConfigured(),whatsapp:site.whatsapp,
+      layoutPreview:process.env.ZYNTEK_VOICE_LAYOUT_PREVIEW==='1'&&/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(process.env.APP_URL??'')}}/><Consent/></>;
+}
+const serviceIcons=[Store,TrendingUp,Warehouse];
+export function ServiceCard({item,image,eager=false}:{item:{
+  title:string;description:string;href:string;anchor?:string;icon?:number;category?:string;booking?:string;
+};image?:Visual;eager?:boolean}) {
+  const Icon=serviceIcons[item.icon??0];
+  return <article className="service-card image-card layer-interactive" id={item.anchor}>
+    <Link href={item.href} className="service-image" aria-label={'Explore '+item.title}>
+      <ImageFrame image={image} eager={eager} sizes="(max-width: 650px) 95vw, (max-width: 900px) 45vw, 385px"/>
+      <span className="image-card-icon" aria-hidden="true"><Icon size={17}/></span>
+    </Link>
+    <div className="image-card-body">
+      {item.category&&<small className="card-category">{item.category}</small>}
+      <h3><Link href={item.href}>{item.title}</Link></h3>
+      <p className="service-card-desc">{item.description}</p>
+      <div className="card-actions">
+        <Link className="text-link animated-link" href={item.href}>Learn more <ArrowUpRight size={16}/></Link>
+      </div>
+    </div>
+  </article>;
+}
+export function CatalogueServiceCard({item,eager=false}:{item:Row;eager?:boolean}) {
+  const group=groups.findIndex(group=>group.key===item.group);
+  const category=['Marketplace operations','Growth services','Fulfillment and warehouse'][group];
+  return <ServiceCard image={item.thumbnail} eager={eager} item={{
+    title:item.title,description:item.description,href:'/services/'+item.key,
+    icon:Math.max(group,0),category,
+  }}/>;
+}
+const groupCategories=['Marketplace operations','Growth services','Fulfillment & warehouse'];
+function ServiceGroups({images}:{images:Visual[]}) {
+  return <div className="featured-service-grid">{groups.map((group,index)=>
+    <ScrollReveal key={group.key} delay={index*.07} className="featured-service-slot">
+      <ServiceCard image={images[index]} item={{...group,category:groupCategories[index],href:'/'+group.key,icon:index}}/>
+    </ScrollReveal>)}</div>;
+}
+
+function PlatformLogo({name}:{name:string}) {
+  const key=name.toLowerCase();
+  if(key.includes('amazon')) return <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M4 15.5c4.5 3.2 11.5 3.2 16 0"/><path d="M17 13.5l3.2 1.8-1.4 3.2"/><path d="M7.5 11.5l3-7 3 7m-4.8-2h3.6"/></svg>;
+  if(key.includes('flipkart')) return <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M6 7h12l-1.2 12H7.2L6 7z"/><path d="M9.5 7a2.5 2.5 0 0 1 5 0"/><path d="M10.5 12h4m-4 0v4.5m0-2.5h3"/></svg>;
+  if(key.includes('meesho')) return <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M4 17V7l4.2 5.5L12 7l3.8 5.5L20 7v10"/></svg>;
+  if(key.includes('myntra')) return <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M4 17L8.5 7 12 13l3.5-6L20 17"/><circle cx="12" cy="17" r="1.3" fill="currentColor" stroke="none"/></svg>;
+  if(key.includes('jiomart')||key.includes('jio')) return <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 14a2.5 2.5 0 0 0 5 0V8.5"/></svg>;
+  return <Layers3 size={19} aria-hidden="true"/>;
+}
+export function FAQ({rows}:{rows:Row[]}) {
+  return rows.length?<div className="faq-list">{rows.map(row=><details key={row.key}><summary>{row.title}<ChevronDown size={18}/></summary><p>{row.answer}</p></details>)}</div>:<p className="muted">Contact the team with any questions.</p>;
+}
+export function Steps({steps}:{steps:string[]}) {
+  const icons=[ClipboardCheck,Store,Warehouse,TrendingUp];
+  return <div className="steps">{steps.map((step,i)=>{const Icon=icons[i%icons.length];return <article key={i}><ScrollReveal delay={Math.min(i*.055,.3)}><span className="service-icon"><Icon size={22}/></span><h3>{step}</h3></ScrollReveal></article>;})}</div>;
+}
+export function ProductCard({item}:{item:Row}) {
+  const available=item.variants?.some((variant:Row)=>variant.stock>0)||item.stock>0;
+  const directCart=item.checkout&&item.priceType!=='quote'&&item.stock>0&&!item.variants?.length;
+  const href='/products/'+item.key;
+  const primary:Visual|undefined=item.thumbnail;
+  const second:Visual|undefined=item.visuals?.find((image:Visual)=>image.src!==primary?.src);
+  return <article className="product-card layer-interactive">
+    <Link href={href} className="product-image" aria-label={'View '+item.title}>
+      <ImageFrame image={primary} sizes="(max-width: 650px) 94vw, 390px"/>
+      {second&&<span className="product-second-photo" aria-hidden="true"><ImageFrame image={{...second,alt:''}} sizes="(max-width: 650px) 94vw, 390px"/></span>}
+    </Link>
+    <div className="product-card-body">
+      {item.category&&<small className="card-category">{item.category}</small>}
+      <h3><Link href={href}>{item.title}</Link></h3>
+      <p className="card-price">{item.priceType==='quote'?'Request a quote':amountINR(Number(currentRate(item))*100)}{item.priceType!=='quote'&&item.salePrice!=null&&currentRate(item)===item.salePrice&&<s>{amountINR(item.price*100)}</s>}</p>
+      <p className={'stock-indicator'+(available?' is-in-stock':'')}><i aria-hidden="true"/>{available?'In stock':'Availability on request'}</p>
+      <div className="actions">{directCart?<><CartAdd product={item.key}/><Link className="card-detail-arrow" href={href} aria-label={'Product details for '+item.title}><ArrowUpRight size={17}/></Link></>:<Link className="button secondary small animated-link" href={href}>{item.priceType==='quote'?'Request quote':'View product'}<ArrowRight size={15}/></Link>}</div>
+    </div>
+  </article>;
+}
+export function Home({site,services,products,faqs,testimonials,warehouses}:{site:Row;services:Row[];products:Row[];faqs:Row[];testimonials:Row[];warehouses:Row[]}) {
+  const featured=products.filter(row=>row.featured);
+  const media=site.visuals??{};
+  const workflow=site.workflow?.length?site.workflow:(site.steps as string[]).map(name=>({name,detail:''}));
+  const serviceImages=[media.marketplace??visuals.marketplace,media.growth??media.catalogue??visuals.marketplace,media.warehouse??visuals.hero];
+  const secondaryServices=services.filter(row=>row.featured).slice(0,12);
+  const bookingVisual=media.warehouseBooking??media.fulfillment??visuals.fulfillment;
+  const workflowVisual=media.fulfillment??visuals.fulfillment;
+  const heroOverride=media.hero??(site.hero&&site.hero!=='/warehouse.jpg'?{src:site.hero,alt:site.heroAlt}:undefined);
+  const heroSlides=homepageHeroSlides(heroOverride,[
+    ...serviceImages.flatMap(image=>[image.src,image.mobile]),bookingVisual.src,bookingVisual.mobile,workflowVisual.src,workflowVisual.mobile,
+    ...secondaryServices.flatMap(row=>[row.thumbnail?.src,row.thumbnail?.mobile]),
+    ...featured.flatMap(row=>[row.thumbnail?.src,row.thumbnail?.mobile,row.visuals?.[1]?.src,row.visuals?.[1]?.mobile]),
+    ...testimonials.flatMap(row=>[row.visual?.src??row.image,row.visual?.mobile]),
+  ]);
+  return <>
+    <AnimatedHero headline={site.headline} description={site.description} primary={site.primaryCTA} secondary={site.secondaryCTA} slides={heroSlides}/>
+    {!!site.statistics?.length&&<section className="shell section"><div className="steps">{site.statistics.slice(0,4).map((stat:Row)=><article key={stat.label}><strong className="stat">{/^\d+$/.test(stat.value)?<AnimatedCounter value={Number(stat.value)}/>:stat.value}</strong><p>{stat.label}</p></article>)}</div></section>}
+    <SectionNavigation sections={[['services','Services'],['inside-zyntek','Inside ZYNTEK'],['storage','Warehouse'],...(featured.length?[['products','Products'] as const]:[]),['how-it-works','How it works'],['questions','FAQs']]}/>
+    <section className="shell section service-editorial" id="services">
+      <ScrollReveal className="section-head services-head">
+        <div className="section-head-copy">
+          <span className="kicker">Services</span>
+          <h2>Support for every stage of selling online.</h2>
+          <p className="section-lead">Streamline daily seller account operations, scale marketplace demand, and run organized warehouse fulfillment from one partner.</p>
+        </div>
+        <Link className="button secondary section-cta" href="/services">View all services <ArrowUpRight size={16}/></Link>
+      </ScrollReveal>
+      <ServiceGroups images={serviceImages}/>
+      <ServicesCarousel count={secondaryServices.length}>
+        {secondaryServices.map(item=><CatalogueServiceCard key={item.key} item={item} eager/>)}
+      </ServicesCarousel>
+    </section>
+    <section className="operations-showcase section" id="inside-zyntek" aria-labelledby="inside-zyntek-title">
+      <div className="shell">
+        <ScrollReveal className="section-head">
+          <div className="section-head-copy">
+            <span className="kicker">Inside ZYNTEK</span>
+            <h2 id="inside-zyntek-title">Built for scale, speed, and visibility.</h2>
+            <p className="section-lead">Follow the work behind an online order, from receiving to the loading dock.</p>
+          </div>
+        </ScrollReveal>
+        <HomepageSlideshow slides={OPERATIONS_SLIDES}/>
+      </div>
+    </section>
+    <section className="booking-band" id="storage">
+      <div className="shell warehouse-feature">
+        <ScrollReveal className="booking-copy">
+          <span className="kicker">Warehouse booking</span>
+          <h2>Select storage positions online.</h2>
+          <p className="booking-lead">Choose your facility, pick your dates on the interactive warehouse floor map, and confirm receiving appointments with transparent GST pricing.</p>
+          <ul className="booking-benefits">
+            <li><span className="benefit-dot" aria-hidden="true"><Grid3X3 size={16}/></span><span>Pick exact racks, bins, or pallet zones visually by live floor status</span></li>
+            <li><span className="benefit-dot" aria-hidden="true"><ShieldCheck size={16}/></span><span>10-minute position holds while reviewing itemized totals &amp; deposit</span></li>
+            <li><span className="benefit-dot" aria-hidden="true"><Clock3 size={16}/></span><span>Instant confirmation, GST invoice, and scheduled receiving slot</span></li>
+          </ul>
+          <div className="booking-left-footer">
+            <div className="booking-thumb" aria-hidden="true">
+              <ImageFrame image={bookingVisual} sizes="160px"/>
+            </div>
+            <div className="actions">
+              <Link className="button secondary" href="/warehouses">Explore warehouses <ArrowUpRight size={16}/></Link>
+            </div>
+          </div>
+        </ScrollReveal>
+        <StorageJump facilities={warehouses.map(({key,title,mapped})=>({key,title,mapped}))} today={indiaDate()}/>
+      </div>
+    </section>
+    <section className="platform-band" aria-label="Supported ecommerce marketplaces">
+      <div className="shell platforms">
+        <span className="kicker">Marketplace platforms</span>
+        <ul className="platform-list">
+          {site.platforms.map((name:string)=><li key={name} className="platform-item" tabIndex={0} aria-label={name}>
+            <PlatformLogo name={name}/>
+            <span>{name}</span>
+          </li>)}
+        </ul>
+      </div>
+    </section>
+    {!!featured.length&&<section className="shell section" id="products"><ScrollReveal className="section-head"><div><span className="kicker">Catalogue</span><h2>Featured products</h2></div><Link className="button secondary small" href="/products">Browse products <ArrowUpRight size={16}/></Link></ScrollReveal><div className="service-grid">{featured.map((item,index)=><ScrollReveal key={item.key} delay={index*.06}><ProductCard item={item}/></ScrollReveal>)}</div></section>}
+    <section className="shell section" id="how-it-works"><ScrollReveal className="section-head"><div><span className="kicker">How it works</span><h2>From enquiry to dispatch.</h2></div></ScrollReveal><div className="two-col warehouse-story"><div className="story-image workflow-visual"><ImageFrame image={workflowVisual} sizes="(max-width: 760px) 94vw, 48vw"/></div><Workflow steps={workflow}/></div></section>
+    {!!testimonials.length&&<section className="shell section"><ScrollReveal className="section-head"><div><span className="kicker">Testimonials</span><h2>Customer stories</h2></div></ScrollReveal><RelatedRail label="Customer stories" className="testimonial-rail">{testimonials.map(row=><article key={row.key} className="service-card">
+      {(row.visual||row.image)&&<div className="testimonial-photo"><ImageFrame image={row.visual??{src:row.image,alt:row.title}} sizes="64px"/></div>}
+      <span className="testimonial-rating" aria-label={row.rating+' out of 5 stars'}>{'★'.repeat(row.rating)}</span><blockquote>{row.quote}</blockquote><strong>{row.title}</strong><small>{row.company} · {row.industry}</small>{row.video&&<a className="text-link" href={row.video}>Watch testimonial</a>}</article>)}</RelatedRail></section>}
+    <section className="faq-band" id="questions"><div className="shell section faq-layout"><ScrollReveal><span className="kicker">FAQs</span><h2>Frequently asked questions.</h2><Link className="text-link" href="/faq">View all questions <ArrowUpRight size={16}/></Link></ScrollReveal><FAQ rows={faqs.slice(0,5)}/></div></section>
+    <section className="shell final-cta"><div><span className="kicker">Get started</span><h2>{site.finalHeadline}</h2></div><div className="actions"><Link href="/warehouse-booking" className="button">{site.primaryCTA||'Book a Slot'}</Link><Link href="/contact" className="button secondary">Contact team</Link></div></section>
+  </>;
+}
+export function PageIntro({label,title,description}:{label?:string;title:string;description?:string}) {
+  return <div className="page-intro"><div className="shell"><div className="breadcrumb"><Link href="/">Home</Link><span>/</span><span>{label||title}</span></div><h1>{title}</h1>{description&&<p>{description}</p>}</div></div>;
+}
+export function ServiceIndex({services,group,query}:{services:Row[];group?:typeof groups[number];query?:string}) {
+  const rows=services.filter(s=>(!group||s.group===group.key)&&(!query||(s.title+' '+s.description).toLowerCase().includes(query.toLowerCase())));
+  return <><PageIntro label="Services" title={group?.title??'Services for online sellers'} description={group?.description??'Find marketplace, growth, and fulfillment support for your business.'}/><section className="shell section">
+    <form className="filter-bar"><label><span>Search services</span><input name="q" defaultValue={query} placeholder="Search by service name"/></label><button className="button"><Search size={17}/> Search</button></form>
+    {!rows.length?<EmptyState title="No services match your search" description="Try a marketplace name or a service such as storage." image={visuals.marketplace}/>:<div className="service-grid">{rows.map((item,index)=><ScrollReveal key={item.key} delay={Math.min(index%3*.06,.15)}>
+      <CatalogueServiceCard item={item}/>
+    </ScrollReveal>)}</div>}</section></>;
+}
+export function ContactPage({site,services,selection,description}:{site:Row;services:Row[];selection?:string;description?:string}) {
+  return <><PageIntro title="Talk to our team" description="Tell us which marketplace, product or warehouse service you need."/><section className="shell section two-col">
+    <div><h2>Contact {site.brand}</h2><div className="contact-lines"><a href={'tel:'+site.phone.replace(/\s/g,'')}><Phone size={18}/>{site.phone}</a><a href={'mailto:'+site.email}><Mail size={18}/>{site.email}</a><p><MapPin size={18}/>{site.address}</p><a className="button secondary" href={'https://wa.me/'+site.whatsapp}>Chat on WhatsApp</a></div></div>
+    <ContactForm choices={services.map(s=>s.title)} selection={selection} description={description}/></section></>;
+}
+export function ProductIndex({products,query,emptyImage=visuals.catalogue}:{products:Row[];query:Record<string,string|undefined>;emptyImage?:Visual}) {
+  const categories=[...new Set(products.map(p=>p.category).filter(Boolean))];
+  let rows=products.filter(p=>(!query.q||(p.title+' '+p.description+' '+p.sku).toLowerCase().includes(query.q!.toLowerCase()))&&
+    (!query.category||p.category===query.category)&&(!query.available||p.stock>0||p.variants?.some((v:Row)=>v.stock>0))&&
+    (!query.min||p.priceType!=='quote'&&currentRate(p)>=Number(query.min))&&(!query.max||p.priceType!=='quote'&&currentRate(p)<=Number(query.max)));
+  if(query.sort==='price') rows=rows.toSorted((a,b)=>(currentRate(a)??Infinity)-(currentRate(b)??Infinity));
+  if(query.sort==='popularity') rows=rows.toSorted((a,b)=>(b.popularity??0)-(a.popularity??0));
+  if(query.sort==='featured') rows=rows.toSorted((a,b)=>Number(!!b.featured)-Number(!!a.featured)||(a.sort??0)-(b.sort??0));
+  return <><PageIntro title="Product catalogue" description="Browse published products and get a quote from the team."/><section className="shell section">
+    <form className="filter-bar"><label>Search products<input name="q" defaultValue={query.q} placeholder="Name or SKU"/></label><label>Category<select name="category" defaultValue={query.category}><option value="">All categories</option>{categories.map(c=><option key={c}>{c}</option>)}</select></label>
+    <label>Min price (₹)<input name="min" min="0" type="number" defaultValue={query.min}/></label><label>Max price (₹)<input name="max" min="0" type="number" defaultValue={query.max}/></label>
+    <label>Availability<select name="available" defaultValue={query.available}><option value="">Any</option><option value="1">In stock</option></select></label><label>Sort by<select name="sort" defaultValue={query.sort}><option value="newest">Newest</option><option value="price">Price</option><option value="featured">Featured</option><option value="popularity">Popularity</option></select></label><button className="button">Apply</button></form>
+    {rows.length?<div className="service-grid">{rows.map(item=><ProductCard item={item} key={item.key}/>)}</div>:<EmptyState title={products.length?'No products match these filters':'No products have been published yet'} description="Ask us about products or get help with a quote." image={emptyImage} action={<Link className="text-link" href="/contact">Contact our team <ArrowUpRight size={16}/></Link>}/>}</section></>;
+}
+export const cleanRows=(rows:Row[])=>sorted(rows.filter(active));

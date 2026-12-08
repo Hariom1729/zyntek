@@ -1,0 +1,282 @@
+[
+  {
+    "key": "racks",
+    "title": "Warehouse storage",
+    "source": "https://www.pexels.com/photo/4277794/",
+    "alt": "Tall racks down the central aisle of a distribution warehouse",
+    "width": 1680,
+    "height": 940,
+    "desktopBytes": 477092,
+    "mobileBytes": 82212
+  },
+  {
+    "key": "inventory",
+    "title": "Inventory scanning",
+    "source": "https://www.pexels.com/photo/4483942/",
+    "alt": "Warehouse worker checking stock with a handheld scanner",
+    "width": 1120,
+    "height": 700,
+    "desktopBytes": 52068,
+    "mobileBytes": 23716
+  },
+  {
+    "key": "order-desk",
+    "title": "Order processing",
+    "source": "https://www.pexels.com/photo/6169635/",
+    "alt": "Fulfillment employee working at a computer beside cartons",
+    "width": 1120,
+    "height": 700,
+    "desktopBytes": 31340,
+    "mobileBytes": 20266
+  },
+  {
+    "key": "pick",
+    "title": "Picking and preparing orders",
+    "source": "https://www.pexels.com/photo/4487383/",
+    "alt": "Two workers collecting a package among warehouse shelves",
+    "width": 1120,
+    "height": 700,
+    "desktopBytes": 122594,
+    "mobileBytes": 58992
+  },
+  {
+    "key": "pack",
+    "title": "Packing parcels",
+    "source": "https://www.pexels.com/photo/7309949/",
+    "alt": "Hands preparing an open cardboard shipping box",
+    "width": 1120,
+    "height": 700,
+    "desktopBytes": 39142,
+    "mobileBytes": 18258
+  },
+  {
+    "key": "dispatch",
+    "title": "Carrier dispatch",
+    "source": "https://www.pexels.com/photo/6169047/",
+    "alt": "Delivery driver checking parcels beside a van",
+    "width": 1120,
+    "height": 700,
+    "desktopBytes": 19168,
+    "mobileBytes": 12914
+  },
+  {
+    "key": "returns",
+    "title": "Parcel inspection",
+    "source": "https://www.pexels.com/photo/6170410/",
+    "alt": "Warehouse employee handling a parcel marked fragile",
+    "width": 1120,
+    "height": 700,
+    "desktopBytes": 21380,
+    "mobileBytes": 11010
+  },
+  {
+    "key": "quality",
+    "title": "Quality verification",
+    "source": "https://www.pexels.com/photo/6170407/",
+    "alt": "Worker checking documents as part of a warehouse inspection",
+    "width": 1120,
+    "height": 700,
+    "desktopBytes": 39334,
+    "mobileBytes": 23960
+  },
+  {
+    "key": "stock",
+    "title": "Stock management",
+    "source": "https://www.pexels.com/photo/5156696/",
+    "alt": "Organised stock and cartons on warehouse shelving",
+    "width": 1120,
+    "height": 700,
+    "desktopBytes": 134490,
+    "mobileBytes": 79740
+  },
+  {
+    "key": "label",
+    "title": "Shipping labels",
+    "source": "https://www.pexels.com/photo/6348093/",
+    "alt": "Hands applying a printed shipping label to a parcel",
+    "width": 1120,
+    "height": 700,
+    "desktopBytes": 48676,
+    "mobileBytes": 26662
+  },
+  {
+    "key": "fulfillment",
+    "title": "Fulfillment operations",
+    "source": "https://www.pexels.com/photo/4487484/",
+    "alt": "Warehouse staff moving cardboard cartons together",
+    "width": 1120,
+    "height": 700,
+    "desktopBytes": 65874,
+    "mobileBytes": 33520
+  },
+  {
+    "key": "marketplace",
+    "title": "Marketplace reporting",
+    "source": "https://www.pexels.com/photo/7693758/",
+    "alt": "Operator reviewing performance charts on a laptop",
+    "width": 1120,
+    "height": 700,
+    "desktopBytes": 51534,
+    "mobileBytes": 27300
+  },
+  {
+    "key": "listing",
+    "title": "Online catalogue",
+    "source": "https://www.pexels.com/photo/29502371/",
+    "alt": "Online store catalogue open on a laptop and a smartphone",
+    "width": 1120,
+    "height": 700,
+    "desktopBytes": 35934,
+    "mobileBytes": 19296
+  },
+  {
+    "key": "advertising",
+    "title": "Campaign reporting",
+    "source": "https://www.pexels.com/photo/4405367/",
+    "alt": "Analyst working at a laptop with performance charts",
+    "width": 1120,
+    "height": 700,
+    "desktopBytes": 30970,
+    "mobileBytes": 15860
+  },
+  {
+    "key": "growth",
+    "title": "Growth planning",
+    "source": "https://www.pexels.com/photo/6476258/",
+    "alt": "Colleagues reviewing charts around a table",
+    "width": 1120,
+    "height": 700,
+    "desktopBytes": 79214,
+    "mobileBytes": 37810
+  },
+  {
+    "key": "compliance",
+    "title": "Compliance documentation",
+    "source": "https://www.pexels.com/photo/8297220/",
+    "alt": "Someone using a calculator beside business documents",
+    "width": 1120,
+    "height": 700,
+    "desktopBytes": 44456,
+    "mobileBytes": 26108
+  },
+  {
+    "key": "brand",
+    "title": "Brand packaging",
+    "source": "https://www.pexels.com/photo/7289719/",
+    "alt": "A person preparing a kraft box for packaging",
+    "width": 1120,
+    "height": 700,
+    "desktopBytes": 69662,
+    "mobileBytes": 27844
+  },
+  {
+    "key": "international",
+    "title": "International shipping",
+    "source": "https://www.pexels.com/photo/2231744/",
+    "alt": "Cargo ship and stacks of containers at a shipping terminal",
+    "width": 1120,
+    "height": 700,
+    "desktopBytes": 131922,
+    "mobileBytes": 59354
+  },
+  {
+    "key": "support",
+    "title": "Customer support",
+    "source": "https://www.pexels.com/photo/7709185/",
+    "alt": "Support agent wearing a headset at her workstation",
+    "width": 1120,
+    "height": 700,
+    "desktopBytes": 46388,
+    "mobileBytes": 19522
+  },
+  {
+    "key": "electronics",
+    "title": "Electronics",
+    "source": "https://www.pexels.com/photo/3154311/",
+    "alt": "Headphones and a computer keyboard on a desk",
+    "width": 1120,
+    "height": 700,
+    "desktopBytes": 55790,
+    "mobileBytes": 21566
+  },
+  {
+    "key": "fashion",
+    "title": "Fashion",
+    "source": "https://www.pexels.com/photo/4641825/",
+    "alt": "Clothing hanging on a rail",
+    "width": 1120,
+    "height": 700,
+    "desktopBytes": 50852,
+    "mobileBytes": 16830
+  },
+  {
+    "key": "beauty",
+    "title": "Beauty",
+    "source": "https://www.pexels.com/photo/16378446/",
+    "alt": "Skincare products in pump bottles",
+    "width": 1120,
+    "height": 700,
+    "desktopBytes": 10000,
+    "mobileBytes": 10130
+  },
+  {
+    "key": "grocery",
+    "title": "Grocery",
+    "source": "https://www.pexels.com/photo/5418659/",
+    "alt": "An assortment of fresh vegetables photographed from above",
+    "width": 1120,
+    "height": 700,
+    "desktopBytes": 46702,
+    "mobileBytes": 21644
+  },
+  {
+    "key": "home",
+    "title": "Home products",
+    "source": "https://www.pexels.com/photo/10622354/",
+    "alt": "Neutral ceramic plates and mugs",
+    "width": 1120,
+    "height": 700,
+    "desktopBytes": 39014,
+    "mobileBytes": 17680
+  },
+  {
+    "key": "health",
+    "title": "Health products",
+    "source": "https://www.pexels.com/photo/5995051/",
+    "alt": "A clinical thermometer and capsules on a blue surface",
+    "width": 1120,
+    "height": 700,
+    "desktopBytes": 47256,
+    "mobileBytes": 17556
+  },
+  {
+    "key": "personal-care",
+    "title": "Personal care",
+    "source": "https://www.pexels.com/photo/8298499/",
+    "alt": "Bars of soap and toothbrushes",
+    "width": 1120,
+    "height": 700,
+    "desktopBytes": 24522,
+    "mobileBytes": 10582
+  },
+  {
+    "key": "warehouse-supplies",
+    "title": "Warehouse supplies",
+    "source": "https://www.pexels.com/photo/12522022/",
+    "alt": "Transport cart on a warehouse floor",
+    "width": 1120,
+    "height": 700,
+    "desktopBytes": 24770,
+    "mobileBytes": 14734
+  },
+  {
+    "key": "ecommerce-accessories",
+    "title": "Ecommerce accessories",
+    "source": "https://www.pexels.com/photo/9594501/",
+    "alt": "Packing supplies and kraft paper on a work surface",
+    "width": 1120,
+    "height": 700,
+    "desktopBytes": 24834,
+    "mobileBytes": 12992
+  }
+]

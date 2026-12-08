@@ -1,0 +1,269 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String    @id @default(uuid())
+  email        String    @unique
+  passwordHash String
+  name         String
+  role         String    @default("customer")
+  createdAt    DateTime  @default(now())
+  sessions     Session[]
+}
+
+model Session {
+  tokenHash String   @id
+  expiresAt DateTime
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+}
+
+model Entry {
+  id        String   @id @default(uuid())
+  kind      String
+  key       String
+  ownerId   String?
+  data      Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([kind, key])
+  @@index([kind, ownerId, createdAt])
+}
+
+model RateLimit {
+  key       String   @id
+  count     Int
+  expiresAt DateTime
+  @@index([expiresAt])
+}
+
+model WarehouseLayout {
+  warehouse   String   @id
+  draft       Json
+  revision    Int      @default(0)
+  published   Json?
+  version     Int      @default(0)
+  updatedAt   DateTime @updatedAt
+  versions    WarehouseLayoutVersion[]
+  positions   StoragePosition[]
+}
+
+model WarehouseLayoutVersion {
+  warehouse String
+  version   Int
+  design    Json
+  actorId   String
+  createdAt DateTime @default(now())
+  layout    WarehouseLayout @relation(fields: [warehouse], references: [warehouse], onDelete: Cascade)
+  @@id([warehouse, version])
+}
+
+model StoragePosition {
+  warehouse   String
+  code        String
+  published   Boolean @default(true)
+  details     Json
+  layout      WarehouseLayout @relation(fields: [warehouse], references: [warehouse], onDelete: Restrict)
+  allocations StorageAllocation[]
+  @@id([warehouse, code])
+}
+
+model WarehouseSpaceHold {
+  id         String   @id @default(uuid())
+  ownerId    String
+  warehouse  String
+  start      DateTime @db.Date
+  end        DateTime @db.Date
+  expiresAt  DateTime
+  state      String
+  selection  Json
+  nudgedAt   DateTime?
+  bookingKey String?  @unique
+  createdAt  DateTime @default(now())
+  allocations StorageAllocation[]
+  @@index([state, expiresAt])
+  @@index([ownerId, warehouse, state])
+}
+
+model StorageAllocation {
+  id          String   @id @default(uuid())
+  warehouse   String
+  position    String
+  start       DateTime @db.Date
+  end         DateTime @db.Date
+  kind        String
+  holdId      String?
+  bookingKey  String?
+  blockKey    String?
+  ownerId     String?
+  note        String?
+  positionRow StoragePosition @relation(fields: [warehouse, position], references: [warehouse, code], onDelete: Restrict)
+  hold        WarehouseSpaceHold? @relation(fields: [holdId], references: [id], onDelete: SetNull)
+  @@index([warehouse, start, end])
+  @@index([holdId])
+  @@index([bookingKey])
+  @@index([blockKey])
+}
+
+model WarehouseInventory {
+  id         String   @id @default(uuid())
+  warehouse  String
+  bookingKey String
+  position   String
+  ownerId    String
+  sku        String
+  category   String?
+  title      String
+  media      String?
+  received   Int      @default(0)
+  returned   Int      @default(0)
+  dispatched Int      @default(0)
+  damaged    Int      @default(0)
+  reorder    Int      @default(0)
+  updatedAt  DateTime @updatedAt
+  @@unique([bookingKey, position, sku])
+  @@index([warehouse, ownerId])
+}
+
+model CrmCustomer {
+  id            String            @id @default(uuid())
+  userId        String?
+  name          String
+  email         String            @unique
+  phone         String            @unique
+  whatsapp      String?
+  company       String?
+  gst           String?
+  customerType  String            @default("lead")
+  leadStatus    String            @default("new")
+  assignedTo    String?
+  followUpAt    DateTime?
+  lastContactAt DateTime?
+  archived      Boolean           @default(false)
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  addresses     CustomerAddress[]
+  interests     ServiceInterest[]
+  leads         CrmLead[]
+  consents      ConsentRecord[]
+  activities    CustomerActivity[]
+  notes         CrmNote[]
+
+  @@index([userId])
+  @@index([leadStatus, archived, createdAt])
+}
+
+model CustomerAddress {
+  id         String      @id @default(uuid())
+  customerId String
+  address    String
+  city       String
+  state      String
+  pincode    String
+  isPrimary  Boolean     @default(true)
+  createdAt  DateTime    @default(now())
+  customer   CrmCustomer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@index([city])
+}
+
+model ServiceInterest {
+  id                String      @id @default(uuid())
+  customerId        String
+  service           String
+  productCategory   String?
+  skuCount          Int?
+  warehouseCapacity String?
+  monthlyOrders     Int?
+  createdAt         DateTime    @default(now())
+  customer          CrmCustomer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@index([service])
+}
+
+model CrmLead {
+  id                String      @id @default(uuid())
+  reference         String      @unique
+  customerId        String
+  service           String
+  productCategory   String?
+  skuCount          Int?
+  warehouseCapacity String?
+  warehouseLocation String?
+  language          String?
+  monthlyOrders     Int?
+  message           String?
+  status            String      @default("new")
+  assignedTo        String?
+  followUpAt        DateTime?
+  lastContactAt     DateTime?
+  pageUrl           String?
+  trafficSource     String?
+  utmSource         String?
+  utmMedium         String?
+  utmCampaign       String?
+  utmTerm           String?
+  utmContent        String?
+  ipAddress         String?
+  archived          Boolean     @default(false)
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+  customer          CrmCustomer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, createdAt])
+  @@index([status, archived, createdAt])
+}
+
+model ConsentRecord {
+  id               String      @id @default(uuid())
+  customerId       String
+  privacyAccepted  Boolean     @default(true)
+  marketingConsent Boolean     @default(false)
+  ipAddress        String?
+  userAgent        String?
+  pageUrl          String?
+  createdAt        DateTime    @default(now())
+  customer         CrmCustomer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+}
+
+model CustomerActivity {
+  id         String       @id @default(uuid())
+  customerId String?
+  visitorId  String?
+  userId     String?
+  event      String
+  detail     Json?
+  pageUrl    String?
+  actorEmail String?
+  createdAt  DateTime     @default(now())
+  customer   CrmCustomer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, createdAt])
+  @@index([visitorId, createdAt])
+  @@index([userId, createdAt])
+}
+
+model CrmNote {
+  id          String      @id @default(uuid())
+  customerId  String
+  leadId      String?
+  kind        String      @default("note")
+  text        String
+  authorEmail String
+  createdAt   DateTime    @default(now())
+  customer    CrmCustomer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, createdAt])
+}
