@@ -1,5 +1,6 @@
+import {existsSync,readdirSync} from 'node:fs';
+import {join} from 'node:path';
 import {ChatbotWidget} from './assistant-widget';
-import {CustomerLeadPopup} from './crm-popup';
 import {assistantName} from '@/lib/assistant-language';
 import {speechConfigured} from '@/lib/assistant-speech';
 import Link from 'next/link';
@@ -37,13 +38,23 @@ export function Footer({site}:{site:Row}) {
     <div><strong>Contact</strong><span><MapPin size={15}/> {site.address}</span><a href={'tel:'+site.phone.replace(/\s/g,'')}><Phone size={15}/> {site.phone}</a><a href={'mailto:'+site.email}><Mail size={15}/> {site.email}</a><a href={'https://wa.me/'+site.whatsapp}>WhatsApp</a>{site.gst&&<span>GSTIN {site.gst}</span>}{site.socials?.map((social:Row)=><a key={social.url} href={social.url}>{social.label}</a>)}</div>
   </div><div className="shell footer-bottom"><span>© {new Date().getFullYear()} {site.brand}</span><div>{links.map(([label,url])=><Link key={url} href={url}>{label}</Link>)}</div></div></footer>;
 }
+function listDemoAudioFiles():string[] {
+  const dir=join(process.cwd(),'public','audio','demos');
+  if(!existsSync(dir))return [];
+  try{
+    return readdirSync(dir).filter(file=>/\.(mp3|wav|ogg|m4a)$/i.test(file)).map(file=>'/audio/demos/'+file);
+  }catch{
+    return [];
+  }
+}
 export function PublicFrame({site,signedIn,assistant,children,checkoutPage}:{site:Row;signedIn:boolean;assistant:Row|null;children:React.ReactNode;checkoutPage?:boolean;blockEnquiry?:boolean}) {
+  const demoAudioFiles=listDemoAudioFiles();
   return <><Header site={site} signedIn={signedIn}/><main id="main"><PageTransition>{children}</PageTransition></main><Footer site={site}/>
     <SiteScroll/>
     <ChatbotWidget inline={checkoutPage} config={{name:assistantName(assistant?.name),suggestions:assistant?.suggestions??[],
       chatGreeting:assistant?.welcome==='Hello! Ask me about marketplace services, products or warehouse storage.'?undefined:assistant?.welcome,
-      voice:assistant?.voice!==false,voiceReady:speechConfigured(),whatsapp:site.whatsapp,
-      layoutPreview:process.env.ZYNTEK_VOICE_LAYOUT_PREVIEW==='1'&&/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(process.env.APP_URL??'')}}/><CustomerLeadPopup signedIn={signedIn} brand={site.brand} logo={site.logo} email={site.email} suppressed={checkoutPage}/><Consent/></>;
+      voice:assistant?.voice!==false,voiceReady:speechConfigured(),whatsapp:site.whatsapp,demoAudioFiles,
+      layoutPreview:process.env.ZYNTEK_VOICE_LAYOUT_PREVIEW==='1'&&/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(process.env.APP_URL??'')}}/><Consent/></>;
 }
 const serviceIcons=[Store,TrendingUp,Warehouse];
 export function ServiceCard({item,image,eager=false}:{item:{

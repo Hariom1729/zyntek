@@ -5,6 +5,7 @@ import {db,save} from '../lib/db';
 import {dayInIndia,legacyCapacity} from '../lib/commerce';
 import {emptyLayout,newPosition,asDate} from '../lib/space-shared';
 import {assistantSpeech,assistantVoiceSession,signedSpeech,verifySpeech} from '../lib/assistant-speech';
+import {amplitudeToViseme,gestureForText,vocalBandEnergy,VOICE_DEMOS} from '../lib/assistant-demos';
 import {mappedAvailability} from '../lib/warehouse-spaces';
 import {playAssistantAudio} from '../components/assistant-audio';
 
@@ -233,4 +234,20 @@ test('mocked playback drives the mouth, settles in silence, and stops on interru
   } finally {
     globalThis.requestAnimationFrame=oldFrame;globalThis.cancelAnimationFrame=oldCancel;
   }
+});
+
+test('voice demos, vocal band FFT sampling and viseme mapping stay consistent',()=>{
+  assert.equal(VOICE_DEMOS.length,4);
+  assert.equal(new Set(VOICE_DEMOS.map(d=>d.id)).size,4);
+  const low=new Uint8Array(128).fill(0);
+  assert.equal(vocalBandEnergy(low,44100,256),0);
+  const vocal=new Uint8Array(128).fill(180);
+  assert.ok(vocalBandEnergy(vocal,44100,256)>0.7);
+  assert.equal(amplitudeToViseme(0.02),'closed');
+  assert.equal(amplitudeToViseme(0.15),'small');
+  assert.equal(amplitudeToViseme(0.4,0),'medium');
+  assert.equal(amplitudeToViseme(0.9),'wide');
+  assert.equal(gestureForText('18% GST and deposit pricing'),'pricing');
+  assert.equal(gestureForText('Available pallet racks in Bangalore'),'warehouse');
+  assert.equal(gestureForText('Namaste and welcome to ZYNTEK'),'wave');
 });
