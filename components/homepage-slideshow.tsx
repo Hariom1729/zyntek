@@ -1,6 +1,6 @@
 'use client';
 
-import {useEffect,useRef,useState,type CSSProperties,type ReactNode} from 'react';
+import {useEffect,useRef,useState,type ReactNode} from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {AnimatePresence,motion,useIsPresent} from 'framer-motion';
@@ -257,18 +257,6 @@ export function HomepageSlideshow({slides,variant='gallery',active=true,covered=
       {children}
       {hero&&hasControls&&<div className="photo-hero-controls" role="group" aria-label="Slideshow controls">
         {previous}{next}
-        <div className="photo-hero-progress">
-          <div className="photo-slide-indicators" role="group" aria-label="Choose a warehouse photo"
-            style={{'--photo-cycle':SLIDE_INTERVAL_MS+'ms','--photo-count':count} as CSSProperties}>
-            {slides.map((item,index)=><button type="button" key={item.id} aria-label={'Show photo '+(index+1)+': '+item.title}
-              aria-current={current===index?'true':undefined} onClick={()=>select(index)}>
-              <span aria-hidden="true" className="photo-slide-indicator">
-                {current===index&&running&&<span className="photo-slide-progress" key={selection.revision}/>}
-              </span>
-            </button>)}
-          </div>
-          {playback}
-        </div>
       </div>}
     </div>
     {!hero&&<div className="photo-gallery-footer">
