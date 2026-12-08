@@ -20,13 +20,7 @@ export function readStoredTheme():ThemeMode|null {
 }
 
 export function resolveTheme():ThemeMode {
-  const stored=readStoredTheme();
-  if(stored)return stored;
-  try {
-    return window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
-  } catch {
-    return 'light';
-  }
+  return readStoredTheme()??'light';
 }
 
 export function applyThemeMode(theme:ThemeMode,persist=true) {
@@ -67,22 +61,11 @@ export function useThemeMode() {
         setTheme(next);
       }
     };
-    const media=window.matchMedia('(prefers-color-scheme: dark)');
-    const onMediaChange=()=>{
-      if(readStoredTheme())return;
-      const next:ThemeMode=media.matches?'dark':'light';
-      document.documentElement.dataset.theme=next;
-      document.documentElement.style.colorScheme=next;
-      setTheme(next);
-    };
-
     window.addEventListener(THEME_EVENT,onCustom);
     window.addEventListener('storage',onStorage);
-    media.addEventListener('change',onMediaChange);
     return ()=>{
       window.removeEventListener(THEME_EVENT,onCustom);
       window.removeEventListener('storage',onStorage);
-      media.removeEventListener('change',onMediaChange);
     };
   },[]);
 

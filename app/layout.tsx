@@ -8,7 +8,7 @@ export const metadata:Metadata={
   title:'ZYNTEK',
   description:'Marketplace management, warehousing and fulfillment for online sellers.',
 };
-const themeBootstrap=`try{var s=localStorage.getItem('zyntekTheme')||localStorage.getItem('zyntekAdminTheme');var d=s==='dark'||(!s&&matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.dataset.theme=d?'dark':'light';r.style.colorScheme=d?'dark':'light';}catch(e){}`;
+const themeBootstrap=`try{var s=localStorage.getItem('zyntekTheme')||localStorage.getItem('zyntekAdminTheme');var d=s==='dark';var r=document.documentElement;r.dataset.theme=d?'dark':'light';r.style.colorScheme=d?'dark':'light';}catch(e){}`;
 export default function RootLayout({children}:{children:React.ReactNode}) {
   return <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
     <head><script dangerouslySetInnerHTML={{__html:themeBootstrap}}/></head>
