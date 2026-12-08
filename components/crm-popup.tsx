@@ -3,14 +3,8 @@ import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {usePathname} from 'next/navigation';
 import Script from 'next/script';
 import {motion,useReducedMotion} from 'framer-motion';
-import {
-  ArrowLeft,ArrowRight,Boxes,Check,CheckCircle2,ClipboardList,Layers3,Loader2,Mail,
-  MessageSquare,PackageCheck,PackageOpen,RotateCcw,ShieldCheck,Store,Truck,Warehouse,X,Zap,
-} from 'lucide-react';
-import {
-  crmServices,isPopupAllowedOnPath,isPopupExcludedPath,popupFieldsSchema,popupFieldLabels,
-  popupLanguages,type CrmActivityEvent,type PopupField,type PopupSettings,
-} from '@/lib/crm-shared';
+import {ArrowRight,Check,CheckCircle2,Layers3,Loader2,Mail,ShieldCheck,X,Zap} from 'lucide-react';
+import {crmServices,isPopupAllowedOnPath,isPopupExcludedPath,popupFieldsSchema,popupFieldLabels,type CrmActivityEvent,type PopupField,type PopupSettings} from '@/lib/crm-shared';
 import type {EnquiryChallenge} from '@/lib/crm-challenge';
 
 type PublicPopupConfig={
@@ -20,6 +14,7 @@ type PublicPopupConfig={
 };
 
 const storageKey='zyntekPopupSubmitted';
+// Resets automatically on full page refresh, while ensuring it appears only once during a session.
 let openedDuringVisit=false;
 
 function getVisitorId() {
@@ -46,39 +41,12 @@ export function trackCrmActivity(event:CrmActivityEvent,detail?:Record<string,un
   } catch { /* non-blocking */ }
 }
 
-const contactFields=['name','phone','email','city','state'] as const;
-const detailsFields:PopupField[]=[
-  'company','whatsapp','address','pincode','gst','productCategory','skuCount',
-  'monthlyOrders','warehouseCapacity','warehouseLocation','language','message',
-];
+const quickFields=['name','phone','email'] as const;
 const fieldAttributes:Partial<Record<PopupField,{placeholder?:string;autoComplete?:string;type?:string;maxLength?:number}>>={
   name:{placeholder:'Your full name',autoComplete:'name',maxLength:150},
   phone:{placeholder:'+91 98765 43210',autoComplete:'tel',type:'tel',maxLength:40},
   email:{placeholder:'you@company.com',autoComplete:'email',type:'email',maxLength:180},
-  city:{placeholder:'e.g. Ranchi',autoComplete:'address-level2',maxLength:120},
-  state:{placeholder:'e.g. Jharkhand',autoComplete:'address-level1',maxLength:120},
-  company:{placeholder:'Business or brand name',autoComplete:'organization',maxLength:160},
-  whatsapp:{placeholder:'+91 98765 43210',type:'tel',maxLength:40},
-  address:{placeholder:'Street, area, landmark',autoComplete:'street-address',maxLength:500},
-  pincode:{placeholder:'e.g. 834001',autoComplete:'postal-code',maxLength:6},
-  gst:{placeholder:'15-digit GSTIN',maxLength:24},
-  productCategory:{placeholder:'e.g. Apparel',maxLength:160},
-  skuCount:{placeholder:'e.g. 50',type:'number'},
-  monthlyOrders:{placeholder:'e.g. 1,200',type:'number'},
-  warehouseCapacity:{placeholder:'e.g. 20 pallets or 500 sq ft',maxLength:160},
-  warehouseLocation:{placeholder:'e.g. Ranchi or Kolkata',maxLength:160},
 };
-const serviceOptions=[
-  {name:crmServices[0],label:'Warehouse Storage',icon:Warehouse},
-  {name:crmServices[1],label:'Inventory Management',icon:Boxes},
-  {name:crmServices[2],label:'Pick and Pack',icon:PackageOpen},
-  {name:crmServices[3],label:'Order Fulfillment',icon:PackageCheck},
-  {name:crmServices[6],label:'Dispatch Management',icon:Truck},
-  {name:crmServices[7],label:'Return Management',icon:RotateCcw},
-  {name:crmServices[4],label:'Product Listing',icon:ClipboardList},
-  {name:crmServices[5],label:'Marketplace Account Management',icon:Store},
-  {name:crmServices[8],label:'Other',icon:MessageSquare},
-];
 
 type Turnstile={
   render:(node:HTMLElement,options:Record<string,unknown>)=>string;
@@ -124,22 +92,17 @@ export function CustomerLeadPopup({signedIn,brand,logo,email,suppressed=false}:{
   const [open,setOpen]=useState(false);
   const [submitted,setSubmitted]=useState(false);
   const [busy,setBusy]=useState(false);
-  const [step,setStep]=useState(0);
   const [errors,setErrors]=useState<Record<string,string>>({});
   const [error,setError]=useState('');
   const [success,setSuccess]=useState('');
   const [values,setValues]=useState<Record<string,string>>({});
-  const [privacyAccepted,setPrivacyAccepted]=useState(false);
-  const [marketingConsent,setMarketingConsent]=useState(false);
+  const [contactConsent,setContactConsent]=useState(false);
   const [captchaToken,setCaptchaToken]=useState('');
   const [captchaAnswer,setCaptchaAnswer]=useState('');
   const [challengeAttempt,setChallengeAttempt]=useState(0);
 
   const dialog=useRef<HTMLDialogElement>(null);
-  const trigger=useRef<HTMLButtonElement>(null);
   const form=useRef<HTMLFormElement>(null);
-  const sectionTitle=useRef<HTMLHeadingElement>(null);
-  const scrollBody=useRef<HTMLDivElement>(null);
   const previousFocus=useRef<HTMLElement|null>(null);
   const pending=useRef(false);
   const started=useRef(false);
@@ -194,14 +157,14 @@ export function CustomerLeadPopup({signedIn,brand,logo,email,suppressed=false}:{
 
   useEffect(()=>{
     if(!eligible||submitted||openedDuringVisit||!settings)return;
+    const delayMs=Math.min(3500,Math.max(1500,(settings.delaySeconds||3)*1000));
     const timer=window.setTimeout(()=>{
       if(openedDuringVisit||storedSubmission())return;
-      // Avoid covering an in-progress support chat.
       if(document.querySelector('.assistant-panel'))return;
       openedDuringVisit=true;
       setOpen(true);
       trackCrmActivity('popup_opened',{path:pathname,source:'automatic'});
-    },settings.delaySeconds*1000);
+    },delayMs);
     return ()=>window.clearTimeout(timer);
   },[eligible,settings,submitted,pathname]);
 
@@ -217,7 +180,7 @@ export function CustomerLeadPopup({signedIn,brand,logo,email,suppressed=false}:{
       if(node.open)node.close();
       document.documentElement.classList.remove('crm-dialog-open');
       const target=previousFocus.current?.isConnected&&previousFocus.current!==document.body
-        ?previousFocus.current:trigger.current??document.querySelector<HTMLElement>('.site-header .brand');
+        ?previousFocus.current:document.querySelector<HTMLElement>('.site-header .brand');
       target?.focus({preventScroll:true});
     };
   },[visible]);
@@ -227,11 +190,8 @@ export function CustomerLeadPopup({signedIn,brand,logo,email,suppressed=false}:{
     dialog.current?.querySelector<HTMLElement>('#crm-popup-title')?.focus({preventScroll:true});
   },[success]);
 
-  if(!settings||!eligible||(!visible&&submitted))return null;
+  if(!settings||!eligible||!visible)return null;
   const {challenge}=config;
-  const required=new Set(settings.requiredFields);
-  const enabled=new Set(settings.enabledFields);
-  const availableDetails=detailsFields.filter(field=>enabled.has(field));
   const locked=challenge?.mode==='unavailable';
 
   function setField(field:string,value:string) {
@@ -244,26 +204,19 @@ export function CustomerLeadPopup({signedIn,brand,logo,email,suppressed=false}:{
     setErrors(previous=>({...previous,[field]:''}));
   }
 
-  function changeStep(next:number) {
-    setStep(next);
-    setError('');
-    requestAnimationFrame(()=>{
-      scrollBody.current?.scrollTo({top:0,behavior:'instant'});
-      sectionTitle.current?.focus({preventScroll:true});
-    });
-  }
-
-  function validate(fields:readonly PopupField[]) {
+  function validateQuick() {
     const issues:Record<string,string>={};
-    for(const field of fields) {
+    for(const field of quickFields) {
       const value=values[field]??'';
       if(!value.trim()) {
-        if(required.has(field))issues[field]=field==='service'?'Select a service.':`Enter your ${popupFieldLabels[field].toLowerCase()}.`;
+        issues[field]=`Enter your ${popupFieldLabels[field].toLowerCase()}.`;
         continue;
       }
       const parsed=popupFieldsSchema.shape[field].safeParse(value);
       if(!parsed.success)issues[field]=parsed.error.issues[0].message;
     }
+    if(!contactConsent)issues.contactConsent='Confirm that ZYNTEK may contact you about your enquiry.';
+    if(challenge?.mode==='local'&&!captchaAnswer.trim())issues.captchaAnswer='Enter the answer to the security check.';
     return issues;
   }
 
@@ -277,16 +230,7 @@ export function CustomerLeadPopup({signedIn,brand,logo,email,suppressed=false}:{
     event.preventDefault();
     if(pending.current||locked)return;
     setError('');
-    if(step===0) {
-      const issues=validate([...contactFields,'service']);
-      if(Object.keys(issues).length)showErrors(issues);
-      else changeStep(1);
-      return;
-    }
-    const issues=validate(availableDetails);
-    if(!privacyAccepted)issues.privacyAccepted='Accept the privacy policy to continue.';
-    if(!marketingConsent)issues.marketingConsent='Confirm that we can contact you about this enquiry.';
-    if(challenge?.mode==='local'&&!captchaAnswer.trim())issues.captchaAnswer='Enter the answer to the security check.';
+    const issues=validateQuick();
     if(Object.keys(issues).length){showErrors(issues);return;}
     if(challenge?.mode==='turnstile'&&!captchaToken){setError('Complete the security check to continue.');return;}
 
@@ -297,8 +241,15 @@ export function CustomerLeadPopup({signedIn,brand,logo,email,suppressed=false}:{
       const referrer=document.referrer?new URL(document.referrer):null;
       const trafficSource=params.get('utm_source')||referrer?.hostname||'Direct';
       const payload={
-        ...values,
-        privacyAccepted,marketingConsent,
+        name:values.name?.trim()??'',
+        phone:values.phone?.trim()??'',
+        email:values.email?.trim()??'',
+        message:values.message?.trim()??'',
+        city:'India',
+        state:'India',
+        service:crmServices[0],
+        privacyAccepted:true,
+        marketingConsent:true,
         captchaToken:challenge?.mode==='local'?challenge.token:captchaToken,
         captchaAnswer,
         visitorId:getVisitorId(),
@@ -314,9 +265,9 @@ export function CustomerLeadPopup({signedIn,brand,logo,email,suppressed=false}:{
         method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),
       });
       const data=await response.json().catch(()=>null);
-      if(!response.ok||!data)throw new Error(data?.error??'We could not send your enquiry. Please try again.');
+      if(!response.ok||!data)throw new Error(data?.error??'We could not send your details. Please try again.');
       markSubmitted();
-      setSuccess(data.message||settings?.successMessage||'');
+      setSuccess(data.message||settings?.successMessage||'Thank you. Our team will contact you shortly.');
       setSubmitted(true);
     } catch(err) {
       setError((err as Error).message);
@@ -336,111 +287,77 @@ export function CustomerLeadPopup({signedIn,brand,logo,email,suppressed=false}:{
     return errors[field]?<small className="crm-inline-error" id={'enquiry-error-'+field} role="alert">{errors[field]}</small>:null;
   }
 
-  function fieldInput(field:PopupField) {
-    const fullWidth=['address','message'].includes(field);
-    const props={
-      name:field,
-      value:values[field]??'',
-      required:required.has(field),
-      'aria-invalid':!!errors[field],
-      'aria-describedby':errors[field]?'enquiry-error-'+field:undefined,
-      onChange:(event:React.ChangeEvent<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>)=>setField(field,event.target.value),
-    };
-    return <label key={field} className={fullWidth?'crm-span-full':undefined}>
-      <span>{popupFieldLabels[field]}{props.required&&<span className="crm-required" aria-hidden="true"> *</span>}</span>
-      {field==='language'?<select {...props}><option value="">Select a language</option>{popupLanguages.map(language=><option key={language}>{language}</option>)}</select>:
-        field==='message'?<textarea {...props} rows={3} maxLength={3000} placeholder="Share timelines, handling needs or other details"/>:
-          <input {...fieldAttributes[field]} {...props} inputMode={field==='pincode'?'numeric':undefined} min={fieldAttributes[field]?.type==='number'?0:undefined}/>}
-      {fieldError(field)}
-    </label>;
-  }
-
   function close() {
     if(!pending.current)setOpen(false);
   }
 
-  return <>
-    {!submitted&&<button ref={trigger} className="crm-trigger" type="button" aria-haspopup="dialog" onClick={()=>{
-      openedDuringVisit=true;
-      setOpen(true);
-      trackCrmActivity('popup_opened',{path:pathname,source:'tab'});
-    }}><MessageSquare size={16}/><span>Enquire Now</span><ArrowRight size={15}/></button>}
-    {visible&&<dialog className="crm-popup-card" ref={dialog} aria-labelledby="crm-popup-title"
-      onCancel={event=>{event.preventDefault();close();}} onClick={event=>{if(event.target===event.currentTarget)close();}}>
-      <div className="crm-popup-shell">
-        <button type="button" className="crm-popup-close" aria-label="Close enquiry popup" onClick={close} disabled={busy}><X size={20}/></button>
-        {success?<div className="crm-popup-success">
-          <motion.span className="crm-success-icon" initial={reduce?false:{scale:.76,opacity:0}} animate={{scale:1,opacity:1}}><CheckCircle2 size={35}/></motion.span>
-          <h2 id="crm-popup-title" tabIndex={-1}>Enquiry received</h2>
-          <p>{success}</p>
-          <button type="button" className="button" onClick={close}>Continue Browsing <ArrowRight size={16}/></button>
-        </div>:<form className="crm-popup-form" ref={form} onSubmit={submit} noValidate>
-          <div className="crm-popup-body" ref={scrollBody}>
-            <header className="crm-popup-head">
-              <div className="crm-popup-brand">
-                {logo?<img src={logo} alt="" width={29} height={29}/>:<span><Layers3 size={17}/></span>}
-                <strong>{brand}</strong>
-              </div>
-              <p className="crm-popup-eyebrow">Warehouse &amp; ecommerce support</p>
-              <h2 id="crm-popup-title" tabIndex={-1}>{settings.title}</h2>
-              <p>{settings.description}</p>
-              <ul className="crm-popup-benefits">
-                <li><Check size={13}/> No obligation</li><li><Zap size={13}/> Fast response</li><li><ShieldCheck size={13}/> Secure information</li>
-              </ul>
-            </header>
-            <input className="crm-honeypot" type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true"
-              value={values.website??''} onChange={event=>setValues(previous=>({...previous,website:event.target.value}))}/>
-            <motion.section className="crm-popup-step" key={step} initial={reduce?false:{opacity:.45,y:5}} animate={{opacity:1,y:0}} transition={{duration:reduce?0:.2}}>
-              <div className="crm-step-heading">
-                <h3 tabIndex={-1} ref={sectionTitle}>{step===0?'Your contact details':'Business and storage details'}</h3>
-                <span>Step {step+1} of 2</span>
-              </div>
-              {step===0?<>
-                <div className="crm-popup-grid">{contactFields.map(fieldInput)}</div>
-                <fieldset className="crm-service-picker" aria-describedby={errors.service?'enquiry-error-service':undefined}>
-                  <legend>Service required <span className="crm-required" aria-hidden="true">*</span></legend>
-                  <div className="crm-service-grid">{serviceOptions.map(({name,label,icon:Icon})=><label key={name} className="crm-service-option">
-                    <input type="radio" name="service" value={name} checked={values.service===name} onChange={()=>setField('service',name)} required aria-invalid={!!errors.service}/>
-                    <span className="crm-service-card"><Icon size={18}/><span>{label}</span><Check size={13} className="crm-service-check"/></span>
-                  </label>)}</div>
-                  {fieldError('service')}
-                </fieldset>
-              </>:<>
-                <div className="crm-popup-grid">{availableDetails.map(fieldInput)}</div>
-                <div className="crm-popup-consents">
-                  <label><input name="privacyAccepted" type="checkbox" checked={privacyAccepted} aria-invalid={!!errors.privacyAccepted}
-                    aria-describedby={errors.privacyAccepted?'enquiry-error-privacyAccepted':undefined}
-                    onChange={event=>{setPrivacyAccepted(event.target.checked);clearError('privacyAccepted');}} required/>
-                    <span>I agree to the <a href="/privacy-policy" target="_blank" rel="noreferrer">Privacy Policy</a>.</span>
-                  </label>{fieldError('privacyAccepted')}
-                  <label><input name="marketingConsent" type="checkbox" checked={marketingConsent} aria-invalid={!!errors.marketingConsent}
-                    aria-describedby={errors.marketingConsent?'enquiry-error-marketingConsent':undefined}
-                    onChange={event=>{setMarketingConsent(event.target.checked);clearError('marketingConsent');}} required/>
-                    <span>ZYNTEK may contact me about this enquiry by email, phone or WhatsApp.</span>
-                  </label>{fieldError('marketingConsent')}
-                </div>
-                {challenge?.mode==='local'&&<label className="crm-security"><span>Security check · {challenge.prompt}</span>
-                  <input name="captchaAnswer" inputMode="numeric" autoComplete="off" maxLength={2} value={captchaAnswer}
-                    aria-invalid={!!errors.captchaAnswer} aria-describedby={errors.captchaAnswer?'enquiry-error-captchaAnswer':undefined}
-                    onChange={event=>{setCaptchaAnswer(event.target.value);clearError('captchaAnswer');}} required/>
-                  {fieldError('captchaAnswer')}
-                </label>}
-                {challenge?.mode==='turnstile'&&<TurnstileCheck key={challengeAttempt} challenge={challenge} onToken={setCaptchaToken}/>}
-              </>}
-            </motion.section>
-          </div>
-          <footer className="crm-popup-actions">
-            {(locked||error)&&<p className="crm-inline-error" role="alert">{locked?'Online enquiries are temporarily unavailable. Please email the team.':error}</p>}
-            <div className="crm-popup-buttons">
-              {step===1&&<button type="button" className="button secondary crm-popup-back" aria-label="Back to contact details" onClick={()=>changeStep(0)} disabled={busy}><ArrowLeft size={18}/></button>}
-              <button type="submit" className="button crm-popup-submit" disabled={busy||locked}>
-                {busy?<><Loader2 size={17} className="spin"/> Sending enquiry…</>:step===0?<>Continue <ArrowRight size={17}/></>:<>Get Free Warehouse Consultation <ArrowRight size={17}/></>}
-              </button>
+  return <dialog className="crm-popup-card" ref={dialog} aria-labelledby="crm-popup-title"
+    onCancel={event=>{event.preventDefault();close();}} onClick={event=>{if(event.target===event.currentTarget)close();}}>
+    <div className="crm-popup-shell">
+      <button type="button" className="crm-popup-close" aria-label="Close enquiry popup" onClick={close} disabled={busy}><X size={20}/></button>
+      {success?<div className="crm-popup-success">
+        <motion.span className="crm-success-icon" initial={reduce?false:{scale:.76,opacity:0}} animate={{scale:1,opacity:1}}><CheckCircle2 size={35}/></motion.span>
+        <h2 id="crm-popup-title" tabIndex={-1}>Thank you</h2>
+        <p>{success}</p>
+        <button type="button" className="button" onClick={close}>Continue Browsing <ArrowRight size={16}/></button>
+      </div>:<form className="crm-popup-form" ref={form} onSubmit={submit} noValidate>
+        <div className="crm-popup-body">
+          <header className="crm-popup-head">
+            <div className="crm-popup-brand">
+              {logo?<img src={logo} alt="" width={29} height={29}/>:<span><Layers3 size={17}/></span>}
+              <strong>{brand}</strong>
             </div>
-            <p><ShieldCheck size={13}/> Your details are kept private.{email&&<a href={'mailto:'+email}><Mail size={13}/> Email us</a>}</p>
-          </footer>
-        </form>}
-      </div>
-    </dialog>}
-  </>;
+            <p className="crm-popup-eyebrow">Quick callback request</p>
+            <h2 id="crm-popup-title" tabIndex={-1}>Connect with {brand}</h2>
+            <p>Share your name, phone number, and email so our team can reach out with tailored warehousing and fulfillment support.</p>
+            <ul className="crm-popup-benefits">
+              <li><Check size={13}/> Admin-only visibility</li><li><Zap size={13}/> Fast callback</li><li><ShieldCheck size={13}/> Private &amp; secure</li>
+            </ul>
+          </header>
+          <input className="crm-honeypot" type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true"
+            value={values.website??''} onChange={event=>setValues(previous=>({...previous,website:event.target.value}))}/>
+          <section className="crm-popup-step">
+            <div className="crm-popup-grid">
+              {quickFields.map(field=><label key={field} className={field==='email'?'crm-span-full':undefined}>
+                <span>{popupFieldLabels[field]}<span className="crm-required" aria-hidden="true"> *</span></span>
+                <input {...fieldAttributes[field]} name={field} value={values[field]??''} required
+                  aria-invalid={!!errors[field]} aria-describedby={errors[field]?'enquiry-error-'+field:undefined}
+                  onChange={event=>setField(field,event.target.value)}/>
+                {fieldError(field)}
+              </label>)}
+              <label className="crm-span-full">
+                <span>Requirement note (optional)</span>
+                <textarea name="message" rows={2} maxLength={3000} value={values.message??''}
+                  placeholder="Share warehouse city, pallet needs, or preferred callback time"
+                  onChange={event=>setField('message',event.target.value)}/>
+              </label>
+            </div>
+            <div className="crm-popup-consents">
+              <label><input name="contactConsent" type="checkbox" checked={contactConsent} aria-invalid={!!errors.contactConsent}
+                aria-describedby={errors.contactConsent?'enquiry-error-contactConsent':undefined}
+                onChange={event=>{setContactConsent(event.target.checked);clearError('contactConsent');}} required/>
+                <span>I agree to the <a href="/privacy-policy" target="_blank" rel="noreferrer">Privacy Policy</a> and allow {brand} to contact me via phone or email.</span>
+              </label>{fieldError('contactConsent')}
+            </div>
+            {challenge?.mode==='local'&&<label className="crm-security"><span>Security check · {challenge.prompt}</span>
+              <input name="captchaAnswer" inputMode="numeric" autoComplete="off" maxLength={2} value={captchaAnswer}
+                aria-invalid={!!errors.captchaAnswer} aria-describedby={errors.captchaAnswer?'enquiry-error-captchaAnswer':undefined}
+                onChange={event=>{setCaptchaAnswer(event.target.value);clearError('captchaAnswer');}} required/>
+              {fieldError('captchaAnswer')}
+            </label>}
+            {challenge?.mode==='turnstile'&&<TurnstileCheck key={challengeAttempt} challenge={challenge} onToken={setCaptchaToken}/>}
+          </section>
+        </div>
+        <footer className="crm-popup-actions">
+          {(locked||error)&&<p className="crm-inline-error" role="alert">{locked?'Online enquiries are temporarily unavailable. Please email the team.':error}</p>}
+          <div className="crm-popup-buttons">
+            <button type="submit" className="button crm-popup-submit" disabled={busy||locked}>
+              {busy?<><Loader2 size={17} className="spin"/> Sending details…</>:<>Request Callback <ArrowRight size={17}/></>}
+            </button>
+          </div>
+          <p><ShieldCheck size={13}/> Only visible to the {brand} admin team.{email&&<a href={'mailto:'+email}><Mail size={13}/> Email us</a>}</p>
+        </footer>
+      </form>}
+    </div>
+  </dialog>;
 }

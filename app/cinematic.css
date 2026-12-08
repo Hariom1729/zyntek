@@ -18,12 +18,13 @@
 .stage-note{display:flex;justify-content:space-between;gap:15px;padding:12px 3px 16px;color:#626474;font-size:.77rem}
 /* Platform Strip */
 .platform-band{background:var(--layer-surface);border-block:1px solid var(--layer-edge)}
-.platforms{display:flex;align-items:center;justify-content:space-between;gap:20px 38px;padding-block:25px}
+.platforms{display:flex;align-items:center;justify-content:space-between;gap:18px 24px;padding-block:24px}
 .platforms>.kicker{color:var(--layer-muted);flex:none;white-space:nowrap}
-.platform-list{display:flex;flex:1 1 auto;align-items:center;justify-content:space-between;gap:20px 32px;list-style:none;margin:0;padding:4px 2px;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity}
+.platform-list{display:flex;flex:1 1 auto;align-items:center;justify-content:space-between;gap:14px 16px;list-style:none;margin:0;padding:4px 2px;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity}
 .platform-list::-webkit-scrollbar{display:none}
-.platform-item{scroll-snap-align:start;display:inline-flex;align-items:center;gap:9px;white-space:nowrap;color:var(--layer-text);font-size:.95rem;font-weight:700;letter-spacing:-.015em;padding:6px 4px;border-radius:8px;transition:opacity var(--duration-ui),transform var(--duration-ui);opacity:.65}
-.platform-item svg{flex:none;inline-size:19px;block-size:19px;stroke-width:1.7;color:currentColor}
+.platform-item{scroll-snap-align:start;display:inline-flex;align-items:center;gap:10px;white-space:nowrap;color:var(--layer-text);font-size:1rem;font-weight:740;letter-spacing:-.015em;padding:6px;border-radius:12px;transition:opacity var(--duration-ui),transform var(--duration-ui);opacity:.95}
+.platform-item>span{color:var(--layer-text);font-weight:740;font-size:1rem}
+.platform-item svg{flex:none;inline-size:40px;block-size:40px;border-radius:10px;filter:none;opacity:1}
 @media(hover:hover) and (pointer:fine){
   .platform-item:hover,.platform-item:focus-visible{opacity:1}
 }
@@ -201,6 +202,8 @@
  .warehouse-hero-loading{left:14px;top:12px}
  .platforms{grid-template-columns:1fr;gap:10px;padding-block:16px}
  .platform-list{justify-content:flex-start;gap:18px}
+ .platform-item svg{inline-size:34px;block-size:34px;border-radius:8px}
+ .platform-item>span{font-size:.94rem}
  .story-stack{gap:43px;padding-block:48px}
  .editorial-story,.editorial-story.reversed,.benefits-story{grid-template-columns:1fr;gap:18px}
  .editorial-story.reversed .story-copy{order:0}

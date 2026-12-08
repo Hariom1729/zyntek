@@ -44,8 +44,8 @@ export async function generateMetadata({params}:Args):Promise<Metadata> {
   const path=(await params).path??[], [section='',slug]=path, pathname='/'+path.join('/');
   const [site,seo,detail]=await Promise.all([website(),get('seo',pathname),slug&&entries[section]?get(entries[section],slug):null]);
   const group=groups.find(g=>g.key===section);
-  const title=seo?.seoTitle||detail?.seoTitle||detail?.title||group?.title||titles[section]||(section?'Account':'3D Warehouse Booking & Fulfillment');
-  const fullTitle=!section&&!seo?.seoTitle?site.brand+' — '+title:title+' | '+site.brand;
+  const title=seo?.seoTitle||detail?.seoTitle||detail?.title||group?.title||titles[section]||(section?'Account':site.brand);
+  const fullTitle=!section&&!seo?.seoTitle?(site.brand||'ZYNTEK'):title+' | '+site.brand;
   const description=seo?.seoDescription||detail?.seoDescription||detail?.description||group?.description||site.description;
   const noindex=privatePaths.includes(section)||section==='warehouse-booking'&&['checkout','confirmation'].includes(slug??'')||seo?.noindex===true||!!detail&&!active(detail);
   const catalogueImage=detail&&['product','service'].includes(detail.kind)?cataloguePhotos(detail,await publicMedia())[0]:undefined;

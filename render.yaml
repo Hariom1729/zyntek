@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: zyntek
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm run db:deploy && npm run start
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: zyntek-db
+          property: connectionString
+      - key: APP_URL
+        sync: false
+      - key: JOB_SECRET
+        generateValue: true
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+
+databases:
+  - name: zyntek-db
+    plan: free

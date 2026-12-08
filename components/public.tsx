@@ -1,4 +1,5 @@
 import {ChatbotWidget} from './assistant-widget';
+import {CustomerLeadPopup} from './crm-popup';
 import {assistantName} from '@/lib/assistant-language';
 import {speechConfigured} from '@/lib/assistant-speech';
 import Link from 'next/link';
@@ -42,7 +43,7 @@ export function PublicFrame({site,signedIn,assistant,children,checkoutPage}:{sit
     <ChatbotWidget inline={checkoutPage} config={{name:assistantName(assistant?.name),suggestions:assistant?.suggestions??[],
       chatGreeting:assistant?.welcome==='Hello! Ask me about marketplace services, products or warehouse storage.'?undefined:assistant?.welcome,
       voice:assistant?.voice!==false,voiceReady:speechConfigured(),whatsapp:site.whatsapp,
-      layoutPreview:process.env.ZYNTEK_VOICE_LAYOUT_PREVIEW==='1'&&/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(process.env.APP_URL??'')}}/><Consent/></>;
+      layoutPreview:process.env.ZYNTEK_VOICE_LAYOUT_PREVIEW==='1'&&/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(process.env.APP_URL??'')}}/><CustomerLeadPopup signedIn={signedIn} brand={site.brand} logo={site.logo} email={site.email} suppressed={checkoutPage}/><Consent/></>;
 }
 const serviceIcons=[Store,TrendingUp,Warehouse];
 export function ServiceCard({item,image,eager=false}:{item:{
@@ -82,12 +83,41 @@ function ServiceGroups({images}:{images:Visual[]}) {
 
 function PlatformLogo({name}:{name:string}) {
   const key=name.toLowerCase();
-  if(key.includes('amazon')) return <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M4 15.5c4.5 3.2 11.5 3.2 16 0"/><path d="M17 13.5l3.2 1.8-1.4 3.2"/><path d="M7.5 11.5l3-7 3 7m-4.8-2h3.6"/></svg>;
-  if(key.includes('flipkart')) return <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M6 7h12l-1.2 12H7.2L6 7z"/><path d="M9.5 7a2.5 2.5 0 0 1 5 0"/><path d="M10.5 12h4m-4 0v4.5m0-2.5h3"/></svg>;
-  if(key.includes('meesho')) return <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M4 17V7l4.2 5.5L12 7l3.8 5.5L20 7v10"/></svg>;
-  if(key.includes('myntra')) return <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M4 17L8.5 7 12 13l3.5-6L20 17"/><circle cx="12" cy="17" r="1.3" fill="currentColor" stroke="none"/></svg>;
-  if(key.includes('jiomart')||key.includes('jio')) return <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 14a2.5 2.5 0 0 0 5 0V8.5"/></svg>;
-  return <Layers3 size={19} aria-hidden="true"/>;
+  if(key.includes('amazon')) return <svg viewBox="0 0 28 28" width="40" height="40" aria-hidden="true">
+    <rect width="28" height="28" rx="7" fill="#232F3E"/>
+    <path d="M17.2 14.9c0 .9.1 1.7.5 2.3.1.2 0 .4-.2.5l-1.3.8c-.2.1-.4.1-.5-.1-.4-.5-.6-.9-.8-1.4-.9.9-1.9 1.4-3.3 1.4-1.7 0-3-1-3-2.9 0-1.9 1.4-3.1 4-3.3.6 0 1.4-.1 2.2-.1v-.4c0-1-.1-1.9-1.3-1.9-.9 0-1.5.4-1.7 1.1-.1.2-.2.3-.4.3l-1.7-.2c-.2-.1-.3-.2-.3-.4C9.1 8.4 10.9 7.6 13 7.6c2.7 0 4.2 1.2 4.2 4v3.3zm-2.3-1.1c-.9 0-1.9.1-2.5.4-.7.3-1 .8-1 1.4 0 .7.5 1.1 1.3 1.1 1.1 0 2.2-.7 2.2-2.2v-.7z" fill="#FFFFFF"/>
+    <path d="M7.2 20.1c2.9 1.8 6.9 2.3 10.6 1.2 1.1-.3 2.1-.9 2.9-1.4.2-.1.4.1.2.3-.9 1.1-2.2 2-3.7 2.5-3.4 1.1-7.4.5-10.3-1.9-.3-.2 0-.9.3-.7z" fill="#FF9900"/>
+    <path d="M19.8 18.9c.7-.1 2-.2 2.2.2.2.4-.5 1.7-1.1 2.4-.1.2-.3.1-.3-.1.3-.7.7-1.7.5-1.9-.2-.2-1.1-.1-1.6 0-.2 0-.2-.4.3-.6z" fill="#FF9900"/>
+  </svg>;
+  if(key.includes('flipkart')) return <svg viewBox="0 0 28 28" width="40" height="40" aria-hidden="true">
+    <rect width="28" height="28" rx="7" fill="#2874F0"/>
+    <path d="M9.5 8.5h9l1 12.2a1.4 1.4 0 0 1-1.4 1.5H9.9a1.4 1.4 0 0 1-1.4-1.5L9.5 8.5z" fill="#FFE500"/>
+    <path d="M11.6 8.5a2.4 2.4 0 0 1 4.8 0" stroke="#FFFFFF" strokeWidth="1.7" fill="none" strokeLinecap="round"/>
+    <path d="M15.4 12.2h-1.3c-.6 0-.8.3-.9.9l-.1.6h2l-.3 1.8h-1.9l-.8 4.4h-2l.8-4.4h-1l.3-1.8h1l.1-.8c.2-1.4 1.1-2.4 2.7-2.4h1.6l-.2 1.7z" fill="#2874F0"/>
+  </svg>;
+  if(key.includes('meesho')) return <svg viewBox="0 0 28 28" width="40" height="40" aria-hidden="true">
+    <rect width="28" height="28" rx="7" fill="#570A46"/>
+    <path d="M6.8 18.6v-6c0-1.9 1.4-3.3 3.2-3.3 1.4 0 2.5.8 3 1.9.5-1.1 1.6-1.9 3-1.9 1.8 0 3.2 1.4 3.2 3.3v6h-2.5v-5.7c0-.9-.6-1.5-1.4-1.5s-1.4.6-1.4 1.5v5.7h-2.4v-5.7c0-.9-.6-1.5-1.4-1.5s-1.4.6-1.4 1.5v5.7H6.8z" fill="#F43397"/>
+    <path d="M14 10.6c.7-.9 1.8-1.4 2.9-1.4 1.9 0 3.4 1.4 3.4 3.4v6" stroke="#FF87C7" strokeWidth="1.6" fill="none" strokeLinecap="round"/>
+  </svg>;
+  if(key.includes('myntra')) return <svg viewBox="0 0 28 28" width="40" height="40" aria-hidden="true">
+    <rect width="28" height="28" rx="7" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <path d="M6.5 19.2c1.2-4.6 3.1-8.5 5-9.8.9-.6 2.1-.1 2.2 1.1.1 1.4-.8 4.2-1.6 7" stroke="#FF3F6C" strokeWidth="2.8" fill="none" strokeLinecap="round"/>
+    <path d="M12.1 17.5c1.1-4.3 2.5-7.4 4.1-8.4.8-.5 1.8 0 1.9 1.1.1 1.6-.9 4.7-1.6 7.4" stroke="#E72744" strokeWidth="2.6" fill="none" strokeLinecap="round"/>
+    <path d="M16.5 17.6c1-3.5 2.2-6.1 3.6-7 .8-.5 1.7 0 1.8 1.2.1 1.7-.7 4.7-1.4 7.4" stroke="#FF905A" strokeWidth="2.6" fill="none" strokeLinecap="round"/>
+  </svg>;
+  if(key.includes('jiomart')||key.includes('jio')) return <svg viewBox="0 0 28 28" width="40" height="40" aria-hidden="true">
+    <rect width="28" height="28" rx="7" fill="#E31E24"/>
+    <path d="M7.5 10.2h2.2l1.6 6.8h7.2l1.4-4.8H10.5" stroke="#FFFFFF" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
+    <circle cx="12.1" cy="20.1" r="1.4" fill="#FFFFFF"/>
+    <circle cx="17.8" cy="20.1" r="1.4" fill="#FFFFFF"/>
+  </svg>;
+  return <svg viewBox="0 0 28 28" width="40" height="40" aria-hidden="true">
+    <rect width="28" height="28" rx="7" fill="#4F46E5"/>
+    <path d="M14 7.5L21 11.2L14 14.9L7 11.2L14 7.5Z" fill="#FFFFFF"/>
+    <path d="M7.5 14.8L14 18.4L20.5 14.8" stroke="#C7D2FE" strokeWidth="1.9" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
+    <path d="M7.5 18.4L14 22L20.5 18.4" stroke="#A5B4FC" strokeWidth="1.9" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
+  </svg>;
 }
 export function FAQ({rows}:{rows:Row[]}) {
   return rows.length?<div className="faq-list">{rows.map(row=><details key={row.key}><summary>{row.title}<ChevronDown size={18}/></summary><p>{row.answer}</p></details>)}</div>:<p className="muted">Contact the team with any questions.</p>;
