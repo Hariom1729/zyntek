@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {Box,ImageIcon,Warehouse} from 'lucide-react';
+import {Box,ImageIcon} from 'lucide-react';
 import {canInitializeWarehouseWebGL,canLoadWarehouseScene} from '@/lib/warehouse-hero-policy';
 import type {HomepageSlide} from '@/lib/hero-media';
 import {HomepageSlideshow} from './homepage-slideshow';
@@ -22,7 +22,7 @@ export function WarehouseHero({slides}:{slides:readonly HomepageSlide[]}) {
   const host=useRef<HTMLDivElement>(null);
   const [enabled,setEnabled]=useState(false);
   const [failed,setFailed]=useState(false);
-  const [paused,setPaused]=useState(false);
+  const [sceneRequested,setSceneRequested]=useState(false);
   const [sceneReady,setSceneReady]=useState(false);
   const markUnavailable=useCallback((value:boolean)=>setFailed(value),[]);
   const markReady=useCallback(()=>setSceneReady(true),[]);
@@ -38,7 +38,7 @@ export function WarehouseHero({slides}:{slides:readonly HomepageSlide[]}) {
         reducedMotion:reduce.matches,saveData:connection?.saveData,connection:connection?.effectiveType,
         memory:hints.deviceMemory,cores:navigator.hardwareConcurrency,
       });
-      if(!allowed){setEnabled(false);setSceneReady(false);return;}
+      if(!allowed){setEnabled(false);setSceneRequested(false);setSceneReady(false);return;}
       if(!visible||document.hidden||document.readyState!=='complete')return;
       if(supported===undefined){
         supported=canInitializeWarehouseWebGL(document.createElement('canvas'));
@@ -70,24 +70,19 @@ export function WarehouseHero({slides}:{slides:readonly HomepageSlide[]}) {
     };
   },[]);
   const supported=enabled&&!failed;
-  const showScene=supported&&!paused;
+  const showScene=supported&&sceneRequested;
   return <div className="hero-visual" ref={host}>
     <HomepageSlideshow slides={slides} variant="hero" active={!showScene} covered={showScene&&sceneReady}>
       {showScene&&<div className="warehouse-hero-layer">
         <WarehouseScene onUnavailable={markUnavailable} onReady={markReady}/>
         {!sceneReady&&<span className="warehouse-hero-loading" role="status">Preparing 3D warehouse preview…</span>}
-        {sceneReady&&<div className="photo-slide-caption warehouse-scene-caption">
-          <span className="stage-icon"><Warehouse size={21} aria-hidden="true"/></span>
-          <div className="photo-slide-copy"><span className="photo-slide-eyebrow">Warehouse &amp; fulfillment</span>
-            <strong className="photo-slide-title">From inbound to dispatch.</strong></div>
-        </div>}
       </div>}
       {supported&&<div className="warehouse-hero-toggle" role="group" aria-label="Warehouse showcase view">
-        <button type="button" aria-label="Show warehouse photo" aria-pressed={!showScene} onClick={()=>setPaused(true)}>
+        <button type="button" aria-label="Show warehouse photo" aria-pressed={!showScene} onClick={()=>setSceneRequested(false)}>
           <ImageIcon size={15} aria-hidden="true"/> Photo
         </button>
         <button type="button" aria-label="Show 3D view" aria-pressed={showScene} onClick={()=>{
-          if(paused){setSceneReady(false);setPaused(false);}
+          if(!showScene){setSceneReady(false);setSceneRequested(true);}
         }}>
           <Box size={15} aria-hidden="true"/> 3D view
         </button>

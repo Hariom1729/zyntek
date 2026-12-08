@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {motion,useReducedMotion,AnimatePresence} from 'framer-motion';
 import {getImageProps} from 'next/image';
-import {ArrowUpRight,Box,ChevronLeft,ChevronRight,Layers3,PackageCheck,ScanLine,Truck,ZoomIn,X} from 'lucide-react';
+import {Box,ChevronLeft,ChevronRight,Layers3,PackageCheck,ScanLine,Truck,ZoomIn,X} from 'lucide-react';
 import type {Visual} from '@/lib/visuals';
 import type {HomepageSlide} from '@/lib/hero-media';
 import {WarehouseHero} from './warehouse-hero';
@@ -52,26 +52,12 @@ export function ImageReveal({image,className='',sizes}:{image:Visual;className?:
     {image.caption&&<figcaption>{image.caption}</figcaption>}
   </figure>;
 }
-export function AnimatedHero({headline,description,primary,secondary,slides}:{
-  headline:string;description:string;primary:string;secondary:string;slides:readonly HomepageSlide[];
+export function AnimatedHero({headline,slides}:{
+  headline:string;description?:string;primary?:string;secondary?:string;slides:readonly HomepageSlide[];
 }) {
-  const reduce=useReducedMotion();
-  const [ready,setReady]=useState(false);
-  useEffect(()=>setReady(true),[]);
-  const highlighted=headline.toLowerCase().lastIndexOf('smarter fulfillment');
-  const main=(highlighted>=0?headline.slice(0,highlighted):headline).trim();
-  const highlight=highlighted>=0?headline.slice(highlighted):'';
-  const words=main.split(/\s+/);
   return <section className="cinematic-hero">
-    <div className="shell cinematic-intro">
-      <h1 aria-label={headline}><span aria-hidden="true">{words.map((word,index)=><motion.span className="hero-word" key={index} initial={false}
-        animate={ready&&!reduce?{opacity:[.55,1],y:[12,0]}:undefined} transition={{duration:.4,delay:Math.min(index*.025,.15),ease}}>{word}</motion.span>)}</span>
-        {highlight&&<> <motion.em aria-hidden="true" initial={false} animate={ready&&!reduce?{opacity:[.4,1],y:[10,0]}:undefined} transition={{duration:.4,delay:.13,ease}}>{highlight}</motion.em></>}</h1>
-      <motion.p initial={false} animate={ready&&!reduce?{opacity:[.65,1],y:[8,0]}:undefined} transition={{duration:.4,delay:.14,ease}}>{description}</motion.p>
-      <div className="actions hero-actions"><motion.a href="/warehouse-booking" className="button hero-primary" whileTap={reduce?undefined:{scale:.98}}>{primary}<ArrowUpRight size={17}/></motion.a>
-        <a href="/contact" className="button secondary">{secondary}<ArrowUpRight size={16}/></a></div>
-    </div>
-    <div className="shell hero-stage layer-stack">
+    <h1 className="sr-only">{headline}</h1>
+    <div className="hero-stage layer-stack">
       <WarehouseHero slides={slides}/>
     </div>
   </section>;

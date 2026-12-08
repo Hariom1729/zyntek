@@ -14,7 +14,7 @@ import {ServicesCarousel} from './services-carousel';
 import {SectionNavigation,SiteScroll} from './site-scroll';
 import {ThemeToggle} from './theme-toggle';
 import {HomepageSlideshow} from './homepage-slideshow';
-import {homepageHeroSlides,OPERATIONS_SLIDES} from '@/lib/hero-media';
+import {HERO_3D_SLIDES,homepageHeroSlides,OPERATIONS_SLIDES} from '@/lib/hero-media';
 export function Brand({site}:{site:Row}) {
   return <Link className="brand" href="/" aria-label={site.brand+' home'}>{site.logo?<img src={site.logo} alt="" width="38" height="38"/>:<span className="brand-mark"><Layers3 size={20} strokeWidth={2.5}/></span>}<strong>{site.brand}<i>.</i></strong></Link>;
 }
@@ -125,12 +125,12 @@ export function Home({site,services,products,faqs,testimonials,warehouses}:{site
   const bookingVisual=media.warehouseBooking??media.fulfillment??visuals.fulfillment;
   const workflowVisual=media.fulfillment??visuals.fulfillment;
   const heroOverride=media.hero??(site.hero&&site.hero!=='/warehouse.jpg'?{src:site.hero,alt:site.heroAlt}:undefined);
-  const heroSlides=homepageHeroSlides(heroOverride,[
+  const heroSlides=[...HERO_3D_SLIDES,...homepageHeroSlides(heroOverride,[
     ...serviceImages.flatMap(image=>[image.src,image.mobile]),bookingVisual.src,bookingVisual.mobile,workflowVisual.src,workflowVisual.mobile,
     ...secondaryServices.flatMap(row=>[row.thumbnail?.src,row.thumbnail?.mobile]),
     ...featured.flatMap(row=>[row.thumbnail?.src,row.thumbnail?.mobile,row.visuals?.[1]?.src,row.visuals?.[1]?.mobile]),
     ...testimonials.flatMap(row=>[row.visual?.src??row.image,row.visual?.mobile]),
-  ]);
+  ])];
   return <>
     <AnimatedHero headline={site.headline} description={site.description} primary={site.primaryCTA} secondary={site.secondaryCTA} slides={heroSlides}/>
     {!!site.statistics?.length&&<section className="shell section"><div className="steps">{site.statistics.slice(0,4).map((stat:Row)=><article key={stat.label}><strong className="stat">{/^\d+$/.test(stat.value)?<AnimatedCounter value={Number(stat.value)}/>:stat.value}</strong><p>{stat.label}</p></article>)}</div></section>}

@@ -1,4 +1,4 @@
-export const SLIDE_INTERVAL_MS=5500;
+export const SLIDE_INTERVAL_MS=1800;
 
 export function wrapSlide(index:number,count:number) {
   return count>0?((index%count)+count)%count:0;
