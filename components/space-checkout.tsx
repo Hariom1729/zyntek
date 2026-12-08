@@ -1,9 +1,9 @@
 'use client';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {ArrowLeft,ArrowRight,CalendarDays,Check,Loader2,LockKeyhole,Warehouse} from 'lucide-react';
-import {inr,typeLabel,type Review} from '@/lib/space-shared';
+import {inr,typeLabel,type Layout,type PositionInventory,type Review} from '@/lib/space-shared';
 import type {SpaceQuoteResult} from '@/lib/warehouse-spaces';
-import {BookingJourneyStepper,HoldCountdown,spaceGet,type HoldView} from './warehouse-map';
+import {BookingJourneyStepper,HoldCountdown,StorageLocationPreview,spaceGet,type HoldView} from './warehouse-map';
 import {post,Upload} from './interactive';
 
 type Slot={key:string;date:string;time:string};
@@ -21,7 +21,7 @@ async function razorpay() {
   if(!win.Razorpay)throw Error('Razorpay could not load.');
   return win.Razorpay;
 }
-export function SpaceCheckout({hold,place,ready,preview,documents,name,email}:{hold:HoldView;place:Place;ready:boolean;preview:boolean;documents:boolean;name:string;email:string}) {
+export function SpaceCheckout({hold,place,ready,preview,documents,name,email,layout,occupancy}:{hold:HoldView;place:Place;ready:boolean;preview:boolean;documents:boolean;name:string;email:string;layout?:Layout;occupancy?:Record<string,PositionInventory>}) {
   const [review,setReview]=useState<Review>({addons:[],deposit:false}),[coupon,setCoupon]=useState(''),[quote,setQuote]=useState<SpaceQuoteResult>();
   const [slots,setSlots]=useState<Slot[]>([]),[error,setError]=useState(''),[loading,setLoading]=useState(true),[expired,setExpired]=useState(hold.state==='expired');
   const [booking,setBooking]=useState(hold.bookingKey??''),[processing,setProcessing]=useState(false),[status,setStatus]=useState(''),[orderId,setOrderId]=useState('');
@@ -127,6 +127,7 @@ export function SpaceCheckout({hold,place,ready,preview,documents,name,email}:{h
       <aside className="panel space-checkout-summary layer-stack">
         <span className="kicker">Booking summary</span><h2>{place.title}</h2>
         <div className="selected-positions">{(selection.codes??[]).map(code=><span key={code}><Check size={15}/>{code}</span>)}</div>
+        {layout&&!!selection.codes?.length&&<StorageLocationPreview warehouse={place.key} title={place.title} layout={layout} selectedCodes={selection.codes} occupancy={occupancy} dates={{start:hold.start,end:hold.end}}/>}
         <p><CalendarDays size={16}/> {hold.start} to {hold.end} {quote?`(${quote.days} days · ${quote.months} billing mo)`:''}</p>
         <p><strong>Storage type:</strong> {storageTypesList}</p>
         {selection.category&&<p><strong>Product category:</strong> {selection.category}</p>}

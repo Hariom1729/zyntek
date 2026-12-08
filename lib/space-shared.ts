@@ -19,7 +19,8 @@ const geometry={
 };
 const rate=z.number().nonnegative().max(2_000_000).multipleOf(.01);
 export const positionSchema=z.object({
-  code:id,type:z.enum(storageTypes),zone:short,features:z.array(short).max(12).default([]),
+  code:id,type:z.enum(storageTypes),zone:short,rack:short.optional(),aisle:short.optional(),level:short.optional(),unitLabel:short.optional(),
+  features:z.array(short).max(12).default([]),
   width:z.number().positive().max(500),length:z.number().positive().max(500),height:z.number().positive().max(100),
   capacity:z.number().int().positive().max(100000),weight:z.number().positive().max(1_000_000),
   daily:rate.nullable().default(null),monthly:rate, tax:z.number().min(0).max(100).nullable().default(null),
@@ -100,4 +101,100 @@ export const daysBetween=(start:string,end:string)=>(Date.parse(end)-Date.parse(
 export const indiaDate=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 export function newPosition(code:string,x=50,y=50,type:Position['type']='pallet'):Position {
   return {code,x,y,w:50,h:44,rotation:0,type,zone:'',features:[],width:4,length:4,height:5,capacity:1,weight:500,daily:null,monthly:0,tax:null,state:'open'};
+}
+
+export type PositionInventory={
+  storedUnits:number;
+  capacityUnits:number;
+  unitLabel:string;
+  occupancyRatio:number;
+  holdExpiresAt?:string;
+  zone:string;
+  rack:string;
+  aisle:string;
+  level:string;
+};
+
+export type SpaceSnapshot={
+  version:number;
+  states:Record<string,UnitState>;
+  occupancy?:Record<string,PositionInventory>;
+  closed:boolean;
+};
+
+export type UnitHierarchy={
+  zone:string;
+  aisle:string;
+  rack:string;
+  level:string;
+  bay:string;
+  path:string;
+};
+
+function pointInsideArea(area:Area,cx:number,cy:number) {
+  return cx>=area.x&&cx<=area.x+area.w&&cy>=area.y&&cy<=area.y+area.h;
+}
+
+function nearestAreaLabel(areas:readonly Area[],kind:Area['kind'],cx:number,cy:number) {
+  const candidates=areas.filter(a=>a.kind===kind);
+  if(!candidates.length)return '';
+  const inside=candidates.find(a=>pointInsideArea(a,cx,cy));
+  if(inside)return inside.label;
+  let best=candidates[0],bestDist=Infinity;
+  for(const candidate of candidates) {
+    const ax=candidate.x+candidate.w/2,ay=candidate.y+candidate.h/2;
+    const dist=(ax-cx)*(ax-cx)+(ay-cy)*(ay-cy);
+    if(dist<bestDist){bestDist=dist;best=candidate;}
+  }
+  return best.label;
+}
+
+export function resolveUnitHierarchy(layout:Layout,unit:Position,warehouseLabel?:string):UnitHierarchy {
+  const cx=unit.x+unit.w/2,cy=unit.y+unit.h/2;
+  const zoneArea=nearestAreaLabel(layout.areas,'zone',cx,cy);
+  const zone=(unit.zone?.trim()||zoneArea||'Main Zone').split('·')[0].trim();
+  const aisle=(unit.aisle?.trim()||nearestAreaLabel(layout.areas,'aisle',cx,cy)||'Main Handling Aisle').trim();
+  const prefix=unit.code.split('-')[0]||unit.code.slice(0,2);
+  const rackArea=layout.areas.find(a=>a.kind==='rack'&&pointInsideArea(a,cx,cy))?.label;
+  const rack=(unit.rack?.trim()||rackArea||`Rack ${prefix}`).trim();
+  const level=(unit.level?.trim()||(unit.type==='shelf'?'Tiered Shelf':unit.type==='bin'?'Bin Tier':'Ground / Multi-Tier')).trim();
+  const bay=`Bay ${unit.code}`;
+  const path=[warehouseLabel?.trim(),zone,aisle,rack,bay].filter(Boolean).join(' • ');
+  return {zone,aisle,rack,level,bay,path};
+}
+
+export type Unit3DBox={
+  code:string;
+  cx:number;
+  cz:number;
+  width:number;
+  depth:number;
+  height:number;
+  rotationRad:number;
+  tiers:number;
+};
+
+export function projectLayoutUnitTo3D(layout:Layout,unit:Position,worldScale=0.04):Unit3DBox {
+  const halfW=layout.width/2,halfH=layout.height/2;
+  const cx=(unit.x+unit.w/2-halfW)*worldScale;
+  const cz=(unit.y+unit.h/2-halfH)*worldScale;
+  const width=Math.max(0.85,unit.w*worldScale*0.88);
+  const depth=Math.max(0.85,unit.h*worldScale*0.88);
+  const tiers=unit.type==='pallet'?Math.max(2,Math.min(4,Math.round((unit.height||5)/2))):unit.type==='shelf'?3:unit.type==='bin'?4:2;
+  const height=Math.max(1.8,Math.min(5.2,tiers*(unit.type==='bin'?0.72:1.22)));
+  return {
+    code:unit.code,
+    cx,
+    cz,
+    width,
+    depth,
+    height,
+    rotationRad:-(unit.rotation*Math.PI)/180,
+    tiers,
+  };
+}
+
+export function palletFillCount(storedUnits:number,capacityUnits:number,maxVisualSlots=6):number {
+  if(storedUnits<=0||capacityUnits<=0||maxVisualSlots<=0)return 0;
+  return Math.max(1,Math.min(maxVisualSlots,Math.ceil((storedUnits/capacityUnits)*maxVisualSlots)));
 }

@@ -44,15 +44,16 @@ export async function generateMetadata({params}:Args):Promise<Metadata> {
   const path=(await params).path??[], [section='',slug]=path, pathname='/'+path.join('/');
   const [site,seo,detail]=await Promise.all([website(),get('seo',pathname),slug&&entries[section]?get(entries[section],slug):null]);
   const group=groups.find(g=>g.key===section);
-  const title=seo?.seoTitle||detail?.seoTitle||detail?.title||group?.title||titles[section]||(section?'Account':'Marketplace Management & Fulfillment');
+  const title=seo?.seoTitle||detail?.seoTitle||detail?.title||group?.title||titles[section]||(section?'Account':'3D Warehouse Booking & Fulfillment');
+  const fullTitle=!section&&!seo?.seoTitle?site.brand+' — '+title:title+' | '+site.brand;
   const description=seo?.seoDescription||detail?.seoDescription||detail?.description||group?.description||site.description;
   const noindex=privatePaths.includes(section)||section==='warehouse-booking'&&['checkout','confirmation'].includes(slug??'')||seo?.noindex===true||!!detail&&!active(detail);
   const catalogueImage=detail&&['product','service'].includes(detail.kind)?cataloguePhotos(detail,await publicMedia())[0]:undefined;
   const image=seo?.socialImage||catalogueImage?.src||detail?.gallery?.[0]||(site.hero&&site.hero!=='/warehouse.jpg'?site.hero:visuals.hero.src);
-  return {title:title+' | '+site.brand,description,alternates:{canonical:url(pathname)},keywords:seo?.keywords,
+  return {title:{absolute:fullTitle},description,alternates:{canonical:url(pathname)},keywords:seo?.keywords,
     robots:noindex?{index:false,follow:false}:undefined,
-    openGraph:{title,description,url:url(pathname),images:image?[{url:url(image),alt:catalogueImage?.alt??detail?.title??site.heroAlt}]:[]},
-    twitter:{card:'summary_large_image',title,description,images:image?[url(image)]:[]}};
+    openGraph:{title:fullTitle,description,url:url(pathname),images:image?[{url:url(image),alt:catalogueImage?.alt??detail?.title??site.heroAlt}]:[]},
+    twitter:{card:'summary_large_image',title:fullTitle,description,images:image?[url(image)]:[]}};
 }
 export default async function Page({params,searchParams}:Args) {
   const path=(await params).path??[];

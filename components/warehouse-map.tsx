@@ -1,13 +1,20 @@
 'use client';
-import {useEffect,useRef,useState,type CSSProperties,type ReactNode} from 'react';
-import {ArrowRight,Check,ChevronUp,Circle,Clock3,LocateFixed,Lock,Minus,Plus,Search,ShieldAlert,Warehouse,X} from 'lucide-react';
-import {asDate,cubicFeet,indiaDate,inr,iso,squareFeet,statusLabel,storageTypes,typeLabel,type Layout,type Position,type Selection,type StorageRequirements,type UnitState} from '@/lib/space-shared';
+import dynamic from 'next/dynamic';
+import {useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
+import {ArrowRight,Box,Check,ChevronUp,Circle,Clock3,Grid3X3,LocateFixed,Lock,MapPin,Minus,Plus,Search,ShieldAlert,Warehouse,X} from 'lucide-react';
+import {asDate,cubicFeet,indiaDate,inr,iso,resolveUnitHierarchy,squareFeet,statusLabel,storageTypes,typeLabel,type Layout,type Position,type PositionInventory,type Selection,type SpaceSnapshot,type StorageRequirements,type UnitState} from '@/lib/space-shared';
+import {canInitializeWarehouseWebGL,canLoadWarehouseScene} from '@/lib/warehouse-hero-policy';
 import {post} from './interactive';
 import type {Visual} from '@/lib/visuals';
 import type {SpaceQuoteResult} from '@/lib/warehouse-spaces';
 
+const WarehouseBooking3D=dynamic(()=>import('./warehouse-booking-3d').then(m=>m.WarehouseBooking3D),{
+  ssr:false,
+  loading:()=><div className="warehouse-3d-loading" role="status">Preparing 3D warehouse view…</div>,
+});
+
 export type MapAssets={background?:Visual;images?:Record<string,Visual>};
-export type Snapshot={version:number;states:Record<string,UnitState>;closed:boolean};
+export type Snapshot=SpaceSnapshot;
 export type HoldView={id:string;warehouse:string;start:string;end:string;expiresAt:string;state:string;selection:Selection;bookingKey?:string};
 const legendStates:UnitState[]=['available','held','occupied','maintenance','reserved'];
 const money=(rupees:number)=>inr(Math.round(rupees*100));
@@ -113,14 +120,93 @@ export function PositionLegend() {
     {(['available','selected','held','occupied','maintenance','reserved'] as const).map(state=><span key={state}><i className={'state-'+state}><StateIcon state={state} size={10}/></i>{state==='selected'?'Selected':statusLabel[state]}</span>)}
   </div>;
 }
+export function useWebGLWarehouseCapable() {
+  const [capable,setCapable]=useState<boolean|null>(null);
+  useEffect(()=>{
+    const media=window.matchMedia('(prefers-reduced-motion: reduce)');
+    const nav=navigator as Navigator&{deviceMemory?:number;connection?:{saveData?:boolean;effectiveType?:string}};
+    const update=()=>{
+      const constrained=!canLoadWarehouseScene({
+        reducedMotion:media.matches,saveData:nav.connection?.saveData,connection:nav.connection?.effectiveType,
+        memory:Math.max(8,nav.deviceMemory??8),cores:Math.max(8,navigator.hardwareConcurrency||8),
+      });
+      if(constrained||(nav.deviceMemory!==undefined&&nav.deviceMemory<2)){
+        setCapable(false);return;
+      }
+      if(canInitializeWarehouseWebGL(document.createElement('canvas'))){setCapable(true);return;}
+      for(const kind of ['webgl2','webgl','experimental-webgl'] as const){
+        try{
+          const ctx=document.createElement('canvas').getContext(kind) as WebGLRenderingContext|null;
+          if(ctx){
+            ctx.getExtension('WEBGL_lose_context')?.loseContext();
+            setCapable(true);return;
+          }
+        }catch{}
+      }
+      setCapable(false);
+    };
+    update();
+    media.addEventListener('change',update);
+    return ()=>media.removeEventListener('change',update);
+  },[]);
+  return capable;
+}
+
+export function StorageLocationPreview({warehouse,title,layout,selectedCodes,occupancy,dates}:{
+  warehouse:string;title:string;layout:Layout;selectedCodes:string[];occupancy?:Record<string,PositionInventory>;dates?:{start:string;end:string};
+}) {
+  const webgl=useWebGLWarehouseCapable();
+  const [mode,setMode]=useState<'3d'|'2d'>('3d');
+  const activeMode=webgl===false?'2d':mode;
+  const states=useMemo(()=>Object.fromEntries(layout.units.map(unit=>[
+    unit.code,selectedCodes.includes(unit.code)?'occupied':(unit.state==='open'?'available':unit.state) as UnitState,
+  ])),[layout.units,selectedCodes]);
+  const primaryCode=selectedCodes[0]??'';
+  const primaryUnit=layout.units.find(u=>u.code===primaryCode);
+  const hierarchy=primaryUnit?resolveUnitHierarchy(layout,primaryUnit,title):undefined;
+  const primaryOcc=primaryCode?occupancy?.[primaryCode]:undefined;
+
+  return <section className="storage-location-preview" aria-label="Your exact storage location">
+    <div className="storage-preview-header">
+      <div>
+        <span className="kicker"><MapPin size={12}/> Your exact storage location</span>
+        {hierarchy&&<p className="storage-preview-path">{hierarchy.path}</p>}
+      </div>
+      {webgl!==false&&<div className="view-mode-switch is-compact" role="group" aria-label="Location preview view">
+        <button type="button" aria-pressed={activeMode==='3d'} onClick={()=>setMode('3d')}><Box size={13}/> 3D</button>
+        <button type="button" aria-pressed={activeMode==='2d'} onClick={()=>setMode('2d')}><Grid3X3 size={13}/> 2D</button>
+      </div>}
+    </div>
+    {activeMode==='3d'&&webgl!==false?
+      <WarehouseBooking3D warehouse={warehouse} title={title} layout={layout} states={states} occupancy={occupancy}
+        selectedCodes={selectedCodes} focusedCode={primaryCode} dates={dates} mini locked/>:
+      <FloorCanvas layout={layout} label="Exact storage location 2D map" style={{borderRadius:14}}>
+        <FloorAreas layout={layout}/>
+        {layout.units.map(unit=>{
+          const on=selectedCodes.includes(unit.code);
+          return <div key={unit.code} className={'floor-unit state-'+(on?'selected':states[unit.code]??'available')}
+            style={{left:unit.x,top:unit.y,width:unit.w,height:unit.h,transform:'rotate('+unit.rotation+'deg)'}}>
+            <StateIcon state={on?'selected':states[unit.code]??'available'} size={10}/><span>{unit.code}</span>
+          </div>;
+        })}
+      </FloorCanvas>}
+    {primaryUnit&&<div className="space-capacity-mini">
+      <span>{primaryOcc?`${primaryOcc.storedUnits} / ${primaryOcc.capacityUnits} ${primaryOcc.unitLabel} live`:`Max capacity ${primaryUnit.capacity} units`}</span>
+      <span>{squareFeet(primaryUnit)} sq ft · {cubicFeet(primaryUnit)} cu ft</span>
+    </div>}
+  </section>;
+}
+
 type ViewUnit=Position&{status:UnitState};
-function SpaceFacts({unit,dates,image}:{unit:ViewUnit;dates:{start:string;end:string};image?:Visual}) {
+function SpaceFacts({unit,dates,image,layout,warehouseTitle,stock}:{unit:ViewUnit;dates:{start:string;end:string};image?:Visual;layout:Layout;warehouseTitle:string;stock?:PositionInventory}) {
+  const hierarchy=resolveUnitHierarchy(layout,unit,warehouseTitle);
   return <div className="space-facts">
     {image&&<img src={image.src} alt={image.alt}/>}
-    <div className="space-facts-heading"><div><span className="kicker">{unit.zone||'Warehouse floor'}</span><strong>{unit.code}</strong></div><span className={'space-status state-'+unit.status}>{statusLabel[unit.status]}</span></div>
+    <div className="space-facts-heading"><div><span className="kicker">{hierarchy.zone} · {hierarchy.rack}</span><strong>{unit.code}</strong></div><span className={'space-status state-'+unit.status}>{statusLabel[unit.status]}</span></div>
+    <p className="muted" style={{fontSize:'.75rem'}}>{hierarchy.path}</p>
     <p>{typeLabel[unit.type]} · {unit.width} × {unit.length} × {unit.height} ft</p>
     <dl><div><dt>Area</dt><dd>{squareFeet(unit)} sq ft</dd></div><div><dt>Volume</dt><dd>{cubicFeet(unit)} cu ft</dd></div>
-      <div><dt>Capacity</dt><dd>{unit.capacity} units</dd></div><div><dt>Max weight</dt><dd>{unit.weight} kg</dd></div>
+      <div><dt>Live stock</dt><dd>{stock?`${stock.storedUnits} / ${stock.capacityUnits}`:`0 / ${unit.capacity}`} units</dd></div><div><dt>Max weight</dt><dd>{unit.weight} kg</dd></div>
       <div><dt>Monthly</dt><dd>{money(unit.monthly)}</dd></div><div><dt>Daily</dt><dd>{unit.daily!=null?money(unit.daily):'Monthly only'}</dd></div></dl>
     <p className="muted">{dates.start} to {dates.end}</p>
     {!!unit.features.length&&<div className="space-tags">{unit.features.map(value=><span key={value}>{value}</span>)}</div>}
@@ -128,13 +214,14 @@ function SpaceFacts({unit,dates,image}:{unit:ViewUnit;dates:{start:string;end:st
 }
 const nextDay=(date:string,days=1)=>iso(new Date(asDate(date).getTime()+days*86400_000));
 export function HoldCountdown({expiresAt,onExpire}:{expiresAt:string;onExpire?:()=>void}) {
-  const [now,setNow]=useState(Date.now);
+  const [now,setNow]=useState<number|null>(null);
   const done=useRef(false);
   useEffect(()=>{done.current=false;setNow(Date.now());const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer);},[expiresAt]);
-  const remaining=Math.max(0,Math.ceil((Date.parse(expiresAt)-now)/1000));
+  const remaining=now===null?null:Math.max(0,Math.ceil((Date.parse(expiresAt)-now)/1000));
   useEffect(()=>{if(remaining===0&&!done.current){done.current=true;onExpire?.();}},[remaining,onExpire]);
-  return <span className={'hold-clock'+(remaining<=60?' urgent':'')} aria-label={remaining?'Hold expires in '+remaining+' seconds':'Hold expired'}>
-    {remaining?String(Math.floor(remaining/60)).padStart(2,'0')+':'+String(remaining%60).padStart(2,'0'):'Expired'}
+  return <span className={'hold-clock'+(remaining!==null&&remaining<=60?' urgent':'')}
+    aria-label={remaining===null?'Hold countdown loading':remaining?'Hold expires in '+remaining+' seconds':'Hold expired'}>
+    {remaining===null?'--:--':remaining?String(Math.floor(remaining/60)).padStart(2,'0')+':'+String(remaining%60).padStart(2,'0'):'Expired'}
   </span>;
 }
 const emptyReq:StorageRequirements={pallets:0,bins:0,shelves:0,lockers:0,racks:0,sqft:0,cuft:0};
@@ -151,12 +238,20 @@ export function SpaceMapPicker({warehouse,title,layout,version,assets,initial,si
   const [filterType,setFilterType]=useState<string>(storageTypes.find(t=>t===query.type)??'');
   const [availableOnly,setAvailableOnly]=useState(false);
   const [monthsCount,setMonthsCount]=useState(1);
+  const [viewMode,setViewMode]=useState<'3d'|'2d'>('2d');
+  const [focused3D,setFocused3D]=useState('');
+  const webglCapable=useWebGLWarehouseCapable();
+  useEffect(()=>{
+    if(webglCapable===true)setViewMode('3d');
+    else if(webglCapable===false)setViewMode('2d');
+  },[webglCapable]);
   const [error,setError]=useState(''),[busy,setBusy]=useState(false),[expanded,setExpanded]=useState(false);
   const [review,setReview]=useState<Pick<SpaceQuoteResult,'total'|'baseAmount'|'addonAmount'|'surchargeAmount'|'tax'|'size'>>();
   const [reviewError,setReviewError]=useState('');
   const dialog=useRef<HTMLDialogElement>(null);
   const live=useLiveSpaces(warehouse,preview?'':selection.start,preview?'':selection.end);
   const states=live.snapshot?.states??{};
+  const occupancy=live.snapshot?.occupancy;
   const frameVersion=live.snapshot?.version??version;
   const selected=selection.codes;
   const getState=(unit:Position):UnitState=>states[unit.code]??(preview&&unit.state==='open'?'available':unit.state==='open'?'unavailable':unit.state);
@@ -167,6 +262,8 @@ export function SpaceMapPicker({warehouse,title,layout,version,assets,initial,si
     return (selected.includes(unit.code)||(!availableOnly||state==='available'))&&(!filterType||unit.type===filterType)&&
       (!queryUnit||[unit.code,unit.zone,typeLabel[unit.type]].some(value=>value.toLowerCase().includes(queryUnit.toLowerCase())));
   });
+  const visibleCodes=useMemo(()=>new Set(visible.map(u=>u.code)),[visible]);
+  const effectiveStates=useMemo(()=>Object.fromEntries(layout.units.map(unit=>[unit.code,getState(unit)])),[layout.units,states,preview]);
   const req=selection.requirements??emptyReq;
   const durationDays=selection.start&&selection.end&&selection.end>selection.start?Math.round((Date.parse(selection.end)-Date.parse(selection.start))/86400_000):0;
 
@@ -195,6 +292,16 @@ export function SpaceMapPicker({warehouse,title,layout,version,assets,initial,si
   async function setUnits(codes:string[]) {
     if(codes.length)setActiveCode(codes.at(-1)!);
     await syncSelection({...selection,codes});
+  }
+
+  function handle3DSelect(code:string) {
+    const unit=layout.units.find(item=>item.code===code);
+    if(!unit)return;
+    const state=getState(unit),on=selected.includes(unit.code);
+    const selectable=on||state==='available'&&(selection.billing!=='daily'||unit.daily!==null||!!layout.typeRules?.some(r=>r.type===unit.type&&r.daily!==null));
+    if(on)setActiveCode(code);
+    setFocused3D(code);
+    if(selectable&&!busy&&(!live.pending||preview))void setUnits(on?selected.filter(value=>value!==code):[...selected,code]);
   }
 
   async function changeDates(next:Partial<Selection>) {
@@ -231,7 +338,7 @@ export function SpaceMapPicker({warehouse,title,layout,version,assets,initial,si
   const details=<>
     <div className="space-summary-title"><div><span className="kicker">Selected units</span><h2>{selected.length} {selected.length===1?'position':'positions'}</h2></div>{hold&&<HoldCountdown expiresAt={hold.expiresAt} onExpire={clearExpired}/>}</div>
     <p>{title} · {selection.start} to {selection.end} ({durationDays}d)</p>
-    {selected.length>0?<ul className="selected-positions">{selected.map(code=><li key={code}><button type="button" className="text-link" onClick={()=>setActiveCode(code)} style={{width:'auto'}}>{code}</button><button type="button" aria-label={'Remove '+code} disabled={busy} onClick={()=>setUnits(selected.filter(value=>value!==code))}><X size={14}/></button></li>)}</ul>:<p className="muted">Select an available unit on the map to view specifications and pricing.</p>}
+    {selected.length>0?<ul className="selected-positions">{selected.map(code=><li key={code}><button type="button" className="text-link" onClick={()=>{setActiveCode(code);setFocused3D(code);}} style={{width:'auto'}}>{code}</button><button type="button" aria-label={'Remove '+code} disabled={busy} onClick={()=>setUnits(selected.filter(value=>value!==code))}><X size={14}/></button></li>)}</ul>:<p className="muted">Select an available unit on the map to view specifications and pricing.</p>}
     {review&&<dl className="space-review-list space-map-price">
       <div><dt>Storage</dt><dd>{inr(review.baseAmount)}</dd></div>
       {review.addonAmount>0&&<div><dt>Add-ons</dt><dd>{inr(review.addonAmount)}</dd></div>}
@@ -242,7 +349,7 @@ export function SpaceMapPicker({warehouse,title,layout,version,assets,initial,si
     {reviewError&&<p className="form-error" role="alert">{reviewError}</p>}
     {review&&!review.size.sufficient&&<p className="notice">Select additional positions to meet your storage requirements.</p>}
     {!preview&&(signedIn?(hold&&review?.size.sufficient?<a className="button" href={'/warehouse-booking/checkout?hold='+hold.id}>Continue to checkout <ArrowRight size={17}/></a>:null):<a className="button" href={'/login?next='+encodeURIComponent(resume)}>Sign in to hold positions</a>)}
-    {viewing&&<SpaceFacts unit={{...viewing,status:getState(viewing)}} dates={selection} image={assets.images?.[viewing.code]}/>}
+    {viewing&&<SpaceFacts unit={{...viewing,status:getState(viewing)}} dates={selection} image={assets.images?.[viewing.code]} layout={layout} warehouseTitle={title} stock={occupancy?.[viewing.code]}/>}
   </>;
 
   return <div className="space-picker">
@@ -285,6 +392,19 @@ export function SpaceMapPicker({warehouse,title,layout,version,assets,initial,si
     </div>}
     <div className="space-map-layout">
       <section className="space-map-card panel">
+        <div className="space-map-stage-bar">
+          <div className="view-mode-switch" role="group" aria-label="Warehouse view mode">
+            <button type="button" aria-pressed={viewMode==='3d'&&webglCapable!==false} disabled={webglCapable===false}
+              title={webglCapable===false?'3D view unavailable on this device or reduced-motion setting':'Switch to interactive 3D warehouse'}
+              onClick={()=>setViewMode('3d')}>
+              <Box size={15} aria-hidden="true"/> 3D Warehouse View
+            </button>
+            <button type="button" aria-pressed={viewMode==='2d'||webglCapable===false} onClick={()=>setViewMode('2d')}>
+              <Grid3X3 size={15} aria-hidden="true"/> 2D Floor Map
+            </button>
+          </div>
+          {webglCapable===false&&<span className="muted" style={{fontSize:'.76rem'}}>Using accessible 2D floor map</span>}
+        </div>
         <div className="space-map-filters space-map-filters-clean">
           <label><Search size={15}/><span className="sr-only">Search unit</span><input value={queryUnit} onChange={e=>setQueryUnit(e.target.value)} placeholder="Search unit ID or zone"/></label>
           <label>Storage type<select value={filterType} onChange={e=>setFilterType(e.target.value)}><option value="">All storage types</option>{storageTypes.map(type=><option value={type} key={type}>{typeLabel[type]}</option>)}</select></label>
@@ -294,19 +414,23 @@ export function SpaceMapPicker({warehouse,title,layout,version,assets,initial,si
         {frameVersion!==version&&<p className="notice">A new floor plan was published. <button type="button" className="text-link" onClick={()=>location.reload()}>Reload map</button></p>}
         {!preview&&(!selection.start||!selection.end||selection.end<=selection.start)?<p className="notice">Choose a start and end date.</p>:
           <>{live.pending&&!preview&&<div className="floor-skeleton" role="status">Checking date-specific availability…</div>}
-            <FloorCanvas layout={layout} background={assets.background}>
-              <FloorAreas layout={layout}/>
-              {visible.map(unit=>{
-                const state=getState(unit),on=selected.includes(unit.code);
-                const selectable=on||state==='available'&&(selection.billing!=='daily'||unit.daily!==null||!!layout.typeRules?.some(r=>r.type===unit.type&&r.daily!==null));
-                return <button key={unit.code} className={'floor-unit state-'+(on?'selected':state)} type="button" aria-pressed={on} data-map-item
-                  aria-label={unit.code+' · '+typeLabel[unit.type]+' · '+(on?'Selected':statusLabel[state])} aria-disabled={!selectable||busy||live.pending&&!preview}
-                  style={{left:unit.x,top:unit.y,width:unit.w,height:unit.h,transform:'rotate('+unit.rotation+'deg)'}}
-                  title={unit.code+' · '+typeLabel[unit.type]+' · '+statusLabel[state]}
-                  onClick={()=>{if(on)setActiveCode(unit.code);if(selectable&&!busy&&(!live.pending||preview))void setUnits(on?selected.filter(value=>value!==unit.code):[...selected,unit.code]);}}>
-                  <StateIcon state={on?'selected':state} size={11}/><span>{unit.code}</span></button>;
-              })}
-            </FloorCanvas></>}
+            {viewMode==='3d'&&webglCapable!==false?
+              <WarehouseBooking3D warehouse={warehouse} title={title} layout={layout} states={effectiveStates} occupancy={occupancy}
+                selectedCodes={selected} visibleCodes={visibleCodes} focusedCode={focused3D} dates={{start:selection.start,end:selection.end}}
+                billing={selection.billing} onSelectUnit={handle3DSelect} onInspectCode={code=>setFocused3D(code)}/>:
+              <FloorCanvas layout={layout} background={assets.background}>
+                <FloorAreas layout={layout}/>
+                {visible.map(unit=>{
+                  const state=getState(unit),on=selected.includes(unit.code);
+                  const selectable=on||state==='available'&&(selection.billing!=='daily'||unit.daily!==null||!!layout.typeRules?.some(r=>r.type===unit.type&&r.daily!==null));
+                  return <button key={unit.code} className={'floor-unit state-'+(on?'selected':state)} type="button" aria-pressed={on} data-map-item
+                    aria-label={unit.code+' · '+typeLabel[unit.type]+' · '+(on?'Selected':statusLabel[state])} aria-disabled={!selectable||busy||live.pending&&!preview}
+                    style={{left:unit.x,top:unit.y,width:unit.w,height:unit.h,transform:'rotate('+unit.rotation+'deg)'}}
+                    title={unit.code+' · '+typeLabel[unit.type]+' · '+statusLabel[state]}
+                    onClick={()=>{if(on)setActiveCode(unit.code);if(selectable&&!busy&&(!live.pending||preview))void setUnits(on?selected.filter(value=>value!==unit.code):[...selected,unit.code]);}}>
+                    <StateIcon state={on?'selected':state} size={11}/><span>{unit.code}</span></button>;
+                })}
+              </FloorCanvas>}</>}
         {!visible.length&&!live.pending&&<p className="empty">No positions match your filters. Try another date range or clear the filters.</p>}
         {(error||live.error)&&<p className="form-error" role="alert">{error||live.error}</p>}
       </section>

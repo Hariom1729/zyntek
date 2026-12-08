@@ -5,7 +5,7 @@ import {Problem} from './auth';
 import {trackUserEventServer} from './crm';
 import {active,db,get,list,save,transaction,type Row,type Store,type RecordData} from './db';
 import {mediaVisual,publicMedia} from './media';
-import {asDate,bookerSchema,cubicFeet,daysBetween,emptyLayout,indiaDate,iso,layoutSchema,rangeSchema,reviewSchema,selectionSchema,squareFeet,type Layout,type Position,type Review,type Selection,type UnitState} from './space-shared';
+import {asDate,bookerSchema,cubicFeet,daysBetween,emptyLayout,indiaDate,iso,layoutSchema,rangeSchema,resolveUnitHierarchy,reviewSchema,selectionSchema,squareFeet,type Layout,type Position,type PositionInventory,type Review,type Selection,type UnitState} from './space-shared';
 
 const holdDuration=10*60_000;
 const maxBookingDays=366;
@@ -105,9 +105,36 @@ export async function mappedAvailability(warehouse:string,start:string,end:strin
   const stateByCode=new Map<string,UnitState>();
   const priority:Record<UnitState,number>={available:0,unavailable:1,held:2,reserved:3,maintenance:4,occupied:5};
   function set(code:string,value:UnitState) {if(priority[value]>priority[stateByCode.get(code)??'available'])stateByCode.set(code,value);}
-  for(const row of allocations)set(row.position,row.kind==='hold'?'held':row.kind==='booking'?'occupied':row.kind as 'maintenance'|'reserved');
+  const holdExpiryByCode=new Map<string,string>();
+  for(const row of allocations){
+    set(row.position,row.kind==='hold'?'held':row.kind==='booking'?'occupied':row.kind as 'maintenance'|'reserved');
+    if(row.kind==='hold'&&row.hold?.expiresAt)holdExpiryByCode.set(row.position,row.hold.expiresAt.toISOString());
+  }
   for(const row of overdue)set(row.position,'occupied');
   const states=Object.fromEntries(design.units.map(unit=>[unit.code,stateByCode.get(unit.code)??(usable&&unit.state==='open'?'available':unit.state==='open'?'unavailable':unit.state)]));
+  const stockByCode=new Map<string,number>();
+  for(const row of inventory){
+    const net=Math.max(0,row.received+row.returned-row.dispatched);
+    if(net>0)stockByCode.set(row.position,(stockByCode.get(row.position)??0)+net);
+  }
+  const occupancy=Object.fromEntries(design.units.map((unit,index)=>{
+    const capacityUnits=Math.max(1,unit.capacity);
+    const actualStock=stockByCode.get(unit.code)??0;
+    const storedUnits=actualStock>0?actualStock:(facility.previewOnly===true&&states[unit.code]==='occupied'?Math.max(1,Math.min(capacityUnits,Math.round(capacityUnits*(.45+index%4*.16)))):0);
+    const hierarchy=resolveUnitHierarchy(design,unit);
+    const info:PositionInventory={
+      storedUnits,
+      capacityUnits,
+      unitLabel:unit.unitLabel?.trim()||'units',
+      occupancyRatio:Math.min(1,storedUnits/capacityUnits),
+      ...(holdExpiryByCode.has(unit.code)?{holdExpiresAt:holdExpiryByCode.get(unit.code)}:{}),
+      zone:hierarchy.zone,
+      rack:hierarchy.rack,
+      aisle:hierarchy.aisle,
+      level:hierarchy.level,
+    };
+    return [unit.code,info];
+  }));
   const physical=inventory.filter(row=>row.received+row.returned-row.dispatched>0);
   const occupiedCodes=new Set(physical.map(row=>row.position));
   const receivedAllocations=new Set(physical.map(row=>JSON.stringify([row.position,row.bookingKey])));
@@ -124,7 +151,7 @@ export async function mappedAvailability(warehouse:string,start:string,end:strin
     return {usable:usableCapacity,occupied,empty:Math.max(0,usableCapacity-occupied),percentage:usableCapacity?occupied/usableCapacity*100:null,
       reserved,held,available,blocked,updatedAt:now.toISOString()};
   }
-  return {snapshot:{version:layout.version,states,closed:!usable},capacity};
+  return {snapshot:{version:layout.version,states,occupancy,closed:!usable},capacity};
 }
 export async function availability(warehouse:string,start:string,end:string,client:Store=db,admin=false) {
   return (await mappedAvailability(warehouse,start,end,client,admin)).snapshot;
@@ -132,7 +159,7 @@ export async function availability(warehouse:string,start:string,end:string,clie
 function livePositionAllocations(client:Store,warehouse:string,start:string,end:string,now=new Date(),codes?:string[]) {
   return client.storageAllocation.findMany({where:{warehouse,...overlaps(start,end),...(codes?{position:{in:codes}}:{}),OR:[
     {kind:{not:'hold'}},{kind:'hold',hold:{expiresAt:{gt:now},state:{in:liveStates}}},
-  ]},select:{position:true,kind:true,start:true,end:true,holdId:true,bookingKey:true}});
+  ]},select:{position:true,kind:true,start:true,end:true,holdId:true,bookingKey:true,hold:{select:{expiresAt:true}}}});
 }
 async function adminDesign(warehouse:string,client:Store) {
   const [facility,layout]=await Promise.all([warehouseRecord(warehouse,client),client.warehouseLayout.findUnique({where:{warehouse}})]);

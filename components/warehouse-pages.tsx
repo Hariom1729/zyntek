@@ -13,7 +13,7 @@ import {AnimatedChart,OperationsShell,PremiumMetricCard} from './operations';
 import {PageIntro} from './public';
 import {BookingRecord,Denied} from './dashboard';
 import {EmptyState,ImageFrame,ScrollReveal} from './cinematic';
-import {BookingJourneyStepper,FloorAreas,FloorCanvas,SpaceMapPicker} from './warehouse-map';
+import {BookingJourneyStepper,FloorAreas,FloorCanvas,SpaceMapPicker,StorageLocationPreview} from './warehouse-map';
 import {SpaceCheckout,WarehouseCancel} from './space-checkout';
 import {AvailabilityOps,BookingSpaceActions} from './warehouse-ops';
 import {LayoutBuilder} from './layout-builder';
@@ -70,12 +70,16 @@ export async function WarehousePublic({path,query,current}:{path:string[];query:
     if(!hold)notFound();
     if(hold.state==='confirmed'&&hold.bookingKey)redirect('/warehouse-booking/confirmation/'+hold.bookingKey);
     if(!['held','payment_started'].includes(hold.state)||hold.expiresAt<=new Date())return <><PageIntro title="Your position hold has ended"/><section className="shell section"><EmptyState title="Select your positions again" image={visuals.hero} action={<Link className="button" href={bookingHref(hold.warehouse,{start:iso(hold.start),end:iso(hold.end)})}>Return to map</Link>}/></section></>;
-    const {facility}=await mappedWarehouse(hold.warehouse);
+    const [{facility,design},liveAvail]=await Promise.all([
+      mappedWarehouse(hold.warehouse),
+      mappedAvailability(hold.warehouse,iso(hold.start),iso(hold.end)).catch(()=>null),
+    ]);
     const docsEnabled=!!process.env.S3_BUCKET||process.env.NODE_ENV!=='production'||/^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(process.env.APP_URL??'');
     return <><PageIntro label="Warehouse booking" title="Review and pay"/><section className="shell section space-page-body">
       <SpaceCheckout hold={presentHold(hold) as Parameters<typeof SpaceCheckout>[0]['hold']} place={{key:facility.key,title:facility.title,addons:facility.addons??[],
         restrictions:facility.restrictions,terms:facility.terms,depositPercent:facility.depositPercent}}
-        ready={paymentMode().ready} preview={facility.previewOnly===true} documents={docsEnabled} name={current.name} email={current.email}/>
+        ready={paymentMode().ready} preview={facility.previewOnly===true} documents={docsEnabled} name={current.name} email={current.email}
+        layout={design} occupancy={liveAvail?.snapshot.occupancy}/>
     </section></>;
   }
   if(id==='confirmation'&&view) {
@@ -83,10 +87,16 @@ export async function WarehousePublic({path,query,current}:{path:string[];query:
     const booking=await get('booking',view);
     if(!booking?.mapped||booking.ownerId!==current.id)notFound();
     const confirmed=['confirmed','rescheduled','active','completed'].includes(booking.status);
+    const [mappedInfo,liveAvail]=await Promise.all([
+      mappedWarehouse(booking.facility).catch(()=>null),
+      mappedAvailability(booking.facility,booking.start,booking.end).catch(()=>null),
+    ]);
     return <><PageIntro label="Warehouse booking" title={confirmed?'Booking confirmed':'Warehouse booking status'} description={confirmed?'Keep the confirmation handy for your receiving appointment.':booking.note}/><section className="shell section">
       <div style={{marginBottom:20}}><BookingJourneyStepper currentStep={10}/></div>
       <ScrollReveal className="receipt-sheet panel"><span className="kicker">{booking.key}</span><h2>{booking.name} · {booking.facilityName}</h2>
         <BookingRecord row={booking} confirmationPage/>
+        {mappedInfo&&!!booking.positionCodes?.length&&<StorageLocationPreview warehouse={booking.facility} title={booking.facilityName} layout={mappedInfo.design}
+          selectedCodes={booking.positionCodes} occupancy={liveAvail?.snapshot.occupancy} dates={{start:booking.start,end:booking.end}}/>}
         <div className="actions">
           {confirmed&&booking.receipt&&<><a href={'/api/download/booking/'+booking.key} className="button">Download confirmation</a><a className="button secondary" href={'/api/download/invoice/'+booking.receipt}>Download commercial invoice</a></>}
           <Link href="/account/bookings" className="text-link">Your bookings <ArrowUpRight size={16}/></Link>

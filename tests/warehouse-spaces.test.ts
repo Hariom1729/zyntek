@@ -5,7 +5,7 @@ import {createHmac,randomBytes} from 'node:crypto';
 import {db,get} from '../lib/db';
 import {handle} from '../lib/api';
 import {openMappedCheckout,verifyCheckout} from '../lib/commerce';
-import {asDate,emptyLayout,indiaDate,iso,newPosition} from '../lib/space-shared';
+import {asDate,emptyLayout,indiaDate,iso,newPosition,palletFillCount,projectLayoutUnitTo3D,resolveUnitHierarchy} from '../lib/space-shared';
 
 const base=process.env.TEST_APP_URL??'http://localhost:3000';
 const key='spaces-'+randomBytes(5).toString('hex'),warehouse=key+'-facility',slot=key+'-receiving';
@@ -208,4 +208,40 @@ test('mapped warehouse allocation, real-time updates and verified payment lifecy
     await db.user.deleteMany({where:{email:{in:[...created]}}});
     await db.$disconnect();
   }
+});
+
+test('3D warehouse projection, hierarchy formatting and proportional pallet fill counts',()=>{
+  const layout={
+    ...emptyLayout,
+    width:900,
+    height:600,
+    areas:[
+      {id:'zone-a',kind:'zone' as const,label:'Zone A · Cold & Ambient',color:'#dde2fd',x:20,y:20,w:420,h:240,rotation:0},
+      {id:'aisle-1',kind:'aisle' as const,label:'North Handling Aisle',color:'#f0f0f4',x:20,y:270,w:860,h:60,rotation:0},
+    ],
+    units:[
+      {...newPosition('A-01',60,70,'pallet'),zone:'Zone A',rack:'Rack R2',capacity:12,height:6},
+      {...newPosition('B-04',520,380,'bin'),capacity:8},
+    ],
+  };
+  const h1=resolveUnitHierarchy(layout,layout.units[0],'Ranchi Hub');
+  assert.equal(h1.zone,'Zone A');
+  assert.equal(h1.rack,'Rack R2');
+  assert.equal(h1.aisle,'North Handling Aisle');
+  assert.equal(h1.bay,'Bay A-01');
+  assert.equal(h1.path,'Ranchi Hub • Zone A • North Handling Aisle • Rack R2 • Bay A-01');
+
+  const h2=resolveUnitHierarchy(layout,layout.units[1]);
+  assert.equal(h2.rack,'Rack B');
+  assert.equal(h2.bay,'Bay B-04');
+
+  const box1=projectLayoutUnitTo3D(layout,layout.units[0]);
+  assert.ok(box1.cx<0&&box1.cz<0);
+  assert.ok(box1.width>=0.85&&box1.depth>=0.85&&box1.height>=1.8);
+  assert.equal(box1.tiers,3);
+
+  assert.equal(palletFillCount(0,12,6),0);
+  assert.equal(palletFillCount(3,12,6),2);
+  assert.equal(palletFillCount(9,12,6),5);
+  assert.equal(palletFillCount(15,12,6),6);
 });
