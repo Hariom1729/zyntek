@@ -198,3 +198,81 @@ export function palletFillCount(storedUnits:number,capacityUnits:number,maxVisua
   if(storedUnits<=0||capacityUnits<=0||maxVisualSlots<=0)return 0;
   return Math.max(1,Math.min(maxVisualSlots,Math.ceil((storedUnits/capacityUnits)*maxVisualSlots)));
 }
+
+/** Format a rupee amount cleanly for public and admin UI (amounts already in INR, not paise). */
+export const rupees=(amount:number)=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:2}).format(Number.isFinite(amount)?amount:0);
+
+export const unitOverrideSchema=z.object({
+  code:id,
+  daily:rate.nullable().optional(),
+  monthly:rate.optional(),
+  capacity:z.number().int().positive().max(100000).optional(),
+  state:z.enum(['open','unavailable','maintenance','reserved']).optional(),
+  tax:z.number().min(0).max(100).nullable().optional(),
+});
+export type UnitOverrideInput=z.infer<typeof unitOverrideSchema>;
+
+export type WarehousePreviewInput={
+  dailyRate:number;
+  monthlyRate:number;
+  billing:'daily'|'weekly'|'monthly';
+  duration:number;
+  unitCount:number;
+  addonsTotal:number;
+  handling:number;
+  discountPercent:number;
+  taxPercent:number;
+  depositPercent:number;
+};
+
+export type WarehousePreviewResult={
+  days:number;
+  billingLabel:string;
+  baseAmount:number;
+  addonAmount:number;
+  handling:number;
+  discountAmount:number;
+  subtotal:number;
+  taxAmount:number;
+  total:number;
+  depositAmount:number;
+};
+
+/** Pure client-safe calculator preview matching server GST, handling, discount and deposit logic. */
+export function calculateWarehousePreview(input:WarehousePreviewInput):WarehousePreviewResult {
+  const count=Math.max(1,Math.round(input.unitCount||1));
+  const duration=Math.max(1,Math.round(input.duration||1));
+  const daily=Math.max(0,Number(input.dailyRate)||0);
+  const monthly=Math.max(0,Number(input.monthlyRate)||0);
+  let days=duration;
+  let billingLabel=`${duration} day${duration===1?'':'s'}`;
+  let perUnitBase=0;
+  if(input.billing==='monthly'){
+    days=duration*30;
+    billingLabel=`${duration} month${duration===1?'':'s'} (${days}d)`;
+    const rateToUse=monthly>0?monthly:daily*30;
+    perUnitBase=rateToUse*duration;
+  } else if(input.billing==='weekly'){
+    days=duration*7;
+    billingLabel=`${duration} week${duration===1?'':'s'} (${days}d)`;
+    const effectiveDaily=daily>0?daily:monthly/30;
+    perUnitBase=effectiveDaily*days;
+  } else {
+    const effectiveDaily=daily>0?daily:monthly/30;
+    perUnitBase=effectiveDaily*days;
+  }
+  const round2=(v:number)=>Math.round(v*100)/100;
+  const baseAmount=round2(perUnitBase*count);
+  const addonAmount=round2(Math.max(0,Number(input.addonsTotal)||0));
+  const handling=round2(Math.max(0,Number(input.handling)||0));
+  const grossBeforeDiscount=baseAmount+addonAmount+handling;
+  const discPct=Math.min(100,Math.max(0,Number(input.discountPercent)||0));
+  const discountAmount=round2(grossBeforeDiscount*(discPct/100));
+  const subtotal=round2(Math.max(0,grossBeforeDiscount-discountAmount));
+  const taxPct=Math.min(100,Math.max(0,Number(input.taxPercent)||0));
+  const taxAmount=round2(subtotal*(taxPct/100));
+  const total=round2(subtotal+taxAmount);
+  const depPct=Math.min(100,Math.max(1,Number(input.depositPercent)||100));
+  const depositAmount=round2(total*(depPct/100));
+  return {days,billingLabel,baseAmount,addonAmount,handling,discountAmount,subtotal,taxAmount,total,depositAmount};
+}

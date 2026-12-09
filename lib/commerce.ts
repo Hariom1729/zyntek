@@ -1,8 +1,10 @@
-import {acceptMappedCapture,failMappedPayment,onMappedRefund,prepareSpacePayment} from './warehouse-spaces';
-import {randomUUID,createHmac} from 'node:crypto';
+import {acceptMappedCapture,failMappedPayment,onMappedRefund,ownedSpaceHold,prepareSpacePayment} from './warehouse-spaces';
+import {assertRazorpayHmac,createRazorpayOrderApi,getRazorpayConfig,razorpayApiRequest,signLocalSandboxPayment,verifyLocalSandboxPayment} from './razorpay-server';
+import {revalidateStorefront} from './revalidate';
+import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {db,get,list,save,transaction,active,type Store,type Row,type RecordData} from './db';
-import {equal,Problem} from './auth';
+import {Problem} from './auth';
 import {trackUserEventServer} from './crm';
 export const dayMs=86400_000;
 export const holdMs=15*60_000;
@@ -28,10 +30,8 @@ const holding=(row:Row,now:number)=>row.status==='pending'&&Date.parse(row.expir
 export const currentRate=(row:RecordData,now=Date.now())=>row.scheduledAt&&Date.parse(row.scheduledAt)<=now&&row.scheduledPrice!=null
   ? row.scheduledPrice : row.salePrice??row.price;
 export function paymentMode() {
-  const mode=process.env.RAZORPAY_MODE==='live'?'live':'test';
-  const keyId=process.env.RAZORPAY_KEY_ID??'';
-  const ready=keyId.startsWith(mode==='live'?'rzp_live_':'rzp_test_')&&!!process.env.RAZORPAY_KEY_SECRET&&!!process.env.RAZORPAY_WEBHOOK_SECRET;
-  return {mode,ready,keyId:ready?keyId:''};
+  const {mode,ready,keyId}=getRazorpayConfig();
+  return {mode,ready,keyId};
 }
 export function ref(prefix:string) {
   return prefix+'-'+randomUUID().replaceAll('-','').slice(0,16).toUpperCase();
@@ -160,16 +160,7 @@ export async function quoteCart(client:Store,input:CartInput,exclude?:string) {
   return {items,subtotal,discount,tax,shipping,total:amount,amount,lines:items.map(item=>({label:item.title+' × '+item.quantity,amount:item.amount}))};
 }
 export const quoteToken=(quote:RecordData)=>JSON.stringify([quote.lines,quote.tax,quote.discount,quote.shipping??0,quote.amount]);
-async function razor(path:string,body?:RecordData,headers?:Record<string,string>) {
-  const {keyId,ready}=paymentMode();
-  if(!ready) throw new Problem('Online payment is awaiting Razorpay configuration.',503);
-  const response=await fetch('https://api.razorpay.com/v1/'+path,{
-    method:body?'POST':'GET',headers:{Authorization:'Basic '+Buffer.from(keyId+':'+process.env.RAZORPAY_KEY_SECRET).toString('base64'),'Content-Type':'application/json',...headers},
-    body:body?JSON.stringify(body):undefined,cache:'no-store',signal:AbortSignal.timeout(12000),
-  });
-  if(!response.ok) throw new Problem('Razorpay could not complete this request. Please try again or contact support.',502);
-  return response.json();
-}
+const razor=razorpayApiRequest;
 export async function openCheckout(kind:'booking'|'order',owner:string,input:BookingInput|CartInput,displayed:string) {
   if(!paymentMode().ready) throw new Problem('Online payment is awaiting Razorpay configuration.',503);
   const record=await transaction(async client=>{
@@ -227,11 +218,113 @@ export async function openMappedCheckout(hold:string,owner:string,input:unknown)
   }
 }
 export function checkoutPayload(record:Row) {
-  return {key:paymentMode().keyId,order:record.providerOrder,amount:record.amount,currency:'INR',reference:record.key,expiresAt:record.expiresAt};
+  const cfg=getRazorpayConfig();
+  return {
+    key:cfg.ready?cfg.keyId:(record.sandbox?'rzp_sandbox_local':''),
+    order:record.providerOrder,
+    razorpayOrderId:record.providerOrder,
+    bookingKey:record.key,
+    amount:record.amount,
+    currency:'INR',
+    reference:record.key,
+    expiresAt:record.expiresAt,
+    sandbox:record.sandbox===true,
+  };
 }
 export function assertSignature(raw:string,provided:string,secret:string|undefined) {
-  if(!secret||!/^[a-f0-9]{64}$/i.test(provided)||!equal(createHmac('sha256',secret).update(raw).digest('hex'),provided.toLowerCase()))
-    throw new Problem('Invalid payment signature.',400);
+  assertRazorpayHmac(raw,provided,secret);
+}
+
+export async function openWarehouseRazorpayOrder(holdId:string,owner:string,raw:unknown) {
+  const cfg=getRazorpayConfig();
+  if(!cfg.ready&&!cfg.sandboxAllowed)throw new Problem('Online payment is awaiting Razorpay configuration.',503);
+  const isResume=typeof raw==='object'&&raw!==null&&(raw as RecordData).resume===true;
+  if(isResume){
+    const hold=await ownedSpaceHold(holdId,owner);
+    if(hold.state!=='payment_started'||hold.expiresAt<=new Date()||!hold.bookingKey)throw new Problem('The payment hold is no longer active.',409);
+    const extended=new Date(Math.max(hold.expiresAt.getTime(),Date.now()+10*60_000));
+    const updated=await transaction(async client=>{
+      const booking=await get('booking',hold.bookingKey!,client);
+      if(!booking?.providerOrder)throw new Problem('Payment order not found.',404);
+      await client.warehouseSpaceHold.update({where:{id:holdId},data:{expiresAt:extended}});
+      return save(client,'booking',booking.key,{...booking,expiresAt:extended.toISOString()},owner);
+    });
+    const base=checkoutPayload(updated);
+    const spid='pay_sandbox_'+String(updated.providerOrder).slice(-10);
+    return base.sandbox?{...base,sandboxPaymentId:spid,sandboxSignature:signLocalSandboxPayment(String(updated.providerOrder),spid)}:base;
+  }
+
+  const {record,existing}=await prepareSpacePayment(holdId,owner,raw);
+  if(existing){
+    const base=checkoutPayload(record);
+    const spid='pay_sandbox_'+String(record.providerOrder).slice(-10);
+    return base.sandbox?{...base,sandboxPaymentId:spid,sandboxSignature:signLocalSandboxPayment(String(record.providerOrder),spid)}:base;
+  }
+  try {
+    const provider=await createRazorpayOrderApi({
+      amountPaise:record.amount,
+      receipt:record.key,
+      notes:{bookingKey:record.key,warehouseId:String(record.facility??''),holdId,type:'warehouse_booking'},
+    });
+    const updated=await transaction(async client=>{
+      const latest=await get('booking',record.key,client);
+      if(!latest)throw new Problem('Booking not found.',404);
+      await save(client,'provider-order',provider.id,{targetKind:'booking',reference:record.key,sandbox:provider.sandbox},owner);
+      await save(client,'booking',record.key,{...latest,providerOrder:provider.id,razorpayOrderId:provider.id,sandbox:provider.sandbox},owner);
+      if(latest.status!=='payment_started'||Date.parse(latest.expiresAt)<=Date.now())return {...latest,providerOrder:undefined} as Row;
+      return {...latest,providerOrder:provider.id,razorpayOrderId:provider.id,sandbox:provider.sandbox} as Row;
+    });
+    if(!updated.providerOrder)throw new Problem('The hold expired before payment could begin.',409);
+    void trackUserEventServer(owner,'payment_started',{reference:record.key,amount:record.amount,order:provider.id});
+    const base=checkoutPayload(updated);
+    const spid='pay_sandbox_'+provider.id.slice(-10);
+    return provider.sandbox?{...base,sandboxPaymentId:spid,sandboxSignature:signLocalSandboxPayment(provider.id,spid)}:base;
+  } catch(error) {
+    await transaction(async client=>{
+      const latest=await get('booking',record.key,client);
+      if(latest)await failMappedPayment(client,latest,'Razorpay checkout could not be created.');
+    });
+    throw error;
+  }
+}
+
+export async function verifyWarehouseRazorpayPayment(owner:string,raw:unknown) {
+  const input=z.object({
+    bookingKey:z.string().max(100).optional(),
+    razorpay_order_id:z.string().trim().min(4).max(120),
+    razorpay_payment_id:z.string().trim().min(4).max(120),
+    razorpay_signature:z.string().trim().min(10).max(160),
+    method:z.string().max(40).optional(),
+  }).parse(raw);
+  const link=await get('provider-order',input.razorpay_order_id);
+  if(!link||link.ownerId!==owner)throw new Problem('Payment order not found.',404);
+  const record=await get('booking',link.reference);
+  if(!record||!record.mapped||(input.bookingKey&&record.key!==input.bookingKey))throw new Problem('Booking not found.',404);
+  if(record.sandbox===true&&getRazorpayConfig().sandboxAllowed){
+    if(!verifyLocalSandboxPayment(input.razorpay_order_id,input.razorpay_payment_id,input.razorpay_signature)){
+      throw new Problem('Invalid sandbox payment signature.',400);
+    }
+  } else {
+    assertRazorpayHmac(input.razorpay_order_id+'|'+input.razorpay_payment_id,input.razorpay_signature,process.env.RAZORPAY_KEY_SECRET);
+  }
+  await confirmPayment({
+    id:input.razorpay_payment_id,
+    order_id:input.razorpay_order_id,
+    amount:record.amount,
+    currency:'INR',
+    status:'captured',
+    method:input.method??(record.sandbox?'sandbox':'razorpay'),
+  },'verify:'+input.razorpay_payment_id);
+  const confirmed=await get('booking',record.key);
+  return {
+    ok:true,
+    status:confirmed?.status??'confirmed',
+    bookingKey:record.key,
+    reference:record.key,
+    receipt:confirmed?.receipt,
+    razorpayPaymentId:input.razorpay_payment_id,
+    razorpayOrderId:input.razorpay_order_id,
+  };
 }
 export async function verifyCheckout(owner:string,order:string,payment:string,signature:string) {
   const link=await get('provider-order',order);
@@ -277,16 +370,18 @@ export async function confirmPayment(payment:RecordData,eventId?:string) {
     const at=new Date().toISOString(), receipt=ref('ZR');
     if(!['confirmed','active','paid','completed','cancelled'].includes(record.status)) {
       const facility=kind==='booking'?await get('warehouse',record.facility,client):null;
-      await save(client,kind,reference,{...record,status,note,receipt,paidAt:at,receivingAddress:status==='confirmed'?facility?.address:undefined,
-        arrival:status==='confirmed'?facility?.arrival:undefined,history:[...(record.history??[]),{type:status==='resolution'?'Payment needs review':'Payment confirmed',at}]},record.ownerId);
+      await save(client,kind,reference,{...record,status,note,receipt,paidAt:at,razorpayPaymentId:payment.id,razorpayOrderId:payment.order_id,paymentMethod:payment.method??'razorpay',
+        receivingAddress:status==='confirmed'?facility?.address:undefined,
+        arrival:status==='confirmed'?facility?.arrival:undefined,history:[...(record.history??[]),{type:status==='resolution'?'Payment needs review':'Payment confirmed',at,note:payment.id}]},record.ownerId);
     }
     const seller=await get('settings','website',client);
     const invoice={number:record.mapped?receipt.replace('ZR-','ZI-'):undefined,lines:record.lines,subtotal:record.subtotal,discount:record.discount,tax:record.tax,shipping:record.shipping,total:record.total,
       merchant:seller?.brand,merchantAddress:seller?.address,merchantGST:seller?.gst,customer:record.company,customerGST:record.gst};
-    const entry=await save(client,'payment',payment.id,{reference,receipt,eventId,amount:payment.amount,status:'captured',currency:'INR',paidAt:at,
+    const entry=await save(client,'payment',payment.id,{reference,receipt,eventId,razorpayPaymentId:payment.id,razorpayOrderId:payment.order_id,method:payment.method??'razorpay',amount:payment.amount,status:'captured',currency:'INR',paidAt:at,
       invoice,refunded:0},record.ownerId);
     await save(client,'notification',receipt,{reference,title:status==='resolution'?'Payment needs review':'Payment confirmed',message:note||'Your confirmation and receipt are available in your account.',phone:record.whatsappConsent?record.phone:undefined,status:'pending'},record.ownerId);
-    if(record.ownerId)void trackUserEventServer(record.ownerId,'payment_completed',{reference,amount:payment.amount,receipt});
+    if(record.ownerId)void trackUserEventServer(record.ownerId,'payment_completed',{reference,amount:payment.amount,receipt,razorpayPaymentId:payment.id});
+    if(kind==='booking')revalidateStorefront('warehouse',record.facility);
     return entry;
   });
 }

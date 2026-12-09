@@ -2,6 +2,7 @@ import {z} from 'zod';
 import {db,get,list,save,transaction,type RecordData} from './db';
 import {permit,Problem,roles} from './auth';
 import {ref,currentRate,quoteBooking,bookingInput,dayInIndia} from './commerce';
+import {revalidateStorefront} from './revalidate';
 const text=z.string().trim().max(10000);
 const short=z.string().trim().max(220);
 const title=short.min(1);
@@ -11,7 +12,9 @@ const percent=z.number().min(0).max(100);
 const count=z.number().int().min(0).max(10000000);
 const flag=z.boolean();
 const image=z.string().max(1500).refine(value=>!value||(/^\/(?!\/)/.test(value)||/^https:\/\//.test(value)),'Use a local path or HTTPS image URL.');
-const optionalFields=z.object({title,description:text,sort:count,published:flag,featured:flag,seoTitle:short,seoDescription:text,gallery:z.array(image).max(30)}).partial();
+const mediaId=z.string().regex(/^[a-z0-9_-]{0,100}$/i).optional();
+const linkPath=z.string().max(300).refine(value=>!value||(/^\/(?!\/)/.test(value)||/^https:\/\//.test(value)),'Use a local path or HTTPS URL.');
+const optionalFields=z.object({title,description:text,sort:count,published:flag,featured:flag,seoTitle:short,seoDescription:text,gallery:z.array(image).max(30),imageMedia:mediaId,media:mediaId}).partial();
 const slot=z.object({title:short.optional(),facility:key,date:z.iso.date(),time:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),capacity:count.min(1),published:flag.optional()});
 export const schemas:Record<string,z.ZodType<RecordData>>={
   service:optionalFields.extend({title,description:text,group:z.enum(['marketplace-management','growth-services','fulfillment']),fullDescription:text.optional(),
@@ -37,7 +40,9 @@ export const schemas:Record<string,z.ZodType<RecordData>>={
     }),
   slot,
   settings:z.object({brand:title,logo:image,phone:short,email:z.email(),address:short,whatsapp:z.string().regex(/^\d{8,16}$/),gst:short,hero:image,heroAlt:title,headline:title,description:text,
-    announcement:short,primaryCTA:title,secondaryCTA:title,trust:short,finalHeadline:title,about:text,platforms:z.array(short),steps:z.array(short),benefits:z.array(short),
+    announcement:short,primaryCTA:title,primaryCTALink:linkPath.optional(),secondaryCTA:title,secondaryCTALink:linkPath.optional(),showPlatforms:flag.optional(),
+    heroSlides:z.array(z.object({src:image,alt:short,caption:short.optional()})).max(12).optional(),
+    trust:short,finalHeadline:title,about:text,platforms:z.array(short),steps:z.array(short),benefits:z.array(short),
     statistics:z.array(z.object({label:title,value:title})),socials:z.array(z.object({label:title,url:z.url({protocol:/^https$/})})),workflow:z.array(z.object({name:title,detail:short})).max(9).optional(),editorial:z.array(z.object({key:z.enum(['marketplace','catalogue','warehouse','fulfillment']),label:short.optional(),title:short.optional(),description:text.optional(),cta:short.optional()})).max(4).optional(),footerLinks:z.array(z.object({label:title,url:z.string().refine(v=>/^\/(?!\/)/.test(v)||/^https:\/\//.test(v))})).optional()}),
   faq:optionalFields.extend({title,answer:text}),
   testimonial:optionalFields.extend({title,company:short,industry:short.optional(),image:image.optional(),video:image.optional(),rating:count.min(1).max(5),quote:text}),
@@ -45,7 +50,7 @@ export const schemas:Record<string,z.ZodType<RecordData>>={
   blog:optionalFields.extend({title,body:text,contentType:z.enum(['article','case-study']).optional()}),
   legal:optionalFields.extend({title,body:text}),
   coupon:z.object({type:z.enum(['fixed','percent']),value:money,minimum:money.optional(),applies:z.enum(['all','order','booking']).optional(),
-    expires:z.iso.date().optional(),published:flag}).refine(v=>v.type!=='percent'||v.value<=100,'Percentage discount must be 100 or lower.'),
+    expires:z.iso.date().optional(),usageLimit:count.optional(),usedCount:count.optional(),published:flag}).refine(v=>v.type!=='percent'||v.value<=100,'Percentage discount must be 100 or lower.'),
   chatbot:z.object({name:title,welcome:text,avatar:image.optional(),tone:short.optional(),suggestions:z.array(short),voice:flag,voiceName:short.optional(),
     knowledge:z.array(text),retentionDays:count.max(365),hours:short.optional(),handoff:short.optional()}),
   seo:optionalFields.extend({keywords:z.array(short).optional(),socialImage:image.optional(),noindex:flag.optional(),redirect:z.string().regex(/^\/(?!\/)[^\s]*$/).optional()}),
@@ -59,6 +64,30 @@ function preserveMedia(kind:string,before:RecordData|null,cleaned:RecordData) {
   const fields=kind==='warehouse'?['galleryMedia','previewOnly','assistantMetrics']:kind==='settings'?Object.keys(before).filter(key=>key.endsWith('Media')):['media','galleryMedia','imageMedia','avatarMedia','thumbnailMedia','fallbackMedia'];
   return {...Object.fromEntries(fields.filter(field=>before[field]!==undefined).map(field=>[field,before[field]])),...cleaned};
 }
+const diffFields:[string,string,'money'|'bool'|'number'|'text'][]=[
+  ['price','Price','money'],['salePrice','Sale price','money'],['stock','Stock','number'],['tax','GST %','number'],
+  ['published','Published','bool'],['featured','Featured','bool'],['sort','Sort order','number'],
+  ['title','Title','text'],['value','Discount value','number'],['depositPercent','Deposit %','number'],
+  ['handling','Handling fee','money'],['headline','Headline','text'],['showPlatforms','Platform strip','bool'],
+];
+const fmtINR=(n:unknown)=>n==null?'none':'₹'+new Intl.NumberFormat('en-IN',{maximumFractionDigits:2}).format(Number(n));
+const fmtVal=(v:unknown,mode:'money'|'bool'|'number'|'text')=>mode==='money'?fmtINR(v):mode==='bool'?(v?'Published':'Draft'):v==null||v===''?'—':String(v);
+
+export function buildAuditDiff(kind:string,before:RecordData|null,after:RecordData) {
+  if(!before)return {summary:`Created ${kind} (${String(after.title??after.headline??'record')})`,changes:[] as {field:string;before:unknown;after:unknown}[]};
+  const changes:{field:string;before:unknown;after:unknown}[]=[];
+  const lines:string[]=[];
+  for(const [field,label,mode] of diffFields){
+    const prev=before[field],next=after[field];
+    if(prev===next||(prev==null&&next==null))continue;
+    if(next===undefined&&prev===undefined)continue;
+    changes.push({field,before:prev??null,after:next??null});
+    lines.push(`${label} updated from ${fmtVal(prev,mode)} to ${fmtVal(next,mode)}`);
+  }
+  const summary=lines.length?lines.slice(0,3).join(' · ')+(lines.length>3?` (+${lines.length-3} more)`:''):`Updated ${kind} fields`;
+  return {summary,changes};
+}
+
 export async function writeEntry(kind:string,rawKey:string,input:unknown,archive=false) {
   const actor=await permit(kind);
   const schema=schemas[kind];
@@ -66,7 +95,7 @@ export async function writeEntry(kind:string,rawKey:string,input:unknown,archive
   if(!schema||!/^[/a-zA-Z0-9_-]{1,120}$/.test(recordKey)) throw new Problem('Invalid record.');
   if(kind==='role'&&(!roles[recordKey]||recordKey==='super-admin')) throw new Problem('This role cannot be edited.');
   const cleaned=archive?{}:schema.parse(input);
-  return transaction(async client=>{
+  const saved=await transaction(async client=>{
     const before=await get(kind,recordKey,client);
     if((archive||['lead','ticket','order'].includes(kind))&&!before) throw new Problem('Record not found.',404);
     if(kind==='slot'&&!archive&&!(await get('warehouse',cleaned.facility,client))) throw new Problem('Warehouse not found.');
@@ -74,10 +103,41 @@ export async function writeEntry(kind:string,rawKey:string,input:unknown,archive
     const data=archive?{...before,archived:true,published:false}:
       ['lead','ticket','order'].includes(kind)?{...before,...cleaned}:preserveMedia(kind,before,cleaned);
     const result=await save(client,kind,recordKey,data,before?.ownerId);
+    const diff=archive?{summary:`Archived ${kind} ${recordKey}`,changes:[{field:'archived',before:false,after:true}]}:buildAuditDiff(kind,before,result);
     const price=kind==='product'?{before:before&&{regular:before.price,sale:before.salePrice,scheduled:before.scheduledPrice,active:currentRate(before),variants:before.variants},after:{regular:result.price,sale:result.salePrice,scheduled:result.scheduledPrice,active:currentRate(result),variants:result.variants}}:undefined;
-    await save(client,'audit',ref('ZA'),{actor:actor.email,action:archive?'archive':before?'update':'create',target:kind,reference:recordKey,price});
+    await save(client,'audit',ref('ZA'),{actor:actor.email,action:archive?'archive':before?'update':'create',target:kind,reference:recordKey,price,summary:diff.summary,changes:diff.changes});
     return result;
   });
+  revalidateStorefront(kind,recordKey);
+  return saved;
+}
+
+export async function patchEntry(kind:string,rawKey:string,partialInput:unknown) {
+  const actor=await permit(kind);
+  const schema=schemas[kind];
+  const recordKey=kind==='coupon'?rawKey.trim().toUpperCase():rawKey;
+  if(!schema||!/^[/a-zA-Z0-9_-]{1,120}$/.test(recordKey)) throw new Problem('Invalid record.');
+  if(kind==='role'&&(!roles[recordKey]||recordKey==='super-admin')) throw new Problem('This role cannot be edited.');
+  if(!partialInput||typeof partialInput!=='object'||Array.isArray(partialInput)) throw new Problem('Invalid update payload.');
+  const result=await transaction(async client=>{
+    const before=await get(kind,recordKey,client);
+    if(!before) throw new Problem('Record not found.',404);
+    const strip=(obj:RecordData)=>{
+      const copy={...obj};
+      delete copy.kind;delete copy.key;delete copy.ownerId;delete copy.createdAt;delete copy.updatedAt;delete copy.archived;
+      return copy;
+    };
+    const merged={...strip(before),...(partialInput as RecordData)};
+    const cleaned=schema.parse(merged);
+    const data=preserveMedia(kind,before,cleaned);
+    const saved=await save(client,kind,recordKey,data,before.ownerId);
+    const diff=buildAuditDiff(kind,before,saved);
+    const price=kind==='product'?{before:{regular:before.price,sale:before.salePrice,scheduled:before.scheduledPrice,active:currentRate(before),variants:before.variants},after:{regular:saved.price,sale:saved.salePrice,scheduled:saved.scheduledPrice,active:currentRate(saved),variants:saved.variants}}:undefined;
+    await save(client,'audit',ref('ZA'),{actor:actor.email,action:'update',target:kind,reference:recordKey,price,summary:diff.summary,changes:diff.changes});
+    return saved;
+  });
+  revalidateStorefront(kind,recordKey);
+  return result;
 }
 export async function updateBooking(reference:string,input:RecordData) {
   const actor=await permit('booking');

@@ -8,6 +8,7 @@ import {assistantSpeech,assistantVoiceSession,signedSpeech,verifySpeech} from '.
 import {amplitudeToViseme,gestureForText,vocalBandEnergy,VOICE_DEMOS} from '../lib/assistant-demos';
 import {mappedAvailability} from '../lib/warehouse-spaces';
 import {playAssistantAudio} from '../components/assistant-audio';
+import {requestAssistantCompletion} from '../lib/api';
 
 const origin=process.env.TEST_APP_URL??'http://localhost:3000';
 
@@ -250,4 +251,37 @@ test('voice demos, vocal band FFT sampling and viseme mapping stay consistent',(
   assert.equal(gestureForText('18% GST and deposit pricing'),'pricing');
   assert.equal(gestureForText('Available pallet racks in Bangalore'),'warehouse');
   assert.equal(gestureForText('Namaste and welcome to ZYNTEK'),'wave');
+});
+
+test('chat routes fallback open-ended questions through configurable OPENAI_BASE_URL',async()=>{
+  const oldFetch=globalThis.fetch;
+  const oldEnv={base:process.env.OPENAI_BASE_URL,key:process.env.OPENAI_API_KEY,model:process.env.OPENAI_MODEL};
+  process.env.OPENAI_BASE_URL='http://127.0.0.1:8081/v1/';
+  process.env.OPENAI_API_KEY='sk-gemini';
+  process.env.OPENAI_MODEL='gemini-3.6-flash';
+  let seenUrl='',seenAuth='',seenModel='';
+  globalThis.fetch=(async(url,init)=>{
+    seenUrl=String(url);
+    seenAuth=String((init?.headers as Record<string,string>)?.Authorization??'');
+    const body=JSON.parse(String(init?.body??'{}'));
+    seenModel=String(body.model??'');
+    return Response.json({choices:[{message:{content:'Hello from local gemini-web2api test mock!'}}]});
+  }) as typeof fetch;
+  try {
+    const answer=await requestAssistantCompletion({
+      systemPrompt:'You are Zeni, ZYNTEK AI assistant.',
+      history:[{role:'user',content:'Hi'},{role:'assistant',content:'Hello!'}],
+      message:'Explain your omnichannel onboarding process briefly',
+      fallback:'Fallback reply',
+    });
+    assert.equal(seenUrl,'http://127.0.0.1:8081/v1/chat/completions');
+    assert.equal(seenAuth,'Bearer sk-gemini');
+    assert.equal(seenModel,'gemini-3.6-flash');
+    assert.equal(answer,'Hello from local gemini-web2api test mock!');
+  } finally {
+    globalThis.fetch=oldFetch;
+    if(oldEnv.base===undefined)delete process.env.OPENAI_BASE_URL; else process.env.OPENAI_BASE_URL=oldEnv.base;
+    if(oldEnv.key===undefined)delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY=oldEnv.key;
+    if(oldEnv.model===undefined)delete process.env.OPENAI_MODEL; else process.env.OPENAI_MODEL=oldEnv.model;
+  }
 });

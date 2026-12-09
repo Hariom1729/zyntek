@@ -2,11 +2,11 @@ import {db,save,transaction} from '../lib/db';
 import {asDate,indiaDate,iso,newPosition,emptyLayout,standardAddons,type Layout} from '../lib/space-shared';
 
 async function preview() {
-  if(!/^postgresql:\/\/zyntek:zyntek-local@127\.0\.0\.1:54329\/zyntek$/.test(process.env.DATABASE_URL??''))
+  if(process.env.ALLOW_REMOTE_PREVIEW!=='1'&&!/^postgresql:\/\/zyntek:zyntek-local@127\.0\.0\.1:54329\/zyntek$/.test(process.env.DATABASE_URL??''))
     throw Error('Use this seed only with the local preview database.');
   const warehouse='ranchi-layout-preview';
   const fixed=(increment:number)=>iso(new Date(asDate(indiaDate()).getTime()+increment*86400_000));
-  await transaction(async client=>{
+  await db.$transaction(async client=>{
     const existing=await client.warehouseLayout.findUnique({where:{warehouse}});
     if(existing)return;
     await save(client,'warehouse',warehouse,{
@@ -44,7 +44,7 @@ async function preview() {
       warehouse,position,start:asDate(fixed(0)),end:asDate(fixed(22)),kind:'booking',note:'Illustrative occupied position in the local preview.',
     }))});
     for(let i=1;i<=35;i++)await save(client,'slot','preview-receiving-'+i,{title:'Demo receiving appointment',facility:warehouse,date:fixed(i),time:'10:30',capacity:8,published:true});
-  });
+  },{timeout:60000});
   console.log('Local warehouse map preview: /warehouse-booking/ranchi-layout-preview/map');
 }
 preview().finally(()=>db.$disconnect());

@@ -2,16 +2,16 @@
 import {useEffect,useId,useState,type ReactNode} from 'react';
 import {Area,AreaChart,CartesianGrid,ResponsiveContainer,Tooltip,XAxis,YAxis} from 'recharts';
 import {motion,useReducedMotion} from 'framer-motion';
-import {ArrowDownRight,ArrowUpRight,BarChart3,Bell,CalendarDays,ChevronDown,Command,LayoutGrid,Menu,MessageCircle,Package,PanelLeftClose,Search,Users,Wallet,Warehouse,X} from 'lucide-react';
+import {ArrowDownRight,ArrowUpRight,BarChart3,Bell,CalendarDays,ChevronDown,Command,LayoutGrid,Menu,MessageCircle,Package,PanelLeftClose,Search,SlidersHorizontal,Users,Wallet,Warehouse,X} from 'lucide-react';
 import {AnimatedCounter,ImageFrame,ScrollReveal} from './cinematic';
 import type {Visual} from '@/lib/visuals';
 import type {getOverview} from '@/lib/overview';
 import {money,SignOut} from './interactive';
 import {ThemeToggle,useThemeMode} from './theme-toggle';
 type Overview=Awaited<ReturnType<typeof getOverview>>;
-const icons={overview:LayoutGrid,analytics:BarChart3,customers:Users,products:Package,bookings:CalendarDays,payments:Wallet,warehouses:Warehouse};
+const icons={overview:LayoutGrid,'control-center':SlidersHorizontal,analytics:BarChart3,customers:Users,products:Package,bookings:CalendarDays,payments:Wallet,warehouses:Warehouse};
 const groups=[
-  ['Workspace',['overview','analytics','customers','leads','support','notifications']],
+  ['Workspace',['overview','control-center','analytics','customers','leads','support','notifications']],
   ['Operations',['warehouses','warehouse-layout-editor','calendar','bookings','orders','payments','refunds']],
   ['Catalogue',['services','products','categories','coupons','media']],
   ['Website',['testimonials','faqs','blog','chatbot','transcripts','content','seo','settings']],
@@ -137,7 +137,8 @@ export function OperationsOverview({data,exportLink}:{data:Overview;exportLink:b
     <form className="ops-filters" aria-label="Overview date range"><p>Overview</p><label>From<input type="date" name="start" defaultValue={data.range.start}/></label><label>Through<input type="date" name="end" defaultValue={data.range.end}/></label><button className="button secondary small">Apply</button>
       {exportLink&&<a className="button secondary small" href={'/api/admin/analytics?'+new URLSearchParams({format:'csv',start:data.range.start,end:data.range.end})}>Export CSV <ArrowUpRight size={14}/></a>}</form>
     <div className="ops-quick-actions">
-      {show('warehouse')&&<a className="button small" href="/admin/warehouses?mode=new">New warehouse</a>}
+      <a className="button small" href="/admin/control-center"><SlidersHorizontal size={14}/> Website &amp; Pricing Control</a>
+      {show('warehouse')&&<a className="button secondary small" href="/admin/warehouses?mode=new">New warehouse</a>}
       {show('warehouse')&&<a className="button secondary small" href="/admin/warehouse-layout-editor">Layout editor</a>}
       {show('slot')&&<a className="button secondary small" href="/admin/booking-calendar">Booking calendar</a>}
       {show('product')&&<a className="button secondary small" href="/admin/products?mode=new">Add product</a>}

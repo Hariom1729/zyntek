@@ -664,6 +664,16 @@
 [data-theme="dark"] .zeni-panel .visitor-message{background:#181818;color:#FFFFFF;border:1px solid #292929}
 [data-theme="dark"] .zeni-panel .suggestions button{background:#181818;border-color:#292929;color:#D4D4D4}
 [data-theme="dark"] .zeni-panel .suggestions button:hover{background:#242424;border-color:#FFFFFF;color:#FFFFFF}
+.zeni-chat-mic{
+  flex:none;width:36px;height:36px;display:inline-grid;place-items:center;border-radius:10px;
+  border:1px solid var(--layer-edge);background:var(--layer-surface);color:var(--layer-text);cursor:pointer;
+  transition:background-color 140ms,border-color 140ms,color 140ms
+}
+.zeni-chat-mic:hover{background:var(--layer-tint);border-color:var(--layer-hover-edge)}
+.zeni-chat-mic.is-recording{background:var(--layer-action);color:#FFFFFF;border-color:var(--layer-action)}
+[data-theme="dark"] .zeni-chat-mic{background:#181818;border-color:#292929;color:#FFFFFF}
+[data-theme="dark"] .zeni-chat-mic:hover{background:#242424;border-color:#444444}
+[data-theme="dark"] .zeni-chat-mic.is-recording{background:#FFFFFF;color:#000000;border-color:#FFFFFF}
 
 @media(prefers-reduced-motion:reduce){
   .zeni-avatar-pulse{display:none}
@@ -704,7 +714,7 @@
 .photo-hero-controls>.photo-next{right:12px}
 .photo-hero-controls>.photo-control:hover{background:var(--layer-surface-hover)}
 @media(hover:hover) and (pointer:fine){
-  .homepage-slideshow-hero:not(:hover):not(:focus-within) .photo-hero-controls>.photo-control{opacity:0;pointer-events:none}
+  :is(.homepage-slideshow-hero,.homepage-slideshow-gallery):not(:hover):not(:focus-within) .photo-hero-controls>.photo-control{opacity:0;pointer-events:none}
 }
 .photo-hero-progress{
   bottom:8px;left:50%;translate:-50% 0;width:min(calc(100% - 20px),440px);

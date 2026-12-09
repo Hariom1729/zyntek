@@ -17,7 +17,7 @@ import {NextResponse} from 'next/server';
 import {db,get,list,save,transaction,active,type RecordData} from './db';
 import {permit,Problem,requireUser,signIn,signOut,throttle,user,equal} from './auth';
 import {applyRefundUpdate,assertSignature,bookingInput,cartInput,checkoutPayload,confirmPayment,openCheckout,paymentMode,quoteBooking,quoteCart,quoteToken,reconcilePayment,ref,refundPayment,verifyCheckout} from './commerce';
-import {addMilestone,analytics,setRole,updateBooking,writeEntry} from './admin';
+import {addMilestone,analytics,patchEntry,setRole,updateBooking,writeEntry} from './admin';
 import {bulkMutateCrm,deleteCrmCustomer,getCustomerDetail,getPopupSettings,hasCompletedProfile,hasSubmittedEnquiry,listCustomersAndLeads,mutateCrmCustomer,recordCrmActivity,savePopupSettings,submitPopupLead} from './crm';
 const response=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{'Cache-Control':'private, no-store'}});
 const short=z.string().trim().min(1).max(220);
@@ -74,6 +74,36 @@ async function owned(kind:string,key:string) {
   if(!row||row.ownerId!==current.id) throw new Problem('Record not found.',404);
   return row;
 }
+export async function requestAssistantCompletion({
+  systemPrompt,
+  history=[],
+  message,
+  fallback,
+}:{
+  systemPrompt:string;
+  history?:{role:'user'|'assistant';content:string}[];
+  message:string;
+  fallback:string;
+}):Promise<string> {
+  const llmBase=(process.env.OPENAI_BASE_URL||'https://api.openai.com/v1').replace(/\/+$/,'');
+  const llmModel=process.env.OPENAI_MODEL;
+  const llmKey=process.env.OPENAI_API_KEY;
+  const llmTimeout=Math.min(60000,Math.max(3000,Number(process.env.OPENAI_TIMEOUT_MS)||20000));
+  if(!llmModel||(!llmKey&&!process.env.OPENAI_BASE_URL))return fallback;
+  try {
+    const headers:Record<string,string>={'Content-Type':'application/json'};
+    if(llmKey) headers.Authorization='Bearer '+llmKey;
+    const ai=await fetch(llmBase+'/chat/completions',{method:'POST',headers,
+      body:JSON.stringify({model:llmModel,messages:[
+        {role:'system',content:systemPrompt},
+        ...history,
+        {role:'user',content:message},
+      ]}),signal:AbortSignal.timeout(llmTimeout)});
+    if(ai.ok) return (await ai.json()).choices?.[0]?.message?.content?.slice(0,2500)||fallback;
+  } catch { /* Keep the default reply if the provider cannot respond. */ }
+  return fallback;
+}
+
 async function chat(input:RecordData) {
   const {message,conversation,handoff,contact,facility,start,end,quantity,unit,warehouseContext,productContext,mode,audio,streamVoice,locale:preference,detectedLocale}=z.object({
     message:z.string().trim().min(1).max(3000),conversation:z.string().max(80).optional(),handoff:z.boolean().optional(),contact:z.string().max(200).optional(),
@@ -82,7 +112,6 @@ async function chat(input:RecordData) {
     mode:z.enum(['text','avatar']).optional(),audio:z.boolean().optional(),streamVoice:z.boolean().optional(),
     locale:z.enum(['auto',...voiceLocales]).optional(),detectedLocale:z.enum(voiceLocales).optional(),
   }).parse(input);
-  if(message.length<3&&!(warehouseContext?.intent&&/^\d+$/.test(message)))throw new Problem('Enter a question to send.');
   const locale=answerLocale(message,preference,detectedLocale);
   const [current,config,site,services,products,facilities,faqs,slots]=await Promise.all([user(),get('chatbot','settings'),get('settings','website'),list('service'),list('product'),list('warehouse'),list('faq'),list('slot')]);
   const existing=conversation?await get('conversation',conversation):null;
@@ -136,16 +165,16 @@ async function chat(input:RecordData) {
         answer=locale==='hi-IN'?'मैं ZYNTEK के उत्पादों, मार्केटप्लेस सेवाओं और गोदाम स्टोरेज के बारे में मदद कर सकती हूँ। आपको क्या जानना है?':
           'I can help with ZYNTEK products, marketplace services and warehouse storage. What would you like to check?';
         link='/services';
-        if(process.env.OPENAI_API_KEY&&process.env.OPENAI_MODEL) {
-          try {
-            const ai=await fetch('https://api.openai.com/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+process.env.OPENAI_API_KEY,'Content-Type':'application/json'},
-              body:JSON.stringify({model:process.env.OPENAI_MODEL,messages:[
-                {role:'system',content:'You are '+assistantName(config?.name)+', ZYNTEK’s AI assistant for products, marketplace services and warehouse storage. Speak like a knowledgeable operations executive. Answer first, give figures with units and use short natural sentences. Ask one focused follow-up or offer one practical next step. Use only the published information below. Never estimate prices, stock, rates or availability. If a detail cannot be verified, say so. Reply in '+locale+'. Tone: '+(config?.tone??'plain and helpful')+'\n'+JSON.stringify({services:published.map(({title,description})=>({title,description})),faq:faqs.filter(active).map(({title,answer})=>({title,answer})),knowledge:config?.knowledge})},
-                {role:'user',content:message},
-              ]}),signal:AbortSignal.timeout(7000)});
-            if(ai.ok) answer=(await ai.json()).choices?.[0]?.message?.content?.slice(0,2500)||answer;
-          } catch { /* Keep the default reply if the provider cannot respond. */ }
-        }
+        const history:(RecordData)[]=(existing?.messages??[]).slice(-6).flatMap((m:RecordData)=>[
+          ...(m.message?[{role:'user' as const,content:String(m.message)}]:[]),
+          ...(m.answer?[{role:'assistant' as const,content:String(m.answer)}]:[]),
+        ]);
+        answer=await requestAssistantCompletion({
+          systemPrompt:'You are '+assistantName(config?.name)+', ZYNTEK’s AI assistant for products, marketplace services and warehouse storage. Speak like a knowledgeable operations executive. Answer first, give figures with units and use short natural sentences. Ask one focused follow-up or offer one practical next step. Use only the published information below. Never estimate prices, stock, rates or availability. If a detail cannot be verified, say so. Reply in '+locale+'. Tone: '+(config?.tone??'plain and helpful')+'\n'+JSON.stringify({services:published.map(({title,description})=>({title,description})),faq:faqs.filter(active).map(({title,answer})=>({title,answer})),knowledge:config?.knowledge}),
+          history:history as {role:'user'|'assistant';content:string}[],
+          message,
+          fallback:answer,
+        });
       }
     }
   }
@@ -339,7 +368,7 @@ export async function handle(req:Request,path:string[]) {
       const raw=await rawBody(req,250000);
       assertSignature(raw,req.headers.get('x-razorpay-signature')??'',process.env.RAZORPAY_WEBHOOK_SECRET);
       const event=JSON.parse(raw),payment=event.payload?.payment?.entity,refund=event.payload?.refund?.entity;
-      if(event.event==='payment.captured'&&payment) await confirmPayment(payment,req.headers.get('x-razorpay-event-id')??createHash('sha256').update(raw).digest('hex'));
+      if((event.event==='payment.captured'||event.event==='order.paid')&&payment) await confirmPayment(payment,req.headers.get('x-razorpay-event-id')??createHash('sha256').update(raw).digest('hex'));
       if(event.event==='payment.failed'&&payment) {
         const link=await get('provider-order',payment.order_id);
         if(link) await transaction(async client=>{
@@ -493,6 +522,7 @@ export async function handle(req:Request,path:string[]) {
         return response(payment);
       }
       if(item==='team') {await setRole(z.email().parse(input.email),short.parse(input.role));return response({ok:true});}
+      if(input.patch===true) return response(await patchEntry(item,short.parse(input.key),input.data));
       return response(await writeEntry(item,short.parse(input.key),input.data,!!input.archive));
     }
     throw new Problem('Not found.',404);

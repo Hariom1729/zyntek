@@ -1,8 +1,8 @@
 import {z} from 'zod';
 import {allowed,permit,Problem,requireUser,throttle} from './auth';
 import {db,get,list} from './db';
-import {checkoutPayload,openMappedCheckout} from './commerce';
-import {adminLiveHolds,adminWarehousePricing,availability,blockSpaces,completeMappedBooking,createSpaceHold,mappedFacilities,mappedInventory,mutateMappedBooking,ownedSpaceHold,presentHold,publicSpaceLayout,releaseSpaceHold,removeSpaceBlock,saveSpaceDesign,saveWarehousePricing,simulateWarehouseQuote,spaceBlocks,spaceEditor,spaceReview} from './warehouse-spaces';
+import {checkoutPayload,openMappedCheckout,openWarehouseRazorpayOrder,verifyWarehouseRazorpayPayment} from './commerce';
+import {adminLiveHolds,adminWarehousePricing,availability,blockSpaces,completeMappedBooking,createSpaceHold,mappedFacilities,mappedInventory,mutateMappedBooking,ownedSpaceHold,presentHold,publicSpaceLayout,releaseSpaceHold,removeSpaceBlock,saveSpaceDesign,saveWarehousePricing,saveWarehouseUnitOverrides,simulateWarehouseQuote,spaceBlocks,spaceEditor,spaceReview} from './warehouse-spaces';
 import {rangeSchema} from './space-shared';
 
 export async function warehouseStream(req:Request,warehouse:string,start:string,end:string,admin=false) {
@@ -78,6 +78,15 @@ export async function warehouseGet(req:Request,parts:string[]) {
 }
 export async function warehousePost(parts:string[],data:unknown) {
   const [warehouse,op,key,operation]=parts;
+  if(warehouse==='bookings') {
+    const actor=await requireUser();
+    if(op==='razorpay-order') {
+      const parsed=z.object({holdId:z.uuid()}).passthrough().parse(data);
+      return openWarehouseRazorpayOrder(parsed.holdId,actor.id,data);
+    }
+    if(op==='razorpay-verify') return verifyWarehouseRazorpayPayment(actor.id,data);
+    throw new Problem('Booking payment endpoint not found.',404);
+  }
   if(warehouse==='holds') {
     const actor=await requireUser(),id=z.uuid().parse(op);
     if(key==='release')return releaseSpaceHold(id,actor.id);
@@ -97,6 +106,7 @@ export async function warehousePost(parts:string[],data:unknown) {
   }
   if(op==='layout')return saveSpaceDesign(warehouse,await permit('warehouse'),data);
   if(op==='pricing')return key==='quote'?(await permit('warehouse'),simulateWarehouseQuote(warehouse,data)):saveWarehousePricing(warehouse,await permit('warehouse'),data);
+  if(op==='units')return saveWarehouseUnitOverrides(warehouse,await permit('warehouse'),data);
   if(op==='block')return key?removeSpaceBlock(warehouse,key,await permit('warehouse')):blockSpaces(warehouse,await permit('warehouse'),data);
   if(op==='booking'&&key) {
     if(operation==='cancel')return mutateMappedBooking(warehouse,key,await requireUser(),{action:'cancel'});

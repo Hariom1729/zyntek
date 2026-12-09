@@ -5,7 +5,8 @@ import {Problem} from './auth';
 import {trackUserEventServer} from './crm';
 import {active,db,get,list,save,transaction,type Row,type Store,type RecordData} from './db';
 import {mediaVisual,publicMedia} from './media';
-import {asDate,bookerSchema,cubicFeet,daysBetween,emptyLayout,indiaDate,iso,layoutSchema,rangeSchema,resolveUnitHierarchy,reviewSchema,selectionSchema,squareFeet,type Layout,type Position,type PositionInventory,type Review,type Selection,type UnitState} from './space-shared';
+import {revalidateStorefront} from './revalidate';
+import {asDate,bookerSchema,cubicFeet,daysBetween,emptyLayout,indiaDate,iso,layoutSchema,rangeSchema,resolveUnitHierarchy,reviewSchema,selectionSchema,squareFeet,unitOverrideSchema,type Layout,type Position,type PositionInventory,type Review,type Selection,type UnitState} from './space-shared';
 
 const holdDuration=10*60_000;
 const maxBookingDays=366;
@@ -339,9 +340,16 @@ export async function prepareSpacePayment(id:string,owner:string,raw:unknown) {
   return transaction(async client=>{
     await expireSpaceHolds(client);
     const hold=await ownedSpaceHold(id,owner,client);
+    const extendedExpiry=new Date(Math.max(hold.expiresAt.getTime(),Date.now()+10*60_000));
     if(hold.state==='payment_started'&&hold.bookingKey){
       const existing=await get('booking',hold.bookingKey,client);
-      if(existing?.providerOrder)return {record:existing,existing:true};
+      if(existing?.providerOrder){
+        if(hold.expiresAt<extendedExpiry){
+          await client.warehouseSpaceHold.update({where:{id},data:{expiresAt:extendedExpiry}});
+          await save(client,'booking',existing.key,{...existing,expiresAt:extendedExpiry.toISOString()},owner);
+        }
+        return {record:{...existing,expiresAt:extendedExpiry.toISOString()},existing:true};
+      }
       throw new Problem('Payment setup is already in progress. Check your booking shortly.',409);
     }
     if(hold.state!=='held'||hold.expiresAt<=new Date())throw new Problem('Your hold has expired.',409);
@@ -363,9 +371,9 @@ export async function prepareSpacePayment(id:string,owner:string,raw:unknown) {
       unitTitle:units.length===1?units[0].type:'Storage positions',positionCodes:input.codes,quoteUnits:units.map(unit=>({code:unit.code,zone:unit.zone,type:unit.type,capacity:unit.capacity,weight:unit.weight})),
       start:input.start,end:input.end,quantity:input.count||Math.ceil(input.requested??units.length),category:input.category,description:data.customer.instructions||input.category||'Warehouse goods',
       addons:data.review.addons,coupon:data.review.coupon,slot:slot.key,appointmentDate:slot.date,time:slot.time,
-      status:'payment_started',expiresAt:hold.expiresAt.toISOString(),history:[{type:'Positions held',at:hold.createdAt.toISOString()},{type:'Payment started',at:new Date().toISOString()}],
+      status:'payment_started',expiresAt:extendedExpiry.toISOString(),history:[{type:'Positions held',at:hold.createdAt.toISOString()},{type:'Payment started',at:new Date().toISOString()}],
     },owner);
-    await client.warehouseSpaceHold.update({where:{id},data:{state:'payment_started',bookingKey:reference}});
+    await client.warehouseSpaceHold.update({where:{id},data:{state:'payment_started',bookingKey:reference,expiresAt:extendedExpiry}});
     await client.storageAllocation.updateMany({where:{holdId:id},data:{bookingKey:reference}});
     return {record,existing:false};
   });
@@ -387,9 +395,17 @@ export async function acceptMappedCapture(client:Store,booking:Row,eventId?:stri
     }
     throw new Problem('The checkout hold is no longer active.',409);
   }
-  const updated=await client.storageAllocation.updateMany({where:{holdId:hold.id,kind:'hold'},data:{kind:'booking',bookingKey:booking.key}});
-  if(updated.count!==booking.positionCodes.length)throw new Error('Storage allocation count failed verification.');
-  await client.warehouseSpaceHold.update({where:{id:hold.id},data:{state:'confirmed'}});
+  try {
+    const updated=await client.storageAllocation.updateMany({where:{holdId:hold.id,kind:'hold'},data:{kind:'booking',bookingKey:booking.key}});
+    if(updated.count!==booking.positionCodes.length)throw new Error('Storage allocation count failed verification.');
+    await client.warehouseSpaceHold.update({where:{id:hold.id},data:{state:'confirmed'}});
+  } catch(err:unknown) {
+    const code=typeof err==='object'&&err&&'code' in err?String((err as {code?:unknown}).code):'';
+    if(code==='P2002'||code==='23P01'||(err instanceof Error&&/StorageAllocation_warehouse_position_daterange_excl|23P01/i.test(err.message))){
+      throw new Problem('Selected storage positions are no longer available.',409);
+    }
+    throw err;
+  }
 }
 export type SpaceQuoteResult=SpaceQuote;
 
@@ -408,7 +424,7 @@ export async function spaceEditor(warehouse:string,roleCanViewMedia:boolean) {
 }
 export async function saveSpaceDesign(warehouse:string,actor:Actor,raw:unknown) {
   const input=z.object({revision:z.number().int().nonnegative(),action:z.enum(['draft','publish','restore']),layout:layoutSchema.optional(),version:z.number().int().positive().optional()}).parse(raw);
-  return transaction(async client=>{
+  const saved=await transaction(async client=>{
     const facility=await warehouseRecord(warehouse,client);
     const current=await client.warehouseLayout.findUnique({where:{warehouse}});
     if((current?.revision??0)!==input.revision)throw new Problem('The draft changed in another session. Download your work and reload before saving.',409);
@@ -455,6 +471,8 @@ export async function saveSpaceDesign(warehouse:string,actor:Actor,raw:unknown) 
     await audit(client,actor,'publish warehouse layout',warehouse,{version,positionCount:design.units.length,priceAndStatus:changed});
     return {revision,version,draft:design,published:design,facility:{key:warehouse,title:facility.title}};
   });
+  revalidateStorefront('warehouse',warehouse);
+  return saved;
 }
 function activeMedia(row:Row|null){return !!row&&active(row)&&!!row.revision;}
 export async function spaceBlocks(warehouse:string) {
@@ -683,7 +701,7 @@ export async function saveWarehousePricing(warehouse:string,actor:Actor,raw:unkn
     }),
     publish:z.boolean().default(true),
   }).parse(raw);
-  return transaction(async client=>{
+  const saved=await transaction(async client=>{
     const before=await warehouseRecord(warehouse,client);
     const updatedFacility=await save(client,'warehouse',warehouse,{...before,...input.facility},before.ownerId);
     const current=await client.warehouseLayout.findUnique({where:{warehouse}});
@@ -699,11 +717,91 @@ export async function saveWarehousePricing(warehouse:string,actor:Actor,raw:unkn
       await client.warehouseLayout.upsert({where:{warehouse},create:{warehouse,draft:toJson(nextDesign),revision},update:{draft:toJson(nextDesign),revision}});
     }
     await audit(client,actor,'update warehouse pricing rules',warehouse,{
+      summary:`Pricing updated · GST ${input.facility.tax}%, Deposit ${input.facility.depositPercent}%, Handling ₹${input.facility.handling}`,
       before:{tax:before.tax,handling:before.handling,depositPercent:before.depositPercent,addons:before.addons},
       after:input.facility,rules:input.rules,published:input.publish&&nextDesign.units.length>0,
     });
     return {facility:updatedFacility,draft:nextDesign,revision,version};
   });
+  revalidateStorefront('warehouse',warehouse);
+  return saved;
+}
+
+export async function saveWarehouseUnitOverrides(warehouse:string,actor:Actor,raw:unknown) {
+  const input=z.object({
+    updates:z.array(unitOverrideSchema).min(1).max(100),
+    publish:z.boolean().default(true),
+  }).parse(raw);
+  const saved=await transaction(async client=>{
+    await warehouseRecord(warehouse,client);
+    const current=await client.warehouseLayout.findUnique({where:{warehouse}});
+    if(!current)throw new Problem('Warehouse layout not found.',404);
+    const draft=layoutSchema.parse(current.draft);
+    const map=new Map(input.updates.map(u=>[u.code,u]));
+    const summaryParts:string[]=[];
+    const changes:RecordData[]=[];
+    let matched=0;
+    const nextUnits=draft.units.map(unit=>{
+      const patch=map.get(unit.code);
+      if(!patch)return unit;
+      matched+=1;
+      const updated={
+        ...unit,
+        ...(patch.daily!==undefined?{daily:patch.daily}:{}),
+        ...(patch.monthly!==undefined?{monthly:patch.monthly}:{}),
+        ...(patch.capacity!==undefined?{capacity:patch.capacity}:{}),
+        ...(patch.state!==undefined?{state:patch.state}:{}),
+        ...(patch.tax!==undefined?{tax:patch.tax}:{}),
+      };
+      const unitDiffs:string[]=[];
+      if(updated.daily!==unit.daily)unitDiffs.push(`Daily ₹${unit.daily??0} → ₹${updated.daily??0}`);
+      if(updated.monthly!==unit.monthly)unitDiffs.push(`Monthly ₹${unit.monthly} → ₹${updated.monthly}`);
+      if(updated.capacity!==unit.capacity)unitDiffs.push(`Cap ${unit.capacity} → ${updated.capacity}`);
+      if(updated.state!==unit.state)unitDiffs.push(`State ${unit.state} → ${updated.state}`);
+      if(updated.tax!==unit.tax)unitDiffs.push(`GST ${unit.tax??'default'} → ${updated.tax??'default'}`);
+      if(unitDiffs.length){
+        summaryParts.push(`${unit.code}: ${unitDiffs.join(', ')}`);
+        changes.push({code:unit.code,before:{daily:unit.daily,monthly:unit.monthly,capacity:unit.capacity,state:unit.state,tax:unit.tax},after:{daily:updated.daily,monthly:updated.monthly,capacity:updated.capacity,state:updated.state,tax:updated.tax}});
+      }
+      return updated;
+    });
+    if(matched===0)throw new Problem('No matching storage units found.',404);
+    const nextDraft=layoutSchema.parse({...draft,units:nextUnits});
+    if(input.publish&&nextDraft.units.some(u=>u.state==='open'&&u.monthly===0&&(!u.daily||u.daily===0))){
+      throw new Problem('Every open storage unit must have a daily or monthly rate.');
+    }
+    const revision=(current.revision??0)+1;
+    let version=current.version??0;
+    let nextPublished=current.published?layoutSchema.parse(current.published):null;
+    if(input.publish){
+      const basePub=nextPublished??nextDraft;
+      const pubUnits=basePub.units.map(unit=>{
+        const updated=nextDraft.units.find(u=>u.code===unit.code);
+        return updated??unit;
+      });
+      nextPublished=layoutSchema.parse({...basePub,units:pubUnits});
+      version+=1;
+      await client.warehouseLayout.update({where:{warehouse},data:{draft:toJson(nextDraft),published:toJson(nextPublished),revision,version}});
+      await client.warehouseLayoutVersion.create({data:{warehouse,version,design:toJson(nextPublished),actorId:actor.id}});
+      for(const u of changes){
+        const nextUnit=nextPublished.units.find(item=>item.code===u.code);
+        if(nextUnit){
+          await client.storagePosition.upsert({
+            where:{warehouse_code:{warehouse,code:nextUnit.code}},
+            create:{warehouse,code:nextUnit.code,details:toJson(nextUnit),published:true},
+            update:{details:toJson(nextUnit),published:true},
+          });
+        }
+      }
+    } else {
+      await client.warehouseLayout.update({where:{warehouse},data:{draft:toJson(nextDraft),revision}});
+    }
+    const summary=summaryParts.length?summaryParts.slice(0,3).join(' · ')+(summaryParts.length>3?` (+${summaryParts.length-3} more)`:''):`Updated ${matched} unit(s)`;
+    await audit(client,actor,'update warehouse units',warehouse,{summary,changes,published:input.publish});
+    return {revision,version,draft:nextDraft,published:nextPublished,summary};
+  });
+  revalidateStorefront('warehouse',warehouse);
+  return saved;
 }
 
 export async function simulateWarehouseQuote(warehouse:string,raw:unknown) {

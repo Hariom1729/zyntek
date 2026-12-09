@@ -262,3 +262,44 @@
   .warehouse-3d-callout{position:static;width:100%;border-radius:0 0 15px 15px;border-inline:0;border-bottom:0}
   .warehouse-3d-shell.is-mini .warehouse-3d-callout{display:none}
 }
+
+/* Razorpay Checkout & Tabular Payment Precision */
+.space-checkout,.space-checkout-summary,.space-review-list,.checkout-status-line,.payment-method-card,.payment-banner{
+  font-variant-numeric:tabular-nums
+}
+.payment-method-card{
+  display:grid;gap:8px;padding:14px;border:1px solid var(--layer-edge);border-radius:14px;background:var(--layer-canvas)
+}
+.payment-method-head{display:flex;align-items:center;gap:11px;flex-wrap:wrap}
+.payment-method-head>div{display:grid;gap:2px;flex:1 1 200px}
+.payment-method-head small{font-size:.76rem;color:var(--layer-muted)}
+.payment-method-shield{
+  display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:999px;font-size:.73rem;font-weight:700;
+  border:1px solid var(--layer-edge);background:var(--layer-surface);color:var(--layer-action)
+}
+.payment-sandbox-note{
+  margin:0;padding:9px 11px;border-radius:10px;border:1px dashed var(--layer-edge);background:var(--layer-surface);
+  font-size:.78rem;line-height:1.45;color:var(--layer-muted)
+}
+.payment-verifying{
+  display:flex;align-items:center;gap:8px;padding:11px 13px;border-radius:11px;border:1px solid var(--layer-action);
+  background:var(--layer-tint);color:var(--layer-text);font-size:.84rem;font-weight:650;margin:0
+}
+.payment-banner{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  padding:11px 13px;border-radius:11px;border:1px solid var(--layer-edge);background:var(--layer-canvas);font-size:.82rem
+}
+.payment-banner p{margin:0;display:inline-flex;align-items:center;gap:6px}
+.payment-banner.is-error{border-color:var(--layer-error-ink);color:var(--layer-error-ink)}
+
+[data-theme="dark"] .payment-method-card{background:#111111;border-color:#292929;color:#FFFFFF}
+[data-theme="dark"] .payment-method-head small{color:#8A8A8A}
+[data-theme="dark"] .payment-method-shield{background:#181818;border-color:#292929;color:#FFFFFF}
+[data-theme="dark"] .payment-sandbox-note{background:#181818;border-color:#444444;color:#D4D4D4}
+[data-theme="dark"] .payment-verifying{background:#181818;border-color:#FFFFFF;color:#FFFFFF}
+[data-theme="dark"] .payment-banner{background:#111111;border-color:#292929;color:#FFFFFF}
+[data-theme="dark"] .payment-banner.is-error{border-color:#FFFFFF;color:#FFFFFF}
+[data-theme="dark"] .space-checkout-form .button:not(.secondary),[data-theme="dark"] .payment-banner .button:not(.secondary){
+  background:#FFFFFF;color:#000000;border-color:#FFFFFF
+}
+[data-theme="dark"] .space-checkout-form .button:not(.secondary):hover{background:#D4D4D4;border-color:#D4D4D4}

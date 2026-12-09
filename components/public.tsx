@@ -16,7 +16,7 @@ import {ServicesCarousel} from './services-carousel';
 import {SectionNavigation,SiteScroll} from './site-scroll';
 import {ThemeToggle} from './theme-toggle';
 import {HomepageSlideshow} from './homepage-slideshow';
-import {HERO_3D_SLIDES,homepageHeroSlides,OPERATIONS_SLIDES} from '@/lib/hero-media';
+import {HERO_3D_SLIDES,OPERATIONS_SLIDES,homepageHeroSlides} from '@/lib/hero-media';
 export function Brand({site}:{site:Row}) {
   return <Link className="brand" href="/" aria-label={site.brand+' home'}>{site.logo?<img src={site.logo} alt="" width="38" height="38"/>:<span className="brand-mark"><Layers3 size={20} strokeWidth={2.5}/></span>}<strong>{site.brand}<i>.</i></strong></Link>;
 }
@@ -166,12 +166,14 @@ export function Home({site,services,products,faqs,testimonials,warehouses}:{site
   const bookingVisual=media.warehouseBooking??media.fulfillment??visuals.fulfillment;
   const workflowVisual=media.fulfillment??visuals.fulfillment;
   const heroOverride=media.hero??(site.hero&&site.hero!=='/warehouse.jpg'?{src:site.hero,alt:site.heroAlt}:undefined);
-  const heroSlides=[...HERO_3D_SLIDES,...homepageHeroSlides(heroOverride,[
+  const customSlides=Array.isArray(site.heroSlides)?site.heroSlides.filter((s:Row)=>s?.src).map((s:Row,idx:number)=>({id:'custom-'+idx,src:String(s.src),alt:String(s.alt||site.heroAlt||'ZYNTEK warehouse'),eyebrow:'Featured',title:String(s.caption||s.alt||site.brand||'ZYNTEK warehouse'),subtitle:String(s.caption||''),caption:s.caption?String(s.caption):undefined})):[];
+  const opsIds=new Set(OPERATIONS_SLIDES.map(s=>s.id));
+  const heroSlides=[...customSlides,...HERO_3D_SLIDES,...homepageHeroSlides(heroOverride,[
     ...serviceImages.flatMap(image=>[image.src,image.mobile]),bookingVisual.src,bookingVisual.mobile,workflowVisual.src,workflowVisual.mobile,
     ...secondaryServices.flatMap(row=>[row.thumbnail?.src,row.thumbnail?.mobile]),
     ...featured.flatMap(row=>[row.thumbnail?.src,row.thumbnail?.mobile,row.visuals?.[1]?.src,row.visuals?.[1]?.mobile]),
     ...testimonials.flatMap(row=>[row.visual?.src??row.image,row.visual?.mobile]),
-  ])];
+  ]).filter(s=>!opsIds.has(s.id))];
   return <>
     <AnimatedHero headline={site.headline} description={site.description} primary={site.primaryCTA} secondary={site.secondaryCTA} slides={heroSlides}/>
     {!!site.statistics?.length&&<section className="shell section"><div className="steps">{site.statistics.slice(0,4).map((stat:Row)=><article key={stat.label}><strong className="stat">{/^\d+$/.test(stat.value)?<AnimatedCounter value={Number(stat.value)}/>:stat.value}</strong><p>{stat.label}</p></article>)}</div></section>}
@@ -225,7 +227,7 @@ export function Home({site,services,products,faqs,testimonials,warehouses}:{site
         <StorageJump facilities={warehouses.map(({key,title,mapped})=>({key,title,mapped}))} today={indiaDate()}/>
       </div>
     </section>
-    <section className="platform-band" aria-label="Supported ecommerce marketplaces">
+    {site.showPlatforms!==false&&<section className="platform-band" aria-label="Supported ecommerce marketplaces">
       <div className="shell platforms">
         <span className="kicker">Marketplace platforms</span>
         <ul className="platform-list">
@@ -235,14 +237,14 @@ export function Home({site,services,products,faqs,testimonials,warehouses}:{site
           </li>)}
         </ul>
       </div>
-    </section>
+    </section>}
     {!!featured.length&&<section className="shell section" id="products"><ScrollReveal className="section-head"><div><span className="kicker">Catalogue</span><h2>Featured products</h2></div><Link className="button secondary small" href="/products">Browse products <ArrowUpRight size={16}/></Link></ScrollReveal><div className="service-grid">{featured.map((item,index)=><ScrollReveal key={item.key} delay={index*.06}><ProductCard item={item}/></ScrollReveal>)}</div></section>}
     <section className="shell section" id="how-it-works"><ScrollReveal className="section-head"><div><span className="kicker">How it works</span><h2>From enquiry to dispatch.</h2></div></ScrollReveal><div className="two-col warehouse-story"><div className="story-image workflow-visual"><ImageFrame image={workflowVisual} sizes="(max-width: 760px) 94vw, 48vw"/></div><Workflow steps={workflow}/></div></section>
     {!!testimonials.length&&<section className="shell section"><ScrollReveal className="section-head"><div><span className="kicker">Testimonials</span><h2>Customer stories</h2></div></ScrollReveal><RelatedRail label="Customer stories" className="testimonial-rail">{testimonials.map(row=><article key={row.key} className="service-card">
       {(row.visual||row.image)&&<div className="testimonial-photo"><ImageFrame image={row.visual??{src:row.image,alt:row.title}} sizes="64px"/></div>}
       <span className="testimonial-rating" aria-label={row.rating+' out of 5 stars'}>{'★'.repeat(row.rating)}</span><blockquote>{row.quote}</blockquote><strong>{row.title}</strong><small>{row.company} · {row.industry}</small>{row.video&&<a className="text-link" href={row.video}>Watch testimonial</a>}</article>)}</RelatedRail></section>}
     <section className="faq-band" id="questions"><div className="shell section faq-layout"><ScrollReveal><span className="kicker">FAQs</span><h2>Frequently asked questions.</h2><Link className="text-link" href="/faq">View all questions <ArrowUpRight size={16}/></Link></ScrollReveal><FAQ rows={faqs.slice(0,5)}/></div></section>
-    <section className="shell final-cta"><div><span className="kicker">Get started</span><h2>{site.finalHeadline}</h2></div><div className="actions"><Link href="/warehouse-booking" className="button">{site.primaryCTA||'Book a Slot'}</Link><Link href="/contact" className="button secondary">Contact team</Link></div></section>
+    <section className="shell final-cta"><div><span className="kicker">Get started</span><h2>{site.finalHeadline}</h2></div><div className="actions"><Link href={site.primaryCTALink||'/warehouse-booking'} className="button">{site.primaryCTA||'Book a Slot'}</Link><Link href={site.secondaryCTALink||'/contact'} className="button secondary">{site.secondaryCTA||'Contact team'}</Link></div></section>
   </>;
 }
 export function PageIntro({label,title,description}:{label?:string;title:string;description?:string}) {

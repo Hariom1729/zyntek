@@ -1,4 +1,6 @@
 import {OperationsOverview,OperationsShell} from './operations';
+import {ControlCenter} from './control-center';
+import {getControlCenterData} from '@/lib/control-center';
 import {getOverview} from '@/lib/overview';
 import {MediaAdmin,RecordGallery} from './media-admin';
 import {EmptyState,ImageFrame,ScrollReveal} from './cinematic';
@@ -38,11 +40,11 @@ export function BookingRecord({row,staff=false,confirmationPage=false}:{row:Row;
     <div className="metric-row"><div><strong>{row.quantity}</strong><span>Reserved</span></div><div><strong>{row.received??0}</strong><span>Received</span></div><div><strong>{row.balance??0}</strong><span>In storage</span></div></div>
     <dl className="facts"><div><dt>Storage</dt><dd>{row.start} to {row.end}</dd></div>{row.positionCodes?.length>0&&<div><dt>Positions</dt><dd>{row.positionCodes.join(', ')}</dd></div>}<div><dt>Receiving appointment</dt><dd>{row.appointmentDate} · {row.time} IST</dd></div>
     <div><dt>Goods</dt><dd>{row.description}</dd></div>{row.receivingAddress&&<div><dt>Receiving address</dt><dd>{row.receivingAddress}</dd></div>}{row.arrival&&<div><dt>Arrival instructions</dt><dd>{row.arrival}</dd></div>}
-    <div><dt>Quoted total</dt><dd>{amountINR(row.total)}</dd></div>{row.paidAt&&<div><dt>Paid</dt><dd>{amountINR(row.amount)} · {row.receipt}</dd></div>}
+    <div><dt>Quoted total</dt><dd>{amountINR(row.total)}</dd></div>{row.paidAt&&<div><dt>Paid</dt><dd>{amountINR(row.amount)} · {row.receipt}</dd></div>}{row.razorpayPaymentId&&<div><dt>Payment ID</dt><dd>{row.razorpayPaymentId}</dd></div>}
     {row.paidAt&&row.total>row.amount&&<div><dt>Balance due</dt><dd>{amountINR(row.total-row.amount)}</dd></div>}{staff&&<div><dt>Business details</dt><dd>{[row.company,row.gst,row.phone].filter(Boolean).join(' · ')}</dd></div>}</dl>
     {row.note&&<p className="notice">{row.note}</p>}
     {!!history.length&&<details><summary>Booking history</summary><ul className="history">{history.map((event:Row,index:number)=><li key={index}><strong>{event.type}{event.quantity?' · '+event.quantity:''}</strong> <DateText value={event.at}/>{event.note&&<p>{event.note}</p>}{event.location&&<p>Storage location: {event.location}</p>}</li>)}</ul></details>}
-    {!staff&&!confirmationPage&&row.receipt&&row.receivingAddress&&<Link className="text-link" href={row.mapped?'/warehouse-booking/confirmation/'+row.key:'/account/bookings?confirmation='+row.key}>Open booking confirmation <ArrowUpRight size={15}/></Link>}
+    {!staff&&!confirmationPage&&row.receipt&&row.receivingAddress&&<div className="actions"><Link className="text-link" href={row.mapped?'/warehouse-booking/confirmation/'+row.key:'/account/bookings?confirmation='+row.key}>Open booking confirmation <ArrowUpRight size={15}/></Link><a className="text-link" href={'/api/download/invoice/'+row.receipt}>Download GST invoice <ArrowUpRight size={15}/></a></div>}
     {!staff&&row.mapped&&row.status==='payment_started'&&row.spaceHold&&<Link className="button secondary small" href={'/warehouse-booking/checkout?hold='+row.spaceHold}>Continue payment</Link>}
     {!staff&&row.status==='pending'&&row.providerOrder&&Date.parse(row.expiresAt)>Date.now()&&<RetryPayment reference={row.key}/>}
   </article>;
@@ -124,6 +126,7 @@ export async function Dashboard({current,area,query,brand}:{current:Identity;are
   const [,title,kind]=selected;
   let content:React.ReactNode;
   if(area==='overview')content=<OperationsOverview data={await getOverview(current.role,query)} exportLink={accessible.some(([id])=>id==='analytics')}/>;
+  else if(area==='control-center')content=<ControlCenter initial={await getControlCenterData(current.role)} initialTab={query.tab}/>;
   else if(area==='analytics')content=<Analytics query={query}/>;
   else if(area==='media')content=<MediaAdmin role={current.role} initialKey={query.asset}/>;
   else if(kind==='team')content=<TeamForm roles={[...Object.keys(roles),'customer']}/>;

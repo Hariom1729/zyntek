@@ -1,7 +1,6 @@
 'use client';
 
 import {useEffect,useRef,useState,type ReactNode} from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import {AnimatePresence,motion,useIsPresent} from 'framer-motion';
 import {ArrowUpRight,ChevronLeft,ChevronRight,Pause,Play} from 'lucide-react';
@@ -102,7 +101,7 @@ export function HomepageSlideshow({slides,variant='gallery',active=true,covered=
   slides:readonly HomepageSlide[];variant?:'hero'|'gallery';active?:boolean;covered?:boolean;children?:ReactNode;
 }) {
   const hero=variant==='hero';
-  const root=useRef<HTMLDivElement>(null),thumbs=useRef<HTMLDivElement>(null);
+  const root=useRef<HTMLDivElement>(null);
   const touch=useRef<{x:number;y:number}|null>(null);
   const cache=useRef(new Map<string,Promise<boolean>>());
   const [selection,setSelection]=useState({index:0,manual:false,revision:0});
@@ -181,7 +180,7 @@ export function HomepageSlideshow({slides,variant='gallery',active=true,covered=
 
   const running=canAutoAdvance({
     playing,active,visible:inView&&tabVisible,reducedMotion:motionReduced,
-    hovered:hero?false:hovered,focused:hero?false:focused,
+    hovered:false,focused:false,
     loading:selection.index!==current||photoFailed,count,
   });
   useEffect(()=>{
@@ -192,20 +191,7 @@ export function HomepageSlideshow({slides,variant='gallery',active=true,covered=
     return ()=>window.clearTimeout(timer);
   },[running,selection.revision,count]);
 
-  useEffect(()=>{
-    const row=thumbs.current;
-    const button=row?.children.item(current);
-    if(!row||!button)return;
-    const container=row.getBoundingClientRect(),item=button.getBoundingClientRect();
-    const adjustment=item.left<container.left?item.left-container.left:item.right>container.right?item.right-container.right:0;
-    if(adjustment)row.scrollTo({left:row.scrollLeft+adjustment,behavior:motionReduced?'instant':'smooth'});
-  },[current,motionReduced]);
-
   if(!slide)return null;
-  function select(index:number) {
-    setSelection(previous=>({index:wrapSlide(index,count),revision:previous.revision+1,manual:true}));
-    setAnnouncement('');
-  }
   function move(step:number) {
     setSelection(previous=>({index:wrapSlide(previous.index+step,count),revision:previous.revision+1,manual:true}));
     setAnnouncement('');
@@ -255,7 +241,7 @@ export function HomepageSlideshow({slides,variant='gallery',active=true,covered=
         </AnimatePresence>
       </div>
       {children}
-      {hero&&hasControls&&<div className="photo-hero-controls" role="group" aria-label="Slideshow controls">
+      {hasControls&&<div className="photo-hero-controls" role="group" aria-label="Slideshow controls">
         {previous}{next}
       </div>}
     </div>
@@ -269,14 +255,6 @@ export function HomepageSlideshow({slides,variant='gallery',active=true,covered=
         {slide.cta&&<Link className="button secondary small" href={slide.cta.href}>
           {slide.cta.label} <ArrowUpRight size={15} aria-hidden="true"/>
         </Link>}
-      </div>
-      <div className="photo-thumbnails" ref={thumbs} role="group" aria-label="Choose an operations photo">
-        {slides.map((item,index)=><button type="button" key={item.id} aria-label={'Show photo '+(index+1)+': '+item.title}
-          aria-current={current===index?'true':undefined} onClick={()=>select(index)}
-          onPointerEnter={event=>{if(event.pointerType==='mouse'&&current!==index)void prepare(item.src);}}>
-          <Image src={item.src} alt="" width={160} height={90} sizes="(max-width: 760px) 112px, 132px" draggable={false}
-            style={{objectPosition:item.objectPosition}}/>
-        </button>)}
       </div>
       <div className="photo-gallery-actions">
         <small>Illustrative photography</small>

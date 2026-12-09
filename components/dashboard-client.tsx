@@ -215,7 +215,7 @@ export function AdminTable({rows,area,kind,archivable,initialQuery,initialStatus
           const st=rowStatus(row);
           return <tr key={row.key}>
             <td><input type="checkbox" aria-label={'Select '+row.key} checked={selected.includes(row.key)} onChange={e=>setSelected(prev=>e.target.checked?[...prev,row.key]:prev.filter(k=>k!==row.key))}/></td>
-            <td><strong>{row.title??row.name??row.reference??row.key}</strong><small>{row.key}</small></td>
+            <td><strong>{row.title??row.name??row.reference??row.key}</strong><small>{row.summary??row.key}</small></td>
             <td><span data-status={st} className={'status '+(['active','paid','confirmed','captured','published','completed'].includes(st)?'positive':'')}>{st.replaceAll('_',' ')}</span></td>
             <td>{row.updatedAt?new Date(row.updatedAt).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'}):'—'}</td>
             <td><a className="text-link" href={'/admin/'+area+'?record='+encodeURIComponent(row.key)}>View</a></td>

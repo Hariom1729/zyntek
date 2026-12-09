@@ -31,7 +31,9 @@ export function ChatbotWidget({config,inline=false}:{config:Config;inline?:boole
   const [handoff,setHandoff]=useState(false),[pending,setPending]=useState(false),[error,setError]=useState('');
   const [preview,setPreview]=useState(false);
   const [showDemos,setShowDemos]=useState(true);
+  const [dictating,setDictating]=useState(false);
   const [welcomeWave,setWelcomeWave]=useState(false);
+  const dictRec=useRef<{stop:()=>void}|null>(null);
   const trigger=useRef<HTMLButtonElement>(null),panel=useRef<HTMLElement>(null),chatEnd=useRef<HTMLDivElement>(null),settings=useRef<HTMLDetailsElement>(null);
   const conversation=useRef<string|undefined>(undefined),warehouse=useRef<WarehouseContext>({}),product=useRef<ProductContext>({});
   const request=useRef<AbortController|null>(null),lastRequest=useRef<{message:string;extra:Extra}|null>(null);
@@ -40,7 +42,7 @@ export function ChatbotWidget({config,inline=false}:{config:Config;inline?:boole
   const voice=useAssistantVoice((message,locale)=>send(message,{},locale),cancelReply);
   const demoPlayer=useVoiceDemoPlayer(config.demoAudioFiles);
   const greetLocale=preference==='hi-IN'?'hi-IN':'en-IN';
-  const canSend=(value:string)=>value.trim().length>=3||!!warehouse.current.intent&&/^\d+$/.test(value.trim());
+  const canSend=(value:string)=>value.trim().length>=1;
 
   useEffect(()=>{
     if(!open)return;
@@ -50,7 +52,7 @@ export function ChatbotWidget({config,inline=false}:{config:Config;inline?:boole
     return ()=>window.clearTimeout(timer);
   },[open]);
   useEffect(()=>{if(mode==='chat')chatEnd.current?.scrollIntoView({block:'nearest'});},[history,mode]);
-  useEffect(()=>()=>{request.current?.abort();demoPlayer.stop();},[demoPlayer.stop]);
+  useEffect(()=>()=>{request.current?.abort();demoPlayer.stop();try{dictRec.current?.stop();}catch{}},[demoPlayer.stop]);
 
   function cancelReply() {
     const running=request.current;request.current=null;
@@ -98,7 +100,7 @@ export function ChatbotWidget({config,inline=false}:{config:Config;inline?:boole
     demoPlayer.toggleMute();
     if(voice.active)voice.toggleSpeaker();
   }
-  function send(message:string,extra:Extra={},detectedLocale?:VoiceLocale) {
+  function send(message:string,extra:Extra={},detectedLocale?:VoiceLocale,speakBack=false) {
     const question=message.trim();
     if(!canSend(question))return;
     demoPlayer.stop();
@@ -107,6 +109,7 @@ export function ChatbotWidget({config,inline=false}:{config:Config;inline?:boole
     cancelReply();
     const controller=new AbortController();
     request.current=controller;
+    setShowDemos(false);
     setInput('');setError('');voice.setError('');setPending(true);
     if(talk)voice.checking();
     if(!extra.handoff)lastRequest.current={message:question,extra};
@@ -114,7 +117,7 @@ export function ChatbotWidget({config,inline=false}:{config:Config;inline?:boole
     void (async()=>{
       try {
         const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},
-          signal:AbortSignal.any([controller.signal,AbortSignal.timeout(15000)]),body:JSON.stringify({
+          signal:AbortSignal.any([controller.signal,AbortSignal.timeout(35000)]),body:JSON.stringify({
             message:question,conversation:conversation.current,warehouseContext:warehouse.current,productContext:product.current,
             mode:talk?'avatar':'text',audio:talk&&voice.isActive()&&voice.speakerEnabled(),streamVoice:true,locale:preference,detectedLocale,...extra,
           })});
@@ -130,6 +133,13 @@ export function ChatbotWidget({config,inline=false}:{config:Config;inline?:boole
           if(isUnavailable(result.answer))setError(result.answer);
           if(voice.speakerEnabled())void voice.speak({text:result.spoken,locale:result.locale,grant:result.speech});
           else voice.settle();
+        } else if(speakBack&&!demoPlayer.muted) {
+          void demoPlayer.play({
+            id:turnId,
+            text:result.spoken||result.answer,
+            locale:result.locale,
+            gestureCue:gestureForText(result.answer),
+          });
         }
       } catch(failure) {
         if(!valid())return;
@@ -142,6 +152,50 @@ export function ChatbotWidget({config,inline=false}:{config:Config;inline?:boole
       }
     })();
   }
+  function toggleChatDictation() {
+    if(dictating){
+      try{dictRec.current?.stop();}catch{}
+      dictRec.current=null;setDictating(false);
+      return;
+    }
+    const win=typeof window!=='undefined'?(window as unknown as {SpeechRecognition?:any;webkitSpeechRecognition?:any}):null;
+    const SpeechCtor=win?.SpeechRecognition??win?.webkitSpeechRecognition;
+    if(!SpeechCtor){
+      setError('Microphone voice input requires Chrome, Edge, or Safari.');
+      return;
+    }
+    setError('');
+    demoPlayer.stop();
+    const rec=new SpeechCtor();
+    rec.continuous=false;
+    rec.interimResults=true;
+    rec.lang=greetLocale;
+    dictRec.current=rec;
+    let spoken='';
+    rec.onresult=(event:any)=>{
+      let text='';
+      for(let i=event.resultIndex;i<event.results.length;i++){
+        text+=String(event.results[i][0]?.transcript??'');
+      }
+      spoken=text.trim();
+      if(spoken)setInput(spoken);
+      if(event.results[event.results.length-1]?.isFinal&&spoken){
+        setDictating(false);
+        dictRec.current=null;
+        send(spoken,{},greetLocale,true);
+      }
+    };
+    rec.onerror=(event:any)=>{
+      setDictating(false);dictRec.current=null;
+      if(event.error==='not-allowed'||event.error==='service-not-allowed') setError('Microphone access was denied.');
+    };
+    rec.onend=()=>{
+      setDictating(false);dictRec.current=null;
+    };
+    setDictating(true);
+    try{rec.start();}catch{setDictating(false);dictRec.current=null;}
+  }
+
   function retry() {
     const last=lastRequest.current;
     if(last)send(last.message,last.extra);
@@ -181,7 +235,7 @@ export function ChatbotWidget({config,inline=false}:{config:Config;inline?:boole
   const isSpeaking=isDemoSpeaking||voice.state==='speaking';
   const avatarMood:AvatarMood=isSpeaking?'speaking'
     :(pending||voice.state==='lookup'||opening)?'thinking'
-    :(voice.state==='listening'||input.trim().length>0)?'listening'
+    :(voice.state==='listening'||dictating||input.trim().length>0)?'listening'
     :'idle';
   const avatarGesture:AvatarGesture=isDemoSpeaking?demoPlayer.gesture
     :voice.state==='speaking'?gestureForText(latest?.answer??'')
@@ -331,7 +385,12 @@ export function ChatbotWidget({config,inline=false}:{config:Config;inline?:boole
           <div ref={chatEnd}/>
         </div>
         <form className="chat-send" onSubmit={event=>{event.preventDefault();send(input);}}>
-          <input aria-label="Message" placeholder="Ask a question…" value={input} onChange={event=>setInput(event.target.value)} maxLength={3000}/>
+          <button type="button" className={'zeni-chat-mic'+(dictating?' is-recording':'')}
+            aria-label={dictating?'Stop voice input':'Speak your question'} aria-pressed={dictating}
+            title={dictating?'Stop listening':'Speak your question'} onClick={toggleChatDictation}>
+            {dictating?<MicOff size={16}/>:<Mic size={16}/>}
+          </button>
+          <input aria-label="Message" placeholder={dictating?'Listening…':'Ask a question…'} value={input} onChange={event=>setInput(event.target.value)} maxLength={3000}/>
           <button type="submit" className="button small" aria-label="Send message" disabled={pending||!canSend(input)}><Send size={17}/></button>
         </form>
       </>}

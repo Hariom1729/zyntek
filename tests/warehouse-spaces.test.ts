@@ -5,6 +5,7 @@ import {createHmac,randomBytes} from 'node:crypto';
 import {db,get} from '../lib/db';
 import {handle} from '../lib/api';
 import {openMappedCheckout,verifyCheckout} from '../lib/commerce';
+import {verifyRazorpayHmac} from '../lib/razorpay-server';
 import {asDate,emptyLayout,indiaDate,iso,newPosition,palletFillCount,projectLayoutUnitTo3D,resolveUnitHierarchy} from '../lib/space-shared';
 
 const base=process.env.TEST_APP_URL??'http://localhost:3000';
@@ -192,6 +193,67 @@ test('mapped warehouse allocation, real-time updates and verified payment lifecy
       const sim=await expectStatus(await api('warehouses/'+warehouse+'/pricing/quote',{selection:selection('A-02'),review:{addons:['label'],deposit:false}},admin.cookie),200);
       assert.ok(sim.baseAmount>50000);
       assert.equal(sim.addonAmount,5000);
+    });
+    await t.test('Razorpay warehouse order creation (+10m hold extension), HMAC verification and idempotent confirmation',async()=>{
+      // Verify real HMAC-SHA256 cryptographic helper rejects tampered payloads and accepts valid ones
+      const sampleOrder='order_rzp_hmac_check',samplePay='pay_rzp_hmac_check';
+      const validSig=createHmac('sha256',process.env.RAZORPAY_KEY_SECRET!).update(`${sampleOrder}|${samplePay}`).digest('hex');
+      assert.equal(verifyRazorpayHmac(`${sampleOrder}|${samplePay}`,validSig,process.env.RAZORPAY_KEY_SECRET),true);
+      assert.equal(verifyRazorpayHmac(`${sampleOrder}|${samplePay}`,'0'.repeat(64),process.env.RAZORPAY_KEY_SECRET),false);
+
+      // Acquire hold on vacant unit A-03 and test /api/warehouses/bookings/razorpay-order + razorpay-verify
+      const holdRes=await expectStatus(await api('warehouses/'+warehouse+'/hold',{selection:selection('A-03')},second.cookie),200);
+      // Force hold expiry to 2 minutes from now to verify +10 minute checkout extension
+      const shortExpiry=new Date(Date.now()+2*60_000);
+      await db.warehouseSpaceHold.update({where:{id:holdRes.id},data:{expiresAt:shortExpiry}});
+      const pricedHold=await expectStatus(await api('warehouses/holds/'+holdRes.id+'/price',review,second.cookie),200);
+      const orderRes=await expectStatus(await api('warehouses/bookings/razorpay-order',{
+        holdId:holdRes.id,
+        review,
+        token:pricedHold.quote.token,
+        customer:{name:'Rzp Verifier',company:'Rzp Logistics',email:second.email,phone:'+919800000002',billingAddress:'Suite 4B Industrial Park'},
+      },second.cookie),200);
+      auditReferences.add(orderRes.bookingKey);
+      assert.equal(orderRes.amount,pricedHold.quote.amount);
+      assert.ok(Date.parse(orderRes.expiresAt)>=shortExpiry.getTime()+7*60_000,'Hold must extend +10m during payment start');
+
+      // Invalid signature rejected with 400
+      await expectStatus(await api('warehouses/bookings/razorpay-verify',{
+        bookingKey:orderRes.bookingKey,
+        razorpay_order_id:orderRes.razorpayOrderId,
+        razorpay_payment_id:orderRes.sandboxPaymentId??'pay_bad_001',
+        razorpay_signature:'f'.repeat(64),
+      },second.cookie),400);
+
+      // Valid signature confirms idempotently and allocates bay
+      const verified=await expectStatus(await api('warehouses/bookings/razorpay-verify',{
+        bookingKey:orderRes.bookingKey,
+        razorpay_order_id:orderRes.razorpayOrderId,
+        razorpay_payment_id:orderRes.sandboxPaymentId,
+        razorpay_signature:orderRes.sandboxSignature,
+      },second.cookie),200);
+      assert.equal(verified.status,'confirmed');
+      assert.equal(verified.razorpayPaymentId,orderRes.sandboxPaymentId);
+
+      // Duplicate verify replay stays 200 idempotent without duplicating payments
+      const duplicate=await expectStatus(await api('warehouses/bookings/razorpay-verify',{
+        bookingKey:orderRes.bookingKey,
+        razorpay_order_id:orderRes.razorpayOrderId,
+        razorpay_payment_id:orderRes.sandboxPaymentId,
+        razorpay_signature:orderRes.sandboxSignature,
+      },second.cookie),200);
+      assert.equal(duplicate.receipt,verified.receipt);
+
+      const confirmedBooking=await get('booking',orderRes.bookingKey);
+      assert.equal(confirmedBooking?.status,'confirmed');
+      assert.equal(confirmedBooking?.razorpayPaymentId,orderRes.sandboxPaymentId);
+      assert.equal(await db.storageAllocation.count({where:{bookingKey:orderRes.bookingKey,kind:'booking'}}),1);
+      const updatedHold=await db.warehouseSpaceHold.findUnique({where:{id:holdRes.id}});
+      assert.equal(updatedHold?.state,'confirmed');
+
+      const pdfRes=await api('download/invoice/'+verified.receipt,undefined,second.cookie);
+      assert.equal(pdfRes.status,200);
+      assert.equal(Buffer.from(await pdfRes.arrayBuffer()).toString('ascii',0,5),'%PDF-');
     });
   }finally{
     streamController.abort();globalThis.fetch=netFetch;

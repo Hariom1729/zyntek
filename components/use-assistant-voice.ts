@@ -8,17 +8,40 @@ import {playAssistantAudio,type Playback} from './assistant-audio';
 export type VoiceState='idle'|'requesting'|'connecting'|'listening'|'lookup'|'speaking'|'reconnecting'|'interrupted'|'ended';
 type Grant={expires:number;signature:string};
 type Reply={text:string;locale:VoiceLocale;grant?:Grant;greeting?:boolean};
+
+type BrowserSpeechResultItem={transcript?:string};
+type BrowserSpeechResult={[index:number]:BrowserSpeechResultItem;isFinal?:boolean};
+type BrowserSpeechEvent={resultIndex:number;results:ArrayLike<BrowserSpeechResult>};
+type BrowserSpeechRecognition={
+  continuous:boolean;
+  interimResults:boolean;
+  lang:string;
+  onresult:((e:BrowserSpeechEvent)=>void)|null;
+  onerror:((e:{error?:string})=>void)|null;
+  onend:(()=>void)|null;
+  start:()=>void;
+  stop:()=>void;
+};
+type BrowserSpeechCtor=new()=>BrowserSpeechRecognition;
+
 type Session={
-  life:AbortController; audio?:AudioContext; stream?:MediaStream; recognizer?:SpeechRecognizer; renew?:ReturnType<typeof setTimeout>;
-  retry?:ReturnType<typeof setTimeout>; connectionDeadline?:ReturnType<typeof setTimeout>; farewell?:ReturnType<typeof setTimeout>;
+  life:AbortController; audio?:AudioContext; stream?:MediaStream; recognizer?:SpeechRecognizer;
+  browserMode?:boolean; browserRec?:BrowserSpeechRecognition; browserRaf?:number;
+  renew?:ReturnType<typeof setTimeout>; retry?:ReturnType<typeof setTimeout>; connectionDeadline?:ReturnType<typeof setTimeout>; farewell?:ReturnType<typeof setTimeout>;
   playback?:Playback; output?:AbortController; heard:boolean; replyText?:string;
 };
 type VoiceSessionToken={token:string;region:string;refreshAt:number;locales:VoiceLocale[]};
 const denied='Microphone access was denied.';
 const disconnected='Voice connection dropped.';
 const generic='Voice could not start.';
-const noVoice='Live voice is not configured.';
+const noVoice='Live microphone voice requires Chrome, Edge, or Safari — or configure Azure Speech.';
 const stopMedia=(stream:MediaStream)=>stream.getTracks().forEach(track=>track.stop());
+
+function getSpeechCtor():BrowserSpeechCtor|null {
+  if(typeof window==='undefined')return null;
+  const win=window as unknown as {SpeechRecognition?:BrowserSpeechCtor;webkitSpeechRecognition?:BrowserSpeechCtor};
+  return win.SpeechRecognition??win.webkitSpeechRecognition??null;
+}
 
 async function voiceRequest(path:string,input:unknown,signal:AbortSignal) {
   const response=await fetch('/api/chat/'+path,{
@@ -49,8 +72,14 @@ export function useAssistantVoice(onMessage:(message:string,locale?:VoiceLocale)
     const output=call.output;call.output=undefined;output?.abort();
     call.replyText=undefined;
     call.playback?.stop();call.playback=undefined;
+    if(call.browserRaf)cancelAnimationFrame(call.browserRaf);
+    call.browserRaf=undefined;
+    if(call.browserMode&&typeof window!=='undefined'&&'speechSynthesis' in window){
+      try{window.speechSynthesis.cancel();}catch{}
+    }
     mouth.current=0;
   },[]);
+
   const end=useCallback(()=>{
     const call=session.current;
     session.current=null;
@@ -59,15 +88,90 @@ export function useAssistantVoice(onMessage:(message:string,locale?:VoiceLocale)
       clearTimeout(call.renew);clearTimeout(call.retry);clearTimeout(call.connectionDeadline);clearTimeout(call.farewell);
       if(call.stream)stopMedia(call.stream);
       call.recognizer?.close();
+      try{call.browserRec?.stop();}catch{}
       if(call.audio&&call.audio.state!=='closed')void call.audio.close().catch(()=>{});
     }
     setActive(false);setCaption('');move('ended');
   },[move,stopAudio]);
   useEffect(()=>end,[end]);
 
+  async function speakBrowser(call:Session,reply:Reply,controller:AbortController) {
+    const valid=()=>session.current===call&&call.output===controller&&!controller.signal.aborted;
+    try{call.browserRec?.stop();}catch{}
+    move('speaking');
+    setCaption(reply.text);
+
+    const wordCount=Math.max(5,reply.text.trim().split(/\s+/).length);
+    const totalMs=Math.min(18000,Math.max(2400,wordCount*340));
+    const startedAt=performance.now();
+    let lastTick=startedAt,elapsed=0,spike=0.7;
+
+    await new Promise<void>(resolve=>{
+      let settled=false;
+      const done=()=>{
+        if(settled)return;
+        settled=true;
+        if(call.browserRaf)cancelAnimationFrame(call.browserRaf);
+        call.browserRaf=undefined;
+        resolve();
+      };
+      controller.signal.addEventListener('abort',done,{once:true});
+
+      if(typeof window!=='undefined'&&'speechSynthesis' in window){
+        try{
+          window.speechSynthesis.cancel();
+          const utterance=new SpeechSynthesisUtterance(reply.text);
+          utterance.lang=reply.locale;
+          utterance.rate=1;
+          const voices=window.speechSynthesis.getVoices();
+          const matched=voices.find(v=>v.lang.toLowerCase().startsWith(reply.locale.toLowerCase()))
+            ??voices.find(v=>v.lang.toLowerCase().startsWith(reply.locale.slice(0,2)));
+          if(matched)utterance.voice=matched;
+          utterance.onboundary=()=>{spike=0.92;};
+          utterance.onend=()=>{
+            if(performance.now()-startedAt>=1200)done();
+          };
+          window.speechSynthesis.speak(utterance);
+        }catch{}
+      }
+
+      const tick=(now:number)=>{
+        if(!valid()){done();return;}
+        const dt=Math.min(60,Math.max(0,now-lastTick));
+        lastTick=now;
+        elapsed+=dt;
+        const syllabic=Math.abs(Math.sin(elapsed*0.011))*0.48+Math.abs(Math.sin(elapsed*0.023+0.9))*0.3;
+        const phrasePause=Math.sin(elapsed*0.0022)>-0.78?1:0.12;
+        spike=Math.max(0,spike-dt*0.0032);
+        const target=Math.min(1,Math.max(0,(syllabic*phrasePause)+spike*0.45));
+        mouth.current=mouth.current+(target-mouth.current)*0.48;
+        if(elapsed>=totalMs){done();return;}
+        call.browserRaf=requestAnimationFrame(tick);
+      };
+      call.browserRaf=requestAnimationFrame(tick);
+    });
+
+    if(valid()){
+      call.output=undefined;call.replyText=undefined;
+      mouth.current=0;move('listening');setCaption('');
+      if(microphone.current&&call.browserRec){
+        try{call.browserRec.start();}catch{}
+      }
+    }
+  }
+
   async function speak(reply:Reply) {
     const call=session.current;
-    if(!call||!call.audio||!speaker.current)return settle();
+    if(!call||!speaker.current)return settle();
+    if(call.browserMode){
+      stopAudio(call);
+      const controller=new AbortController();
+      call.output=controller;
+      call.replyText=reply.text;
+      await speakBrowser(call,reply,controller);
+      return;
+    }
+    if(!call.audio)return settle();
     if(!reply.grant&&!reply.greeting){setError(noVoice);return settle();}
     stopAudio(call);
     const controller=new AbortController();
@@ -96,7 +200,12 @@ export function useAssistantVoice(onMessage:(message:string,locale?:VoiceLocale)
   }
 
   function settle() {
-    if(session.current){move('listening');setCaption('');}
+    if(session.current){
+      move('listening');setCaption('');
+      if(session.current.browserMode&&microphone.current&&session.current.browserRec){
+        try{session.current.browserRec.start();}catch{}
+      }
+    }
   }
   function checking() {
     if(session.current){move('lookup');setCaption('');}
@@ -105,8 +214,6 @@ export function useAssistantVoice(onMessage:(message:string,locale?:VoiceLocale)
     if(session.current!==call||!microphone.current||!text)return false;
     const normalized=(value:string)=>value.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu,'').trim();
     const current=normalized(text);
-    // Headset-free calls can briefly pick up Zeni. Ignore an exact excerpt of the
-    // current reply while continuing to accept different speech immediately.
     if(!current||stateRef.current==='speaking'&&call.replyText&&normalized(call.replyText).includes(current))return false;
     if(call.output||stateRef.current==='speaking'||stateRef.current==='lookup') {
       stopAudio(call);
@@ -118,6 +225,66 @@ export function useAssistantVoice(onMessage:(message:string,locale?:VoiceLocale)
     setCaption(text);
     return true;
   }
+
+  function startBrowserVoice(preference:VoicePreference,name:string) {
+    const SpeechCtor=getSpeechCtor();
+    if(!SpeechCtor){setError(noVoice);return;}
+    const call:Session={life:new AbortController(),heard:false,browserMode:true};
+    session.current=call;
+    microphone.current=true;setMic(true);
+    move('requesting');
+
+    const locale:VoiceLocale=preference==='hi-IN'?'hi-IN':'en-IN';
+    const rec=new SpeechCtor();
+    rec.continuous=true;
+    rec.interimResults=true;
+    rec.lang=locale;
+    call.browserRec=rec;
+
+    rec.onresult=(event)=>{
+      if(session.current!==call||!microphone.current)return;
+      let interim='',finalText='';
+      for(let i=event.resultIndex;i<event.results.length;i++){
+        const res=event.results[i];
+        const txt=String(res[0]?.transcript??'').trim();
+        if(!txt)continue;
+        if(res.isFinal)finalText+=(finalText?' ':'')+txt;
+        else interim+=(interim?' ':'')+txt;
+      }
+      if(interim)setCaption(interim);
+      if(finalText){
+        if(!recognizeNoise(call,finalText))return;
+        onMessageRef.current(finalText,locale);
+      }
+    };
+    rec.onerror=(event)=>{
+      if(session.current!==call)return;
+      if(event.error==='not-allowed'||event.error==='service-not-allowed'){
+        end();setError(denied);
+      } else if(event.error==='audio-capture'){
+        end();setError('No microphone was found.');
+      }
+    };
+    rec.onend=()=>{
+      if(session.current!==call)return;
+      if(microphone.current&&stateRef.current==='listening'){
+        try{rec.start();}catch{}
+      }
+    };
+
+    try{
+      setActive(true);
+      move('listening');
+      rec.start();
+      if(!call.heard){
+        call.heard=true;
+        void speak({text:assistantGreeting(name,locale),locale,greeting:true});
+      }
+    } catch {
+      end();setError(generic);
+    }
+  }
+
   async function start(preference:VoicePreference,name:string,configured:boolean,preview=false) {
     if(session.current)return;
     setError('');setCaption('');
@@ -126,7 +293,10 @@ export function useAssistantVoice(onMessage:(message:string,locale?:VoiceLocale)
       session.current={life:new AbortController(),heard:false};
       setActive(true);move('listening');return;
     }
-    if(!configured){setError(noVoice);return;}
+    if(!configured){
+      startBrowserVoice(preference,name);
+      return;
+    }
     if(!navigator.mediaDevices?.getUserMedia||typeof AudioContext==='undefined') {
       setError('Voice is unavailable in this browser.');return;
     }
@@ -233,8 +403,12 @@ export function useAssistantVoice(onMessage:(message:string,locale?:VoiceLocale)
   function toggleMic() {
     microphone.current=!microphone.current;setMic(microphone.current);
     for(const track of session.current?.stream?.getAudioTracks()??[])track.enabled=microphone.current;
+    if(session.current?.browserMode&&session.current.browserRec){
+      if(microphone.current){try{session.current.browserRec.start();}catch{}}
+      else{try{session.current.browserRec.stop();}catch{}}
+    }
     if(!microphone.current&&stateRef.current==='listening')setCaption('');
   }
   return {state,caption,error,setError,active,speakerOn,micOn,mouth,start,end,speak,checking,settle,toggleSpeaker,toggleMic,
-    isActive:()=>!!session.current?.stream,speakerEnabled:()=>speaker.current};
+    isActive:()=>Boolean(session.current?.stream||session.current?.browserMode),speakerEnabled:()=>speaker.current};
 }

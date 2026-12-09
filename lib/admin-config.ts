@@ -1,5 +1,5 @@
 export const areas=[
-  ['overview','Overview',''],['analytics','Analytics','analytics'],['customers','Customers and Leads','customer'],['leads','Leads','lead'],
+  ['overview','Overview',''],['control-center','Website & Pricing',''],['analytics','Analytics','analytics'],['customers','Customers and Leads','customer'],['leads','Leads','lead'],
   ['services','Services','service'],['products','Products','product'],['categories','Categories','category'],
   ['warehouses','Warehouses','warehouse'],['warehouse-layout-editor','Warehouse layout editor','warehouse'],['calendar','Booking calendar','slot'],['bookings','Bookings','booking'],
   ['orders','Orders','order'],['payments','Payments','payment'],['refunds','Refunds','payment'],['coupons','Coupons','coupon'],['testimonials','Testimonials','testimonial'],
@@ -18,8 +18,8 @@ export const editable:Record<string,Record<string,unknown>>={
   category:{title:'',description:'',published:true,sort:0},
   blog:{title:'',contentType:'article',description:'',body:'',gallery:[],seoTitle:'',seoDescription:'',published:false},
   legal:{title:'',body:'',seoTitle:'',seoDescription:'',published:false},
-  coupon:{type:'percent',value:0,minimum:0,applies:'all',expires:'',published:false},
-  settings:{brand:'',logo:'',phone:'',email:'',address:'',whatsapp:'',gst:'',hero:'',heroAlt:'',headline:'',description:'',announcement:'',primaryCTA:'',secondaryCTA:'',trust:'',finalHeadline:'',about:'',platforms:[],steps:[],benefits:[],statistics:[],socials:[],editorial:[],workflow:[],footerLinks:[]},
+  coupon:{type:'percent',value:0,minimum:0,applies:'all',expires:'',usageLimit:0,published:false},
+  settings:{brand:'',logo:'',phone:'',email:'',address:'',whatsapp:'',gst:'',hero:'',heroAlt:'',headline:'',description:'',announcement:'',primaryCTA:'',primaryCTALink:'/warehouse-booking',secondaryCTA:'',secondaryCTALink:'/contact',showPlatforms:true,heroSlides:[],trust:'',finalHeadline:'',about:'',platforms:[],steps:[],benefits:[],statistics:[],socials:[],editorial:[],workflow:[],footerLinks:[]},
   chatbot:{name:'',welcome:'',avatar:'',tone:'',suggestions:[],voice:true,voiceName:'',knowledge:[],retentionDays:30,hours:'',handoff:''},
   seo:{seoTitle:'',seoDescription:'',keywords:[],socialImage:'',noindex:false,redirect:''},
   role:{permissions:[]},

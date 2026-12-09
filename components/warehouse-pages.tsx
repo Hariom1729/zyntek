@@ -4,6 +4,7 @@ import {ArrowLeft,ArrowUpRight,Bell,Box,CalendarDays,Clock3,Grid3X3,MapPin,Packa
 import {allowed,Problem,roles} from '@/lib/auth';
 import {active,db,get,list,type Row} from '@/lib/db';
 import {paymentMode} from '@/lib/commerce';
+import {getRazorpayConfig} from '@/lib/razorpay-server';
 import {areas} from '@/lib/admin-config';
 import {publicMedia,resolvedVisual} from '@/lib/media';
 import {adminLiveHolds,adminWarehousePricing,availability,mappedAvailability,mappedFacilities,mappedWarehouse,presentHold,publicSpaceLayout,spaceBlocks,spaceEditor,warehouseRecord} from '@/lib/warehouse-spaces';
@@ -78,7 +79,7 @@ export async function WarehousePublic({path,query,current}:{path:string[];query:
     return <><PageIntro label="Warehouse booking" title="Review and pay"/><section className="shell section space-page-body">
       <SpaceCheckout hold={presentHold(hold) as Parameters<typeof SpaceCheckout>[0]['hold']} place={{key:facility.key,title:facility.title,addons:facility.addons??[],
         restrictions:facility.restrictions,terms:facility.terms,depositPercent:facility.depositPercent}}
-        ready={paymentMode().ready} preview={facility.previewOnly===true} documents={docsEnabled} name={current.name} email={current.email}
+        ready={paymentMode().ready} sandboxAllowed={getRazorpayConfig().sandboxAllowed} preview={facility.previewOnly===true} documents={docsEnabled} name={current.name} email={current.email}
         layout={design} occupancy={liveAvail?.snapshot.occupancy}/>
     </section></>;
   }
@@ -93,7 +94,9 @@ export async function WarehousePublic({path,query,current}:{path:string[];query:
     ]);
     return <><PageIntro label="Warehouse booking" title={confirmed?'Booking confirmed':'Warehouse booking status'} description={confirmed?'Keep the confirmation handy for your receiving appointment.':booking.note}/><section className="shell section">
       <div style={{marginBottom:20}}><BookingJourneyStepper currentStep={10}/></div>
-      <ScrollReveal className="receipt-sheet panel"><span className="kicker">{booking.key}</span><h2>{booking.name} · {booking.facilityName}</h2>
+      <ScrollReveal className="receipt-sheet panel"><div className="record-title"><div><span className="kicker">{booking.key}</span><h2>{booking.name} · {booking.facilityName}</h2></div>
+        <span data-status={confirmed?'paid':booking.status} className={'status '+(confirmed?'positive':'')}>{confirmed?'Paid':booking.status.replaceAll('_',' ')}</span></div>
+        {booking.razorpayPaymentId&&<p className="muted" style={{fontVariantNumeric:'tabular-nums'}}>Razorpay Payment ID: <strong>{booking.razorpayPaymentId}</strong>{booking.receipt?' · Receipt '+booking.receipt:''}</p>}
         <BookingRecord row={booking} confirmationPage/>
         {mappedInfo&&!!booking.positionCodes?.length&&<StorageLocationPreview warehouse={booking.facility} title={booking.facilityName} layout={mappedInfo.design}
           selectedCodes={booking.positionCodes} occupancy={liveAvail?.snapshot.occupancy} dates={{start:booking.start,end:booking.end}}/>}
