@@ -1,4 +1,7 @@
 import {answerWarehouse,assistantContextSchema,ownStock,ownStockQuestion,warehouseQuestion} from './assistant-warehouse';
+import {generateZeniOperationsBriefing,isBriefingQuestion,type BriefingAction} from './assistant-briefing';
+import {recordInvoicePayment} from './billing-engine';
+import {saasGet,saasPost} from './saas-api';
 import {assistantSpeech,assistantVoiceSession,openAssistantAudio,signedSpeech,verifySpeech} from './assistant-speech';
 import {answerCatalogue,productContextSchema} from './assistant-catalogue';
 import {answerLocale,assistantGreeting,assistantName,voiceLocales} from './assistant-language';
@@ -119,8 +122,11 @@ async function chat(input:RecordData) {
   const [current,config,site,services,products,facilities,faqs,slots]=await Promise.all([user(),get('chatbot','settings'),get('settings','website'),list('service'),list('product'),list('warehouse'),list('faq'),list('slot')]);
   const existing=conversation?await get('conversation',conversation):null;
   if(existing&&existing.ownerId!==(current?.id??null)) throw new Problem('Conversation not found.',404);
+  if(existing&&existing.workspaceId&&existing.workspaceId!==(current?.activeWorkspaceId??null)) {
+    throw new Problem('Conversation belongs to a different workspace.',403);
+  }
   // Guest sessions are local to the widget. Only signed-in history is persisted.
-  let answer='',link='',ticket='',spoken:string|undefined,context=warehouseContext,breakdown:Record<string,unknown>|undefined;
+  let answer='',link='',ticket='',spoken:string|undefined,context=warehouseContext,breakdown:Record<string,unknown>|undefined,actions:BriefingAction[]|undefined;
   const lower=message.toLowerCase();
   let action='page',currentProduct=productContext;
   const warehouseRequest=!!facility||warehouseQuestion(message,warehouseContext??{})||
@@ -133,6 +139,15 @@ async function chat(input:RecordData) {
     ticket=ref('ZT');
     await save(db,'ticket',ticket,{title:'Assistant handoff',description:message,contact:current?.email??contact,status:'open'},current?.id);
     answer='Your support ticket is '+ticket+'. The team can follow up using your contact details.';
+  } else if(isBriefingQuestion(message)) {
+    const briefing=await generateZeniOperationsBriefing({current,message,locale});
+    if(briefing){
+      answer=briefing.answer;
+      spoken=briefing.spoken;
+      link=briefing.link;
+      action=briefing.action;
+      actions=briefing.actions;
+    }
   } else if(ownStockQuestion.test(message)) {
     const reply=await ownStock(current);answer=reply.answer;link=reply.link??'';
   } else if(privateRef||/my (payment|booking|order)/i.test(message)) {
@@ -182,12 +197,12 @@ async function chat(input:RecordData) {
     }
   }
   const id=existing?.key??ref('ZC');
-  if(current&&config?.retentionDays!==0) await save(db,'conversation',id,{messages:[...(existing?.messages??[]),{message,answer,at:new Date().toISOString()}].slice(-60)},current.id);
+  if(current&&config?.retentionDays!==0) await save(db,'conversation',id,{workspaceId:current.activeWorkspaceId??null,messages:[...(existing?.messages??[]),{message,answer,at:new Date().toISOString()}].slice(-60)},current.id);
   const spokenText=(spoken??answer).slice(0,650);
   const voiceRequested=mode==='avatar'&&audio&&config?.voice!==false;
   const speech=voiceRequested&&streamVoice?signedSpeech(spokenText,locale,current?.id):undefined;
   const voice=voiceRequested&&!streamVoice?await assistantSpeech(spokenText,locale):undefined;
-  return {answer,link,action,conversation:current?id:undefined,ticket,context,productContext:currentProduct,breakdown,spoken:spokenText,locale,speech,voice};
+  return {answer,link,action,actions,conversation:current?id:undefined,ticket,context,productContext:currentProduct,breakdown,spoken:spokenText,locale,speech,voice};
 }
 function storage(privateFile=false) {
   const {S3_BUCKET,S3_ACCESS_KEY_ID,S3_SECRET_ACCESS_KEY,S3_PUBLIC_URL}=process.env;
@@ -292,6 +307,7 @@ export async function handle(req:Request,path:string[]) {
   const [action,item,key]=path;
   try {
     if(req.method==='GET') {
+      if(action==='saas')return await saasGet(req,path.slice(1));
       if(action==='warehouses'&&key==='booking-document'){
         await permit('booking');
         const booking=await get('booking',path[3]);
@@ -390,7 +406,20 @@ export async function handle(req:Request,path:string[]) {
       const raw=await rawBody(req,250000);
       assertSignature(raw,req.headers.get('x-razorpay-signature')??'',process.env.RAZORPAY_WEBHOOK_SECRET);
       const event=JSON.parse(raw),payment=event.payload?.payment?.entity,refund=event.payload?.refund?.entity;
-      if((event.event==='payment.captured'||event.event==='order.paid')&&payment) await confirmPayment(payment,req.headers.get('x-razorpay-event-id')??createHash('sha256').update(raw).digest('hex'));
+      if((event.event==='payment.captured'||event.event==='order.paid')&&payment) {
+        const eventId=req.headers.get('x-razorpay-event-id')??createHash('sha256').update(raw).digest('hex');
+        if(payment.notes?.type==='workspace_invoice'&&payment.notes?.invoiceId) {
+          await recordInvoicePayment({
+            invoiceId:String(payment.notes.invoiceId),
+            providerPaymentId:String(payment.id),
+            amountPaise:Number(payment.amount??0),
+            method:String(payment.method??'razorpay'),
+            rawEventId:eventId,
+          });
+        } else {
+          await confirmPayment(payment,eventId);
+        }
+      }
       if(event.event==='payment.failed'&&payment) {
         const link=await get('provider-order',payment.order_id);
         if(link) await transaction(async client=>{
@@ -423,6 +452,7 @@ export async function handle(req:Request,path:string[]) {
     if(action==='warehouses'&&key==='floor-plan'){await throttle('floor-plan:'+clientAddress(req),15,600);return response(await uploadWarehouseFloorPlan(req,item),201);}
     if(action==='upload') return response(await upload(req,item==='document'),201);
     const input=await json(req,action==='warehouses'&&key==='layout'?850000:undefined);
+    if(action==='saas')return await saasPost(req,path.slice(1),input);
     if(action==='warehouses')return response(await warehousePost(path.slice(1),input));
     if(action==='crm') {
       if(item==='popup-check') {

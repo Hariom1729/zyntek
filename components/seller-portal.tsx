@@ -26,6 +26,16 @@ import {AccountInventoryPortal} from './account-inventory';
 import {GatePassCard} from './gate-pass';
 import {money,post} from './interactive';
 import {SellerShell} from './seller-shell';
+import {FieldHint,InfoTip} from './dashboard-clarity';
+import {AnimatedCard,AnimatedCardGrid} from './animated-card';
+import {RollingNumber} from './motion-primitives';
+import {
+  SellerCsvImporterPanel,
+  SellerCurrentChargesPanel,
+  SellerNotificationsAndIntegrationsPanel,
+  SellerReceiptsAndSelfServicePanel,
+  SellerTeamPanel,
+} from './seller-saas-views';
 
 type MappedSellerBooking={
   key:string;
@@ -220,52 +230,63 @@ export function SellerPortal({
     {error&&<p className="form-error" role="alert">{error}</p>}
 
     {!section&&<div className="portal-grid">
-      <div className="metric-cards">
-        <article className="panel ops-kpi-card"><span className="kicker">Active Booked Bays</span><strong>{initial.kpis.activeBays}</strong><small className="muted">{initial.bookings.filter(b=>b.status==='confirmed').length} confirmed bookings</small></article>
-        <article className="panel ops-kpi-card"><span className="kicker">Total Stored Units</span><strong>{initial.kpis.totalStoredUnits.toLocaleString('en-IN')}</strong><small className="muted">Across all zones</small></article>
-        <article className="panel ops-kpi-card"><span className="kicker">Pending Inbound ASNs</span><strong>{initial.kpis.pendingAsns}</strong><small className="muted">{docks.length} dock appointments</small></article>
-        <article className="panel ops-kpi-card"><span className="kicker">Open Dispatches</span><strong>{initial.kpis.openDispatches}</strong><small className="muted">Next due: {initial.kpis.nextDueDate??'No active lease'}</small></article>
-        <article className="panel ops-kpi-card"><span className="kicker">Total Paid</span><strong>{money(initial.kpis.totalPaidPaise)}</strong><small className="muted">{initial.payments.length} invoices</small></article>
-      </div>
-
-      {initial.logistics.restockAlerts.length>0&&<section className="panel form">
-        <h3>Restock &amp; Capacity Recommendations</h3>
-        <div className="alert-strip">
-          {initial.logistics.restockAlerts.slice(0,3).map(a=><article key={a.id} className={'alert-card panel is-'+a.severity}>
-            <div className="alert-card-head"><strong>{a.sku} · {a.daysOfCover}d cover</strong></div>
-            <p>{a.message}</p>
-            <Link href="/seller/inbound" className="button small">Schedule ASN <ArrowRight size={14}/></Link>
-          </article>)}
+      {(!isVerified||initial.kpis.activeBays===0)&&<section className="simple-onboarding-bar" aria-label="Getting started steps">
+        <div>
+          <strong>Getting started with ZYNTEK Storage</strong>
+          <p className="muted" style={{margin:'2px 0 0',fontSize:'.84rem'}}>Follow these 3 simple steps to store and ship your products.</p>
+        </div>
+        <div className="simple-onboarding-steps">
+          <Link href="/seller/verification" className={'simple-step-pill '+(isVerified?'is-done':'is-current')}>1. Verify Business {isVerified?'✓':''}</Link>
+          <Link href="/warehouse-booking" className={'simple-step-pill '+(initial.kpis.activeBays>0?'is-done':isVerified?'is-current':'')}>2. Book Storage Bays {initial.kpis.activeBays>0?'✓':''}</Link>
+          <Link href="/seller/inbound" className={'simple-step-pill '+(asns.length>0?'is-done':initial.kpis.activeBays>0?'is-current':'')}>3. Send Goods {asns.length>0?'✓':''}</Link>
         </div>
       </section>}
 
-      <div className="two-col">
-        <section className="panel form">
+      <AnimatedCardGrid variant="portal" disableParallax className="metric-cards">
+        <AnimatedCard variant="portal" disableParallax className="panel ops-kpi-card"><span className="kicker kpi-label-inline">Booked Bays <InfoTip tipKey="seller.kpi.activeBays"/></span><strong><RollingNumber value={initial.kpis.activeBays}/></strong><small className="muted">{initial.bookings.filter(b=>b.status==='confirmed').length} confirmed leases</small></AnimatedCard>
+        <AnimatedCard variant="portal" disableParallax className="panel ops-kpi-card"><span className="kicker kpi-label-inline">Units in Storage <InfoTip tipKey="seller.kpi.storedUnits"/></span><strong><RollingNumber value={initial.kpis.totalStoredUnits}/></strong><small className="muted">{initial.logistics.inventory.length} tracked SKUs</small></AnimatedCard>
+        <AnimatedCard variant="portal" disableParallax className="panel ops-kpi-card"><span className="kicker kpi-label-inline">Incoming &amp; Dispatches <InfoTip tipKey="seller.kpi.pendingAsns"/></span><strong><RollingNumber value={initial.kpis.pendingAsns}/></strong><small className="muted">{initial.kpis.openDispatches} dispatches · {docks.length} dock slots</small></AnimatedCard>
+        <AnimatedCard variant="portal" disableParallax className="panel ops-kpi-card"><span className="kicker kpi-label-inline">Total Paid <InfoTip tipKey="seller.kpi.totalPaid"/></span><strong><RollingNumber value={Math.round(initial.kpis.totalPaidPaise/100)} prefix="₹"/></strong><small className="muted">{initial.kpis.nextDueDate?`Next due ${initial.kpis.nextDueDate}`:`${initial.payments.length} invoices`}</small></AnimatedCard>
+      </AnimatedCardGrid>
+
+      {initial.logistics.restockAlerts.length>0&&<AnimatedCard as="section" variant="portal" disableParallax className="panel form">
+        <h3>Restock Reminders <InfoTip tipKey="seller.restockAlerts"/></h3>
+        <AnimatedCardGrid variant="portal" disableParallax className="alert-strip">
+          {initial.logistics.restockAlerts.slice(0,3).map(a=><AnimatedCard key={a.id} variant="portal" disableParallax className={'alert-card panel is-'+a.severity}>
+            <div className="alert-card-head"><strong>{a.sku} · {a.daysOfCover}d left</strong></div>
+            <p>{a.message}</p>
+            <Link href="/seller/inbound" className="button small">Send More Stock <ArrowRight size={14}/></Link>
+          </AnimatedCard>)}
+        </AnimatedCardGrid>
+      </AnimatedCard>}
+
+      <AnimatedCardGrid variant="portal" disableParallax className="two-col">
+        <AnimatedCard as="section" variant="portal" disableParallax className="panel form">
           <h3>Quick Actions</h3>
           <div className="actions">
-            <Link href="/warehouse-booking" className="button small">Reserve New Bays</Link>
-            <Link href="/seller/inventory" className="button small secondary">Sync Channel CSV</Link>
-            <Link href="/seller/inbound" className="button small secondary">Schedule Inbound ASN</Link>
-            <Link href="/seller/billing" className="button small secondary">Download GST Invoices</Link>
+            <Link href="/warehouse-booking" className="button small">Book Storage Space</Link>
+            <Link href="/seller/inbound" className="button small secondary">Send Goods to Warehouse</Link>
+            <Link href="/seller/billing" className="button small secondary">View Bills &amp; Invoices</Link>
+            <Link href="/seller/inventory" className="button small secondary">Sync Marketplace Stock</Link>
           </div>
-        </section>
-        <section className="panel form">
-          <h3>Verified Seller Checklist</h3>
+        </AnimatedCard>
+        <AnimatedCard as="section" variant="portal" disableParallax className="panel form">
+          <h3>Workspace Status</h3>
           <ul className="benefits">
-            <li><ShieldCheck size={16}/> Business KYC: <strong>{SELLER_STATUS_LABEL[verificationStatus]}</strong></li>
-            <li><Warehouse size={16}/> Mapped Bays: <strong>{initial.kpis.activeBays}</strong> assigned</li>
-            <li><Package size={16}/> Live SKUs tracked: <strong>{initial.logistics.inventory.length}</strong></li>
+            <li><ShieldCheck size={16}/> Verification: <strong>{SELLER_STATUS_LABEL[verificationStatus]}</strong></li>
+            <li><Warehouse size={16}/> Assigned bays: <strong>{initial.kpis.activeBays}</strong></li>
+            <li><Package size={16}/> Products stored: <strong>{initial.logistics.inventory.length}</strong></li>
           </ul>
-        </section>
-      </div>
+        </AnimatedCard>
+      </AnimatedCardGrid>
     </div>}
 
     {section==='verification'&&<div className="portal-grid">
       <section className="panel form">
-        <span className="kicker">Onboarding Progress</span>
+        <span className="kicker kpi-label-inline">Onboarding Progress <InfoTip tipKey="seller.kycStatus"/></span>
         <div className="order-timeline">
           <span className={'timeline-step '+(verificationStatus!=='UNVERIFIED'?'is-done':'')}>1. Submitted</span>
-          <span className={'timeline-step '+(['PENDING_REVIEW','VERIFIED'].includes(verificationStatus)?'is-done':'')}>2. Under Admin Review</span>
+          <span className={'timeline-step '+(['PENDING_REVIEW','VERIFIED'].includes(verificationStatus)?'is-done':'')}>2. Waiting for Review</span>
           <span className={'timeline-step '+(verificationStatus==='VERIFIED'?'is-done':'')}>3. Verified</span>
         </div>
         {profile?.verificationNotes&&<p className="notice">Admin Review Note: {profile.verificationNotes}</p>}
@@ -273,22 +294,22 @@ export function SellerPortal({
 
       <div className="two-col">
         <form className="panel form" onSubmit={submitKyc}>
-          <div className="portal-card-head"><FileCheck2 size={18}/><h3>Business &amp; Tax Details</h3></div>
-          <label>Legal Business / Brand Name<input required value={businessName} onChange={e=>setBusinessName(e.target.value)}/></label>
+          <div className="portal-card-head"><FileCheck2 size={18}/><h3>Business &amp; Tax Details</h3><InfoTip tipKey="seller.kycStatus"/></div>
+          <label>Legal Business / Brand Name<input required value={businessName} onChange={e=>setBusinessName(e.target.value)}/><FieldHint what="Exact legal entity or trade name registered on your tax certificate." why="Appears on B2B GST invoices and official warehouse storage receipts." example="Nimbus D2C Apparel Pvt Ltd"/></label>
           <div className="calc-grid">
             <label>Business Type<select value={businessType} onChange={e=>setBusinessType(e.target.value)}>
               {BUSINESS_TYPES.map(t=><option key={t} value={t}>{t}</option>)}
             </select></label>
-            <label>Warehouse Hub City<input value={warehouseCity} onChange={e=>setWarehouseCity(e.target.value)} placeholder="Ranchi / Bangalore"/></label>
+            <label>Warehouse Hub City<input value={warehouseCity} onChange={e=>setWarehouseCity(e.target.value)} placeholder="Ranchi / Bangalore"/><FieldHint hintKey="warehouseCity"/></label>
           </div>
           <div className="calc-grid">
-            <label>GSTIN (15-char)<input maxLength={15} value={gstin} onChange={e=>setGstin(e.target.value.toUpperCase())} placeholder="20AAICZ9412K1Z5"/></label>
-            <label>PAN (10-char)<input maxLength={10} value={pan} onChange={e=>setPan(e.target.value.toUpperCase())} placeholder="AAICZ9412K"/></label>
+            <label>GSTIN (15-char)<input maxLength={15} value={gstin} onChange={e=>setGstin(e.target.value.toUpperCase())} placeholder="20AAICZ9412K1Z5"/><FieldHint hintKey="gstin"/></label>
+            <label>PAN (10-char)<input maxLength={10} value={pan} onChange={e=>setPan(e.target.value.toUpperCase())} placeholder="AAICZ9412K"/><FieldHint hintKey="pan"/></label>
           </div>
-          <label>Registered Business Address<textarea rows={2} value={registeredAddress} onChange={e=>setRegisteredAddress(e.target.value)} placeholder="Street, city, state, PIN code"/></label>
+          <label>Registered Business Address<textarea rows={2} value={registeredAddress} onChange={e=>setRegisteredAddress(e.target.value)} placeholder="Street, city, state, PIN code"/><FieldHint what="Complete registered billing address with state and PIN code." why="Determines intra-state (CGST+SGST) vs. inter-state (IGST) tax treatment."/></label>
 
           <div className="kyc-marketplaces">
-            <span>Active Marketplaces</span>
+            <span>Active Marketplaces <InfoTip label="Active Marketplaces" what="Sales channels where your brand sells inventory." why="Pre-configures outbound dispatch presets (FBA, FBF, B2C) and CSV sync templates."/></span>
             <div className="actions">{SELLER_MARKETPLACES.map(mp=><button key={mp} type="button"
               className={'button small '+(marketplaces.includes(mp)?'':'secondary')}
               onClick={()=>toggleMarketplace(mp)}>{mp}</button>)}</div>
@@ -296,6 +317,7 @@ export function SellerPortal({
 
           <label>Supporting Business Document (GST Certificate / COIs)
             <input type="file" accept=".pdf,.png,.jpg,.jpeg" disabled={docUploading} onChange={e=>{const f=e.target.files?.[0];if(f)void uploadKycDoc(f);}}/>
+            <FieldHint what="PDF, PNG, or JPG of your GST Registration Certificate or Certificate of Incorporation." why="Reviewed by ZYNTEK compliance staff to mark your workspace Verified."/>
           </label>
           {documents.length>0&&<ul>{documents.map(d=><li key={d.key}><a className="text-link" href={d.url}>{d.name}</a></li>)}</ul>}
 
@@ -303,7 +325,7 @@ export function SellerPortal({
         </form>
 
         <section className="panel form">
-          <h3>Feature Access Matrix</h3>
+          <h3>Feature Access Matrix <InfoTip label="Why Features Unlock After KYC" what="Shows which tools work immediately vs. after business verification." why="Physical dock arrivals and B2B tax invoices legally require verified shipper details."/></h3>
           <div className="table-wrap"><table><thead><tr><th>Capability</th><th>Status</th></tr></thead>
             <tbody>
               <tr><td>Browse 3D/2D warehouse maps &amp; calculate space</td><td><span className="status positive">Unlocked</span></td></tr>
@@ -324,25 +346,26 @@ export function SellerPortal({
       </section>:initial.bookings.map(b=><div key={b.key} className="portal-grid" style={{gap:10}}>
         <article className="panel record">
           <div className="record-title">
-            <div><span className="kicker">{b.key} · {b.warehouseName}</span><h3>Bays: {b.positionCodes.join(', ')||'Pending bay assignment'}</h3></div>
+            <div><span className="kicker">{b.key} · {b.warehouseName}</span><h3>Bays: {b.positionCodes.join(', ')||'Pending bay assignment'} <InfoTip tipKey="seller.bayCode"/></h3></div>
             <span className={'status '+(b.status==='confirmed'?'positive':'')}>{b.status}</span>
           </div>
           <dl className="facts">
             <div><dt>Lease Dates</dt><dd>{b.start} → {b.end}</dd></div>
-            <div><dt>Capacity Used</dt><dd>{b.storedUnits} units ({b.capacityPct}%)</dd></div>
+            <div><dt>Capacity Used <InfoTip label="Bay Capacity Percentage" what="Ratio of stored physical units to your bay’s rated unit capacity." why="Reserve adjacent bays early when utilization passes 85%."/></dt><dd>{b.storedUnits} units ({b.capacityPct}%)</dd></div>
             <div><dt>Total Value</dt><dd>{money(b.total)}</dd></div>
             {b.appointmentDate&&<div><dt>Receiving Slot</dt><dd>{b.appointmentDate} · {b.time} IST</dd></div>}
           </dl>
           <div className="actions">
-            {b.gatePass&&<button type="button" className="button small secondary" onClick={()=>setOpenPassKey(cur=>cur===b.key?'':b.key)}>
+            {b.gatePass&&<><button type="button" className="button small secondary" onClick={()=>setOpenPassKey(cur=>cur===b.key?'':b.key)}>
               <QrCode size={14}/> {openPassKey===b.key?'Hide QR Gate Pass':'QR Gate Pass'}
-            </button>}
+            </button><InfoTip tipKey="seller.qrGatePass"/></>}
             <Link className="button small secondary" href={`/warehouse-booking/${b.warehouse}/map`}>View Facility Map <ArrowUpRight size={14}/></Link>
             {b.receipt&&<a className="button small secondary" href={'/api/download/invoice/'+encodeURIComponent(b.receipt)}><Download size={14}/> GST Invoice</a>}
           </div>
         </article>
         {openPassKey===b.key&&b.gatePass&&<GatePassCard pass={b.gatePass}/>}
       </div>)}
+      <SellerReceiptsAndSelfServicePanel bookings={initial.bookings}/>
     </div>}
 
     {section==='inventory'&&<div className="portal-grid">
@@ -350,6 +373,7 @@ export function SellerPortal({
         <p className="muted"><Lock size={14}/> Outbound dispatch creation is locked until your seller KYC is <strong>VERIFIED</strong>. You can still inspect live stock &amp; sync forecasts.</p>
       </div>}
       <AccountInventoryPortal initial={initial.logistics}/>
+      <SellerCsvImporterPanel/>
     </div>}
 
     {section==='inbound'&&<div className="portal-grid">
@@ -358,7 +382,7 @@ export function SellerPortal({
         <p className="muted">Complete your Business KYC at <Link className="text-link" href="/seller/verification">KYC &amp; Verification</Link> so ZYNTEK warehouse security and dock teams can authorize incoming vehicles.</p>
       </section>:<>
         <form className="panel form" onSubmit={scheduleVerifiedAsn}>
-          <h3>Schedule Verified Inbound ASN &amp; Dock Appointment</h3>
+          <h3>Schedule Incoming Shipment (ASN) &amp; Dock Appointment <InfoTip tipKey="seller.kpi.pendingAsns"/></h3>
           {!initial.logistics.bookings.length?<p className="notice">Reserve an active warehouse bay first before creating an inbound ASN.</p>:
           <>
             <div className="calc-grid">
@@ -366,13 +390,13 @@ export function SellerPortal({
                 {initial.logistics.bookings.map(b=><option key={b.key} value={b.key}>{b.warehouseName} · {b.key} ({b.positionCodes.join(', ')})</option>)}
               </select></label>
               <label>Expected Arrival<input type="date" min={indiaDate()} value={asnArrival} onChange={e=>setAsnArrival(e.target.value)} required/></label>
-              <label>Carton Count<input type="number" min={1} value={asnCartons} onChange={e=>setAsnCartons(Math.max(1,Number(e.target.value)||1))} required/></label>
-              <label>Vehicle Number<input value={asnVehicle} onChange={e=>setAsnVehicle(e.target.value.toUpperCase())} placeholder="JH01AB4521"/></label>
+              <label>Carton Count<input type="number" min={1} value={asnCartons} onChange={e=>setAsnCartons(Math.max(1,Number(e.target.value)||1))} required/><FieldHint what="Total outer shipping boxes arriving on this vehicle." why="Checked against physical cartons counted at the warehouse door." example="10 cartons"/></label>
+              <label>Vehicle Number<input value={asnVehicle} onChange={e=>setAsnVehicle(e.target.value.toUpperCase())} placeholder="JH01AB4521"/><FieldHint hintKey="vehicleNumber"/></label>
             </div>
             <div className="calc-grid">
-              <label>SKU Code<input required value={asnSku} onChange={e=>setAsnSku(e.target.value)} placeholder="SKU-104"/></label>
+              <label>SKU Code<input required value={asnSku} onChange={e=>setAsnSku(e.target.value)} placeholder="SKU-104"/><FieldHint what="Unique product identifier matching your marketplace catalogue." why="Maps incoming units directly to live bay inventory." example="SKU-104"/></label>
               <label>Item Title<input required value={asnTitle} onChange={e=>setAsnTitle(e.target.value)} placeholder="Running Shoes"/></label>
-              <label>Expected Units<input type="number" min={1} value={asnQty} onChange={e=>setAsnQty(Math.max(1,Number(e.target.value)||1))} required/></label>
+              <label>Expected Units<input type="number" min={1} value={asnQty} onChange={e=>setAsnQty(Math.max(1,Number(e.target.value)||1))} required/><FieldHint what="Total sellable pieces across all cartons." why="Used to detect short or split deliveries on Digital Goods Receipts." example="40 units"/></label>
             </div>
             <label className="inline-label"><input type="checkbox" checked={reserveDock} onChange={e=>setReserveDock(e.target.checked)}/>
               <CalendarClock size={14}/> Reserve Loading Dock Door Window
@@ -380,7 +404,7 @@ export function SellerPortal({
             {reserveDock&&<div className="calc-grid">
               <label>Dock Door<select value={asnDockDoor} onChange={e=>setAsnDockDoor(e.target.value)}>
                 {DOCK_DOORS.map(d=><option key={d} value={d}>{d}</option>)}
-              </select></label>
+              </select><FieldHint hintKey="dockWindow"/></label>
               <label>Start Time (IST)<select value={asnDockTime} onChange={e=>setAsnDockTime(e.target.value)}>
                 {DOCK_TIME_SLOTS.map(s=><option key={s} value={s}>{s} IST</option>)}
               </select></label>
@@ -412,10 +436,11 @@ export function SellerPortal({
     </div>}
 
     {section==='billing'&&<div className="portal-grid">
+      <SellerCurrentChargesPanel/>
       <section className="panel">
-        <h3>Billing, Razorpay Payments &amp; B2B GST Invoices ({initial.payments.length})</h3>
+        <h3>Billing, Razorpay Payments &amp; B2B GST Invoices ({initial.payments.length}) <InfoTip tipKey="seller.gstSac"/></h3>
         {!initial.payments.length?<p className="muted">No captured payments recorded yet.</p>:
-        <div className="table-wrap"><table><thead><tr><th>Receipt</th><th>Booking Ref</th><th>Razorpay Payment ID</th><th>Tax Mode (SAC 996729)</th><th>Paid Amount</th><th>Actions</th></tr></thead>
+        <div className="table-wrap"><table><thead><tr><th>Receipt</th><th>Booking Ref</th><th>Razorpay Payment ID <InfoTip tipKey="seller.razorpayId"/></th><th>Tax Mode (SAC 996729) <InfoTip tipKey="seller.gstSac"/></th><th>Paid Amount</th><th>Actions</th></tr></thead>
           <tbody>{initial.payments.map(p=><tr key={p.key}>
             <td><strong>{p.receipt}</strong><br/><small className="muted">{p.paidAt.slice(0,10)}</small></td>
             <td>{p.reference}</td>
@@ -431,7 +456,7 @@ export function SellerPortal({
       </section>
 
       <section className="panel">
-        <h3>Security Deposit &amp; Lease Balance Ledger</h3>
+        <h3>Security Deposit &amp; Lease Balance Ledger <InfoTip tipKey="seller.securityDeposit"/></h3>
         {!initial.bookings.length?<p className="muted">No warehouse leases.</p>:
         <div className="table-wrap"><table><thead><tr><th>Booking</th><th>Facility</th><th>Total Quote</th><th>Paid Online</th><th>Balance / Deposit</th><th>Status</th></tr></thead>
           <tbody>{initial.bookings.map(b=><tr key={b.key}>
@@ -445,5 +470,9 @@ export function SellerPortal({
         </table></div>}
       </section>
     </div>}
+
+    {section==='team'&&<SellerTeamPanel/>}
+
+    {section==='settings'&&<SellerNotificationsAndIntegrationsPanel/>}
   </SellerShell>;
 }

@@ -79,10 +79,10 @@ export function ServicesCarousel({
     role="region"
     aria-roledescription="carousel"
     aria-label={label}
-    initial={reduce?false:{opacity:.89,y:12}}
+    initial={reduce?false:{opacity:0,y:24}}
     whileInView={reduce?undefined:{opacity:1,y:0}}
     viewport={{once:true,amount:.12}}
-    transition={{duration:.42,ease}}
+    transition={{duration:.52,ease}}
   >
     <div className="services-carousel-bar">
       <div className="services-carousel-copy">

@@ -16,7 +16,7 @@ export const assistantContextSchema=z.object({
   intent:z.enum(intents).optional(),
 });
 type Context=z.infer<typeof assistantContextSchema>;
-type Identity={id:string;role:string}|null;
+type Identity={id:string;role:string;activeWorkspaceId?:string|null}|null;
 type Capacity=ReturnType<typeof legacyCapacity>;
 type Answer={answer:string;spoken?:string;link?:string;context?:Context;breakdown?:Record<string,unknown>};
 const day=(start:string,offset:number)=>new Date(Date.parse(start)+offset*86400000).toISOString().slice(0,10);
@@ -49,14 +49,18 @@ export const ownStockQuestion=/\b(?:my|our|mera|meri|hamara)\s+(?:stored|stock|i
 
 export async function ownStock(current:Identity):Promise<Answer> {
   if(!current)return {answer:'Sign in to check your own stored goods.',link:'/login'};
+  const wsId=current.activeWorkspaceId;
   const [inventory,bookings]=await Promise.all([
-    db.warehouseInventory.findMany({where:{ownerId:current.id},select:{title:true,received:true,returned:true,dispatched:true}}),
-    list('booking',db,current.id),
+    db.warehouseInventory.findMany({
+      where:wsId?{workspaceId:wsId,reconciliationRequired:false}:{ownerId:current.id,reconciliationRequired:false},
+      select:{title:true,received:true,returned:true,dispatched:true},
+    }),
+    wsId?(await list('booking')).filter(b=>b.workspaceId===wsId&&b.reconciliationRequired!==true):list('booking',db,current.id),
   ]);
   const stored=inventory.filter(row=>row.received+row.returned>row.dispatched)
     .map(row=>integer(row.received+row.returned-row.dispatched)+' × '+row.title);
   for(const row of bookings)if(!row.mapped&&row.balance>0)stored.push(integer(row.balance)+' × '+(row.unitTitle??'stored units')+' at '+row.facilityName);
-  return {answer:stored.length?'Your recorded stock: '+stored.slice(0,10).join('; ')+'. See your account for the full list.':'Your account currently shows no goods in storage.',link:'/account/bookings'};
+  return {answer:stored.length?'Your recorded stock: '+stored.slice(0,10).join('; ')+'. See your account for the full list.':'Your account currently shows no goods in storage.',link:'/seller/inventory'};
 }
 
 export async function answerWarehouse(message:string,previous:Context,provided:Context,current:Identity,facilities:Row[],slots:Row[],locale:VoiceLocale='en-IN'):Promise<Answer> {

@@ -7,6 +7,7 @@ import type {ControlCenterData} from '@/lib/control-center';
 import {ProductsManager,ServicesManager} from './control-center-catalogue';
 import {WarehouseControlManager} from './control-center-warehouse';
 import {AuditTrailPanel,StorefrontManager} from './control-center-storefront';
+import {InfoTip} from './dashboard-clarity';
 
 type TabId='services'|'products'|'warehouses'|'storefront'|'audit';
 
@@ -40,22 +41,22 @@ export function ControlCenter({initial,initialTab}:{initial:ControlCenterData;in
   return <div className="cc-root">
     <div className="cc-summary">
       <article className="ops-card ops-kpi-card">
-        <div className="ops-kpi-top"><span>Published services</span><Layers3 size={15}/></div>
+        <div className="ops-kpi-top"><span className="kpi-label-inline">Published services <InfoTip tipKey="admin.cc.liveEdit"/></span><Layers3 size={15}/></div>
         <p className="ops-value">{publishedServices}</p>
         <p className="ops-kpi-note">{initial.groups.length} featured categories</p>
       </article>
       <article className="ops-card ops-kpi-card">
-        <div className="ops-kpi-top"><span>Published products</span><Package size={15}/></div>
+        <div className="ops-kpi-top"><span className="kpi-label-inline">Published products <InfoTip tipKey="admin.cc.liveEdit"/></span><Package size={15}/></div>
         <p className="ops-value">{publishedProducts}</p>
         <p className="ops-kpi-note">{initial.products.length} total SKUs</p>
       </article>
       <article className="ops-card ops-kpi-card">
-        <div className="ops-kpi-top"><span>Warehouse positions</span><Warehouse size={15}/></div>
+        <div className="ops-kpi-top"><span className="kpi-label-inline">Warehouse positions <InfoTip tipKey="admin.wh.states"/></span><Warehouse size={15}/></div>
         <p className="ops-value">{totalUnits}</p>
         <p className="ops-kpi-note">{initial.warehouses.length} facilities</p>
       </article>
       <article className="ops-card ops-kpi-card">
-        <div className="ops-kpi-top"><span>Active promo codes</span><Globe size={15}/></div>
+        <div className="ops-kpi-top"><span className="kpi-label-inline">Active promo codes <InfoTip tipKey="admin.rbac.audit"/></span><Globe size={15}/></div>
         <p className="ops-value">{activeCoupons}</p>
         <p className="ops-kpi-note">{revisionCount>0?`${revisionCount} session save(s)`:`${initial.audits.length} audit logs`}</p>
       </article>

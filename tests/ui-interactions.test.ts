@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
+import {readFileSync,readdirSync} from 'node:fs';
+import {join} from 'node:path';
 import {test} from 'node:test';
+import {areas} from '../lib/admin-config';
+import {ADMIN_SIDEBAR_SUBLABELS,FIELD_HINTS,getFieldHint,getInfoTip,getSectionGuide,INFO_TIPS,SECTION_GUIDES} from '../lib/dashboard-help';
 import {applyBillingCycleDiscount,filterCommandItems,optimisticToggleCodes,type CommandItem} from '../lib/ui-helpers';
 
 const sampleItems:CommandItem[]=[
@@ -53,4 +57,39 @@ test('optimistic bay toggle cleanly adds, removes and rolls back unit codes',()=
   assert.deepEqual(step1,['A-01','B-04']);
   const step2=optimisticToggleCodes(step1,'A-01');
   assert.deepEqual(step2,['B-04']);
+});
+
+test('dashboard What & Why clarity dictionary covers all portals, admin areas, tips and client boundaries',()=>{
+  for(const key of ['account.overview','account.orders','account.services','account.support','account.profile','account.bookings']) {
+    const g=getSectionGuide(key);
+    assert.ok(g,key);
+    assert.equal(g.steps.length,3,key);
+    assert.ok(g.subtitle.length>15&&g.whyUse.length>15,key);
+  }
+  for(const key of ['seller.overview','seller.verification','seller.warehouses','seller.inventory','seller.inbound','seller.billing','seller.team','seller.settings']) {
+    const g=getSectionGuide(key);
+    assert.ok(g,key);
+    assert.equal(g.steps.length,3,key);
+  }
+  for(const [areaId] of areas) {
+    assert.ok(getSectionGuide('admin.'+areaId),`Missing guide for admin.${areaId}`);
+    assert.ok(ADMIN_SIDEBAR_SUBLABELS[areaId],`Missing sidebar sublabel for ${areaId}`);
+  }
+  for(const [k,tip] of Object.entries(INFO_TIPS)) {
+    assert.ok(tip.label&&tip.what&&tip.why,`Incomplete InfoTip ${k}`);
+    assert.deepEqual(getInfoTip(k),tip);
+  }
+  for(const [k,hint] of Object.entries(FIELD_HINTS)) {
+    assert.ok(hint.what&&hint.why,`Incomplete FieldHint ${k}`);
+    assert.deepEqual(getFieldHint(k),hint);
+  }
+  assert.ok(Object.keys(SECTION_GUIDES).length>=50);
+
+  // Verify no 'use client' component imports server-only modules
+  const compDir=join(process.cwd(),'components');
+  for(const file of readdirSync(compDir).filter(f=>f.endsWith('.tsx')||f.endsWith('.ts'))) {
+    const src=readFileSync(join(compDir,file),'utf8');
+    if(!/^['"]use client['"]/m.test(src.slice(0,80)))continue;
+    assert.ok(!/from\s+['"](?:@\/lib\/commerce|@\/lib\/auth|lib\/auth|next\/headers)['"]/.test(src),`Client boundary violation in ${file}`);
+  }
 });

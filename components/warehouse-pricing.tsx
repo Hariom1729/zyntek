@@ -5,6 +5,7 @@ import {Calculator,Percent,Plus,Save,Sparkles,Tag,Trash2} from 'lucide-react';
 import {asDate,indiaDate,inr,iso,standardAddons,storageTypes,typeLabel,type Layout} from '@/lib/space-shared';
 import type {adminWarehousePricing} from '@/lib/warehouse-spaces';
 import {post,Status,useJob} from './interactive';
+import {FieldHint,InfoTip} from './dashboard-clarity';
 
 type PricingData=Awaited<ReturnType<typeof adminWarehousePricing>>;
 type QuotePreview={lines:{label:string;amount:number}[];baseAmount:number;addonAmount:number;surchargeAmount:number;subtotal:number;discount:number;tax:number;total:number;amount:number;deposit:number;days:number;months:number};
@@ -78,7 +79,7 @@ export function WarehousePricingManager({warehouse,initial}:{warehouse:string;in
 
   return <div className="warehouse-admin-page">
     <div className="panel layout-toolbar">
-      <div><span className="kicker">Admin pricing engine</span><h2>{facility.title} · Pricing &amp; rules</h2><p>Control warehouse tax, deposit, add-on services, zone multipliers, unit type rates, size pricing, seasonal &amp; peak periods, category fees, and discounts.</p></div>
+      <div><span className="kicker">Admin pricing engine</span><h2>{facility.title} · Pricing &amp; rules <InfoTip tipKey="admin.wh.pricingSim"/></h2><p>Control warehouse tax, deposit, add-on services, zone multipliers, unit type rates, size pricing, seasonal &amp; peak periods, category fees, and discounts.</p></div>
       <div className="actions">
         <label className="inline-label"><input type="checkbox" checked={publishNow} onChange={e=>setPublishNow(e.target.checked)}/> Publish to live map</label>
         <button type="button" className="button" disabled={job.busy} onClick={savePricing}><Save size={16}/> {job.busy?'Saving…':'Save pricing'}</button>
@@ -90,8 +91,8 @@ export function WarehousePricingManager({warehouse,initial}:{warehouse:string;in
       <section className="panel form">
         <h3>Warehouse base pricing &amp; limits</h3>
         <div className="split">
-          <label>GST / Tax (%)<input type="number" min="0" max="100" step="0.1" value={facility.tax} onChange={e=>setFacility(f=>({...f,tax:Number(e.target.value)}))}/></label>
-          <label>Deposit percentage (%)<input type="number" min="1" max="100" value={facility.depositPercent} onChange={e=>setFacility(f=>({...f,depositPercent:Number(e.target.value)}))}/></label>
+          <label>GST / Tax (%)<input type="number" min="0" max="100" step="0.1" value={facility.tax} onChange={e=>setFacility(f=>({...f,tax:Number(e.target.value)}))}/><FieldHint hintKey="gstRate"/></label>
+          <label>Deposit percentage (%)<input type="number" min="1" max="100" value={facility.depositPercent} onChange={e=>setFacility(f=>({...f,depositPercent:Number(e.target.value)}))}/><FieldHint hintKey="depositPercent"/></label>
           <label>Base handling fee (₹)<input type="number" min="0" step="0.01" value={facility.handling} onChange={e=>setFacility(f=>({...f,handling:Number(e.target.value)}))}/></label>
           <label>Layout bulk discount (%)<input type="number" min="0" max="100" step="0.1" value={discount} onChange={e=>setDiscount(Number(e.target.value))}/></label>
           <label>Minimum booking days<input type="number" min="1" max="365" value={facility.minDays} onChange={e=>setFacility(f=>({...f,minDays:Number(e.target.value)}))}/></label>
@@ -191,7 +192,7 @@ export function WarehousePricingManager({warehouse,initial}:{warehouse:string;in
       </section>
 
       <section className="panel form">
-        <h3><Calculator size={16}/> Live pricing simulator</h3>
+        <h3><Calculator size={16}/> Live pricing simulator <InfoTip tipKey="admin.wh.pricingSim"/></h3>
         <p className="muted">Test the published pricing rules with sample positions, dates, weight, category, and add-ons.</p>
         <div className="split">
           <label>Start<input type="date" value={simStart} onChange={e=>setSimStart(e.target.value)}/></label>

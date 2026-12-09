@@ -10,6 +10,8 @@ import {trackCrmActivity} from './crm-popup';
 import {pushToast} from './toast-provider';
 import {LiveCapacityBar} from './live-capacity-bar';
 import {ThemeToggle} from './theme-toggle';
+import {AnimatedCard,AnimatedCardBadge,AnimatedCardGrid,CARD_EASE} from './animated-card';
+import {MagneticButton,RollingNumber} from './motion-primitives';
 type Data=Record<string,any>;
 export async function post(path:string,data:unknown) {
   const response=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
@@ -33,7 +35,7 @@ export function NavLink({href,children,className}:{href:string;children:ReactNod
   const path=usePathname();
   const active=href==='/'?path==='/':path===href||path.startsWith(href+'/');
   return <Link href={href} className={(className?className+' ':'')+'nav-pill-link'} aria-current={active?'page':undefined}>
-    {active&&<motion.span layoutId="header-nav-pill" className="glide-pill" transition={{type:'spring',stiffness:420,damping:32}}/>}
+    {active&&<motion.span layoutId="header-nav-pill" className="glide-pill" transition={{type:'spring',stiffness:400,damping:32}}/>}
     <span className="glide-label">{children}</span>
   </Link>;
 }
@@ -62,7 +64,7 @@ export function MobileNav({items}:{items:string[][]}) {
 }
 export function ContactForm({choices=[],selection='',description='',storage=false}:{choices?:string[];selection?:string;description?:string;storage?:boolean}) {
   const job=useJob();
-  return <form className="panel form" onSubmit={event=>{
+  return <AnimatedCard as="div" interactive={false} disableParallax className="contact-form-slot"><form className="panel form" onSubmit={event=>{
     event.preventDefault();const data=formData(event), form=event.currentTarget;
     void job.run(async()=>{const result=await post('lead',{...data,source:storage?'storage':selection?'quote':'enquiry'});form.reset();return 'Enquiry received. Your reference is '+result.reference+'.';});
   }}><h3>{storage?'Send a storage enquiry':'Send an enquiry'}</h3>
@@ -70,7 +72,7 @@ export function ContactForm({choices=[],selection='',description='',storage=fals
     <label>Service<select name="service" defaultValue={selection}><option value="">General enquiry</option>{[...new Set([...(selection?[selection]:[]),...choices])].map(choice=><option key={choice}>{choice}</option>)}</select></label>
     <label>How can we help?<textarea name="message" rows={4} required minLength={3} defaultValue={description} maxLength={3000}/></label>
     <Button disabled={job.busy}>{job.busy?'Sending…':'Send enquiry'}<ArrowRight size={17}/></Button><Status job={job}/>
-  </form>;
+  </form></AnimatedCard>;
 }
 type AvailabilityPreview={
   facility:string;
@@ -179,13 +181,13 @@ export function StorageJump({facilities,today}:{facilities:{key:string;title:str
     className="panel booking-quick booking-card-raised"
     noValidate
     onSubmit={checkAvailability}
-    initial={reduce?false:{opacity:.9,y:12}}
-    whileInView={reduce?undefined:{opacity:1,y:0}}
-    viewport={{once:true,amount:.15}}
-    transition={{duration:.4,ease:[.22,1,.36,1]}}
+    initial={reduce?false:{opacity:0,y:32,scale:0.97}}
+    whileInView={reduce?undefined:{opacity:1,y:0,scale:1}}
+    viewport={{once:true,amount:.12}}
+    transition={{duration:.58,ease:CARD_EASE}}
   >
     <div className="quick-title">
-      <span className="service-icon"><CalendarDays size={22}/></span>
+      <AnimatedCardBadge className="service-icon"><CalendarDays size={22}/></AnimatedCardBadge>
       <div>
         <div className="quick-title-heading"><h3>Plan your storage</h3>
           {selectedFacility?.mapped!==false&&selectedFacility&&<span className="availability-pill live-preview-pill">Live availability</span>}
@@ -221,11 +223,13 @@ export function StorageJump({facilities,today}:{facilities:{key:string;title:str
     </div>
 
     <div className="booking-quick-actions">
-      <button className="button booking-submit-btn" type="submit" disabled={busy} aria-busy={busy}>
-        {busy?<><Loader2 size={17} className="spin"/>Checking availability…</>
-          :facilities.length?<>Check availability<ArrowUpRight size={17}/></>
-          :<>Continue to storage enquiry<ArrowUpRight size={17}/></>}
-      </button>
+      <MagneticButton disabled={busy}>
+        <button className="button booking-submit-btn" type="submit" disabled={busy} aria-busy={busy}>
+          {busy?<><Loader2 size={17} className="spin"/>Checking availability…</>
+            :facilities.length?<>Check availability<ArrowUpRight size={17}/></>
+            :<>Continue to storage enquiry<ArrowUpRight size={17}/></>}
+        </button>
+      </MagneticButton>
     </div>
 
     {error&&<p id={feedbackId} className="form-error booking-feedback" role="alert">{error}</p>}
@@ -246,8 +250,8 @@ export function StorageJump({facilities,today}:{facilities:{key:string;title:str
               {result.closed
                 ?'Facility closed for selected dates'
                 :result.availableUnits.length>=result.quantity
-                  ?`${result.availableUnits.length} positions available`
-                  :`Only ${result.availableUnits.length} of ${result.quantity} requested positions open`}
+                  ?<><RollingNumber value={result.availableUnits.length}/> positions available</>
+                  :<>Only <RollingNumber value={result.availableUnits.length}/> of <RollingNumber value={result.quantity}/> requested positions open</>}
             </strong>
             <span>{result.facilityTitle} · {result.start} to {result.end}</span>
           </div>
@@ -264,8 +268,8 @@ export function StorageJump({facilities,today}:{facilities:{key:string;title:str
         <div className="availability-result-foot">
           <small>
             {result.heldCount>0||result.occupiedCount>0
-              ?`${result.occupiedCount} occupied · ${result.heldCount} temporarily held`
-              :`${result.totalOpen} total bookable units on floor plan`}
+              ?<><RollingNumber value={result.occupiedCount}/> occupied · <RollingNumber value={result.heldCount}/> temporarily held</>
+              :<><RollingNumber value={result.totalOpen}/> total bookable units on floor plan</>}
           </small>
           <a className="button small" href={mapHref} onClick={()=>trackCrmActivity('warehouse_map_opened')}>
             <MapPin size={15}/> Open interactive map <ArrowRight size={15}/>
@@ -458,18 +462,18 @@ export function Cart({products,checkout,paymentReady,signedIn}:{products:Data[];
   const update=(next:Item[],toastMsg?:string)=>{setItems(next);setQuote(null);localStorage.setItem('zyntekCart',JSON.stringify(next));window.dispatchEvent(new CustomEvent('zyntek-cart-updated'));if(toastMsg)pushToast({title:toastMsg});};
   if(!items) return <p className="empty" role="status">Loading cart…</p>;
   if(!items.length) return <p className="empty">Your cart is empty. <a className="text-link" href="/products">Browse products</a></p>;
-  return <div className="two-col booking-layout"><div className="panel">
+  return <AnimatedCardGrid className="two-col booking-layout" disableParallax><AnimatedCard as="div" interactive={false} disableParallax className="panel">
     {items.map((item,index)=>{const product=products.find(p=>p.key===item.product&&!!p.service===!!item.service);return <div className="cart-line" key={item.product+':'+item.variant}><div><strong>{product?.title??'Unavailable item'}</strong><p>{product?.variants?.find((v:Data)=>v.key===item.variant)?.title}</p></div>
     <label>Quantity<input type="number" min="1" readOnly={item.service} value={item.quantity} onChange={e=>update(items.map((row,i)=>i===index?{...row,quantity:Math.max(1,Number(e.target.value)||1)}:row))}/></label>
     <button type="button" className="button secondary small" onClick={()=>update(items.filter((_,i)=>i!==index),'Removed item from cart')}>Remove</button></div>;})}
-    {!checkout&&<a href="/checkout" className="button">Continue to checkout <ArrowRight size={16}/></a>}</div>
-    {checkout&&<form className="panel form" onChange={()=>setQuote(null)} onSubmit={event=>{event.preventDefault();const data={...formData(event),items};void job.run(async()=>{setQuote(await post('quote/order',data));setOriginal(data);});}}>
+    {!checkout&&<a href="/checkout" className="button">Continue to checkout <ArrowRight size={16}/></a>}</AnimatedCard>
+    {checkout&&<AnimatedCard as="div" interactive={false} disableParallax className="cart-checkout-slot"><form className="panel form" onChange={()=>setQuote(null)} onSubmit={event=>{event.preventDefault();const data={...formData(event),items};void job.run(async()=>{setQuote(await post('quote/order',data));setOriginal(data);});}}>
       <h3>Delivery and payment</h3>{items.some(item=>!item.service)&&<label>Delivery address<textarea required name="address" rows={3}/></label>}<label>Coupon<input name="coupon"/></label>
       <button className="button secondary" disabled={job.busy}>Review current prices</button><Status job={job}/>{quote&&<QuoteSummary quote={quote} layered/>}
       {!paymentReady&&<p className="notice">Online payments are awaiting configuration.</p>}
       {quote&&(signedIn?<button type="button" className="button" disabled={!paymentReady||job.busy||!!hold} onClick={()=>job.run(async()=>{const result=await post('checkout/order',{...original,token:quote.token});setHold(result);await hostedCheckout(result,setState);})}>Pay {money(quote.amount)}</button>:<a className="button" href="/login?next=/checkout">Sign in to pay</a>)}
       {hold&&<p className="notice">Stock hold expires at {new Date(hold.expiresAt).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})} IST.</p>}<p role="status">{state}</p>
-    </form>}</div>;
+    </form></AnimatedCard>}</AnimatedCardGrid>;
 }
 export function Upload({privateFile,name,label}:{privateFile?:boolean;name?:string;label?:string}) {
   const job=useJob(),[url,setUrl]=useState('');

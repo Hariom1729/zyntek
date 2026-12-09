@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useState} from 'react';
 import {asDate,indiaDate,iso} from '@/lib/space-shared';
+import {RollingNumber} from './motion-primitives';
 
 const nextDayISO=(days=1)=>iso(new Date(asDate(indiaDate()).getTime()+days*86400_000));
 
@@ -45,9 +46,11 @@ export function LiveCapacityBar({
     <div className="live-capacity-head">
       <span className="live-pulse-label">
         <i className="live-pulse-dot" aria-hidden="true"/>
-        {counts.closed?'Closed on selected dates':`${counts.available} of ${counts.total} bays available`}
+        {counts.closed
+          ?'Closed on selected dates'
+          :<><RollingNumber value={counts.available}/> of <RollingNumber value={counts.total}/> bays available</>}
       </span>
-      <span className="live-capacity-pct">{pct}% free</span>
+      <span className="live-capacity-pct"><RollingNumber value={pct} suffix="%"/> free</span>
     </div>
     <div className="live-capacity-track" aria-hidden="true">
       <span style={{width:pct+'%'}}/>

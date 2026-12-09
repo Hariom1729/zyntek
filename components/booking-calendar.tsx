@@ -5,6 +5,7 @@ import {CalendarDays,ChevronLeft,ChevronRight,LogIn,LogOut,RefreshCw,Truck} from
 import {DOCK_DOORS,type DockAppointmentRecord} from '@/lib/logistics-shared';
 import {indiaDate} from '@/lib/space-shared';
 import {post} from './interactive';
+import {InfoTip} from './dashboard-clarity';
 
 type CalendarBooking={key:string;facility:string;facilityName:string;company:string;start:string;end:string;appointmentDate?:string;time?:string;status:string;positionCodes?:string[]};
 type CalendarSlot={key:string;facility:string;date:string;time:string;capacity:number;published?:boolean};
@@ -42,7 +43,7 @@ export function BookingCalendar({warehouses,bookings,slots,blocks}:{warehouses:{
 
   return <div className="warehouse-admin-page">
     <div className="panel layout-toolbar">
-      <div><span className="kicker">Warehouse schedule</span><h2><CalendarDays size={18}/> Booking &amp; receiving calendar</h2><p>Track confirmed bookings, inbound receiving slots, maintenance blocks, and admin reservations.</p></div>
+      <div><span className="kicker">Warehouse schedule</span><h2><CalendarDays size={18}/> Booking &amp; receiving calendar <InfoTip label="Daily Traffic Coordination" what="Combines active storage leases, receiving appointment slots, and maintenance blocks by calendar day." why="Click any date cell to inspect exact arrivals and prevent overloading dock crews."/></h2><p>Track confirmed bookings, inbound receiving slots, maintenance blocks, and admin reservations.</p></div>
       <div className="actions" style={{flexWrap:'wrap',gap:8}}>
         <select aria-label="Filter warehouse" value={facility} onChange={e=>setFacility(e.target.value)} style={{width:'auto',minWidth:180}}>
           <option value="">All warehouses</option>
@@ -142,7 +143,7 @@ export function DockTimelineBoard({
     <div className="layout-toolbar">
       <div>
         <span className="kicker"><Truck size={13}/> Dock Door Scheduler (08:00–20:00 IST)</span>
-        <h3>Daily Dock Timeline View</h3>
+        <h3>Daily Dock Timeline View <InfoTip label="Loading Dock Door Lanes" what="Tracks hourly inbound and outbound truck reservations across Dock 1 through Dock 4." why="Check vehicles In and Out in real time so arriving trucks never collide on the same loading door."/></h3>
       </div>
       <div className="actions" style={{flexWrap:'wrap',gap:8}}>
         {warehouses.length>1&&<select aria-label="Dock warehouse" value={warehouse} onChange={e=>{const next=e.target.value;setWarehouse(next);void reload(next,date);}} style={{width:'auto',minWidth:180}}>

@@ -378,7 +378,7 @@ export async function confirmPayment(payment:RecordData,eventId?:string) {
     const invoice={number:record.mapped?receipt.replace('ZR-','ZI-'):undefined,lines:record.lines,subtotal:record.subtotal,discount:record.discount,tax:record.tax,shipping:record.shipping,
       deposit:record.deposit,total:record.total,facilityName:record.facilityName,positionCodes:record.positionCodes,start:record.start,end:record.end,razorpayPaymentId:payment.id,
       merchant:seller?.brand,merchantAddress:seller?.address,merchantGST:seller?.gst,customer:record.company,customerGST:record.gst};
-    const entry=await save(client,'payment',payment.id,{reference,receipt,eventId,razorpayPaymentId:payment.id,razorpayOrderId:payment.order_id,method:payment.method??'razorpay',amount:payment.amount,status:'captured',currency:'INR',paidAt:at,
+    const entry=await save(client,'payment',payment.id,{reference,receipt,eventId,workspaceId:record.workspaceId,razorpayPaymentId:payment.id,razorpayOrderId:payment.order_id,method:payment.method??'razorpay',amount:payment.amount,status:'captured',currency:'INR',paidAt:at,
       invoice,refunded:0},record.ownerId);
     await save(client,'notification',receipt,{reference,title:status==='resolution'?'Payment needs review':'Payment confirmed',message:note||'Your confirmation and receipt are available in your account.',phone:record.whatsappConsent?record.phone:undefined,status:'pending'},record.ownerId);
     if(record.ownerId)void trackUserEventServer(record.ownerId,'payment_completed',{reference,amount:payment.amount,receipt,razorpayPaymentId:payment.id});

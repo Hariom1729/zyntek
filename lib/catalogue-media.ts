@@ -90,12 +90,18 @@ export function dedupeServiceVisuals(items:Row[],assets:Map<string,Visual>,usedS
   const used=new Set<string>(usedSrcs);
   const resolved=new Array<Visual|undefined>(items.length);
 
-  // Pass 1: lock custom CMS images and unique direct keyword matches first
+  // Pass 1: lock custom CMS images, explicit unique fallbackMedia, and unique direct keyword matches first
   items.forEach((item,idx)=>{
     const hasCustom=!!item.thumbnailMedia||(Array.isArray(item.media)?item.media.length>0:!!item.media);
     if(hasCustom) {
       resolved[idx]=item.thumbnail;
       if(item.thumbnail?.src) used.add(item.thumbnail.src);
+      return;
+    }
+    const explicitFallback=resolvedVisual(assets,item.fallbackMedia);
+    if(explicitFallback&&!used.has(explicitFallback.src)) {
+      resolved[idx]=explicitFallback;
+      used.add(explicitFallback.src);
       return;
     }
     const slugMatch=themePhoto(assets,`${item.title??''} ${item.key??''}`,servicePhotos);
@@ -106,7 +112,7 @@ export function dedupeServiceVisuals(items:Row[],assets:Map<string,Visual>,usedS
   });
 
   const allStock=[...assets.entries()]
-    .filter(([k])=>k.startsWith('stock-'))
+    .filter(([k])=>k.startsWith('stock-')||k.startsWith('unique-service-'))
     .map(([,v])=>v);
 
   // Pass 2: assign domain-matched fallbacks only for any remaining colliding items

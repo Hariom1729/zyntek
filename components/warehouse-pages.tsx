@@ -13,7 +13,9 @@ import {visuals} from '@/lib/visuals';
 import {AnimatedChart,OperationsShell,PremiumMetricCard} from './operations';
 import {PageIntro} from './public';
 import {BookingRecord,Denied} from './dashboard';
-import {EmptyState,ImageFrame,ScrollReveal} from './cinematic';
+import {EmptyState,ImageFrame} from './cinematic';
+import {AnimatedCard,AnimatedCardBadge} from './animated-card';
+import {CurtainImage,SpotlightCard,SpotlightCardGroup} from './motion-primitives';
 import {BookingJourneyStepper,FloorAreas,FloorCanvas,SpaceMapPicker,StorageLocationPreview} from './warehouse-map';
 import {SpaceCheckout,WarehouseCancel} from './space-checkout';
 import {AvailabilityOps,BookingSpaceActions,AsnReceivingOps,GateVerificationPanel,AdminChannelSyncPanel} from './warehouse-ops';
@@ -26,6 +28,8 @@ import {LayoutBuilder} from './layout-builder';
 import {WarehousePricingManager} from './warehouse-pricing';
 import {SpaceCalculator} from './space-calculator';
 import {LiveCapacityBar} from './live-capacity-bar';
+import {HubNetworkMap} from './hub-network-map';
+import {InfoTip} from './dashboard-clarity';
 
 type Identity={id:string;name:string;email:string;role:string};
 type Query=Record<string,string|undefined>;
@@ -40,15 +44,20 @@ export async function WarehouseDirectory({facilities,booking=false,query={}}:{fa
   return <><PageIntro label="Warehouse network" title={booking?'Book warehouse space':'Warehouses'}
     description="Choose a facility, check dates and see exactly which positions are available before you book."/>
     <section className="shell section">
+      {!booking&&<div style={{marginBottom:42}}><HubNetworkMap facilities={facilities.map(({key,title})=>({key,title,mapped:true}))}/></div>}
       {booking&&<div style={{marginBottom:20}}><BookingJourneyStepper currentStep={1}/></div>}
       {booking&&facilities.length>0&&<div style={{marginBottom:24}}><SpaceCalculator facilities={facilities.map(f=>({key:f.key,title:f.title}))}/></div>}
-      {facilities.length?<div className="warehouse-directory">{facilities.map(facility=><article className="service-card layer-interactive" key={facility.key}>
-        <div className="directory-photo"><ImageFrame image={assets.get(facility.media)??visuals.hero} sizes="(max-width: 650px) 100vw, 400px"/></div>
-        <div><h3>{facility.title}</h3>{facility.preview&&<p className="warehouse-preview-label">Local interactive preview. No real storage or payment.</p>}<p>{facility.description??'Check storage options on the published floor plan.'}</p>
+      {facilities.length?<SpotlightCardGroup className="warehouse-directory">{facilities.map(facility=><SpotlightCard className="service-card image-card warehouse-facility-card" key={facility.key}>
+        <div className="directory-photo">
+          <CurtainImage aspectRatio="16 / 10" overlay={<AnimatedCardBadge className="image-card-icon" aria-hidden="true"><Warehouse size={17}/></AnimatedCardBadge>}>
+            <ImageFrame image={assets.get(facility.media)??visuals.hero} sizes="(max-width: 650px) 100vw, 400px"/>
+          </CurtainImage>
+        </div>
+        <div className="image-card-body"><h3>{facility.title}</h3>{facility.preview&&<p className="warehouse-preview-label">Local interactive preview. No real storage or payment.</p>}<p className="service-card-desc">{facility.description??'Check storage options on the published floor plan.'}</p>
           {facility.openingHours&&<p className="muted">Hours: {facility.openingHours} IST</p>}
           <LiveCapacityBar warehouse={facility.key} compact/>
-          <div className="actions"><Link className="button small" href={bookingHref(facility.key,query)}>Select warehouse &amp; map <ArrowUpRight size={15}/></Link>
-            {!booking&&<Link className="text-link" href={'/warehouses/'+facility.key}>Facility details</Link>}</div></div></article>)}</div>:
+          <div className="actions card-actions"><Link className="button small" href={bookingHref(facility.key,query)}>Select warehouse &amp; map <ArrowUpRight size={15}/></Link>
+            {!booking&&<Link className="text-link animated-link cta-learn-more" href={'/warehouses/'+facility.key}><span>Facility details</span> <ArrowUpRight size={15}/></Link>}</div></div></SpotlightCard>)}</SpotlightCardGroup>:
         <EmptyState title="No warehouse layouts are open yet" description="Send your storage requirements and the team can follow up." image={visuals.hero} action={<Link className="button secondary" href="/warehouse-booking?legacy=1">Book or send a storage enquiry</Link>}/>}
       {booking&&<Link className="text-link" href="/warehouse-booking?legacy=1">Request another warehouse or custom storage <ArrowUpRight size={16}/></Link>}
     </section></>;
@@ -62,14 +71,14 @@ export async function WarehousePublic({path,query,current}:{path:string[];query:
     const assets=await publicMedia();
     const image=assets.get(facility.galleryMedia?.[0])??(design.background?assets.get(design.background):undefined)??visuals.hero;
     return <><PageIntro label="Warehouse network" title={facility.title} description={facility.description}/><section className="shell section two-col warehouse-detail-public">
-      <div className="directory-photo"><ImageFrame image={image} sizes="(max-width: 700px) 100vw, 45vw"/></div>
-      <div className="panel form"><span className="service-icon"><Warehouse size={21}/></span><h2>Warehouse information</h2>
+      <div className="directory-photo"><CurtainImage aspectRatio="16 / 10" immediate><ImageFrame image={image} sizes="(max-width: 700px) 100vw, 45vw"/></CurtainImage></div>
+      <AnimatedCard as="div" disableParallax className="panel form"><AnimatedCardBadge className="service-icon"><Warehouse size={21}/></AnimatedCardBadge><h2>Warehouse information</h2>
         {facility.previewOnly&&<p className="warehouse-preview-label">Illustrative floor plan. No real storage or payment is offered.</p>}
         <p>{facility.restrictions||'Ask the warehouse team about permitted items.'}</p>
         {facility.openingHours&&<p>Receiving hours: {facility.openingHours} IST</p>}{facility.contact&&<p>Warehouse contact: {facility.contact}</p>}
         <p>{design.units.filter(unit=>unit.state==='open').length} bookable positions on the floor plan.</p>
         <Link href={bookingHref(id)} className="button">Check dates and positions <ArrowUpRight size={16}/></Link>
-      </div></section></>;
+      </AnimatedCard></section></>;
   }
   if(!id)return <WarehouseDirectory facilities={await mappedFacilities()} query={query} booking/>;
   if(id==='checkout'&&!view) {
@@ -103,7 +112,7 @@ export async function WarehousePublic({path,query,current}:{path:string[];query:
     ]);
     return <><PageIntro label="Warehouse booking" title={confirmed?'Booking confirmed':'Warehouse booking status'} description={confirmed?'Keep the confirmation handy for your receiving appointment.':booking.note}/><section className="shell section">
       <div style={{marginBottom:20}}><BookingJourneyStepper currentStep={10}/></div>
-      <ScrollReveal className="receipt-sheet panel"><div className="record-title"><div><span className="kicker">{booking.key}</span><h2>{booking.name} · {booking.facilityName}</h2></div>
+      <AnimatedCard as="div" interactive={false} disableParallax className="receipt-sheet panel"><div className="record-title"><div><span className="kicker">{booking.key}</span><h2>{booking.name} · {booking.facilityName}</h2></div>
         <span data-status={confirmed?'paid':booking.status} className={'status '+(confirmed?'positive':'')}>{confirmed?'Paid':booking.status.replaceAll('_',' ')}</span></div>
         {booking.razorpayPaymentId&&<p className="muted" style={{fontVariantNumeric:'tabular-nums'}}>Razorpay Payment ID: <strong>{booking.razorpayPaymentId}</strong>{booking.receipt?' · Receipt '+booking.receipt:''}</p>}
         <BookingRecord row={booking} confirmationPage/>
@@ -115,7 +124,7 @@ export async function WarehousePublic({path,query,current}:{path:string[];query:
           <Link href="/account/bookings" className="text-link">Your bookings <ArrowUpRight size={16}/></Link>
         </div>{confirmed&&booking.facilityContact&&<p>Warehouse contact: {booking.facilityContact}</p>}
         {confirmed&&booking.received===undefined&&booking.status!=='completed'&&<WarehouseCancel warehouse={booking.facility} reference={booking.key}/>}
-      </ScrollReveal>
+      </AnimatedCard>
     </section></>;
   }
   if(view!=='map')notFound();
@@ -176,15 +185,15 @@ async function WarehouseOverview({facility,layout,states,capacity,finance,bookke
   const recentActivity=audits.filter(row=>row.reference===id||bookings.some(b=>b.key===row.booking)).slice(0,6);
   const previewScale=Math.min(1,310/Math.max(1,layout.width));
   const metrics=[
-    ['Occupancy today',counts.occupancy,`${counts.used} of ${counts.capacity} occupied`],
-    ['Available today',counts.available,`${counts.maintenance} under maintenance`],
-    ['Confirmed bookings',confirmed.length,`${activeHolds.length} live hold(s)`],
-    ['Net revenue',finance?inr(revenue):'—',`${customerIds.length} active customer(s)`],
+    ['Occupancy today',counts.occupancy,`${counts.used} of ${counts.capacity} occupied`,'admin.kpi.occupancy'],
+    ['Available today',counts.available,`${counts.maintenance} under maintenance`,'admin.wh.states'],
+    ['Confirmed bookings',confirmed.length,`${activeHolds.length} live hold(s)`,'admin.kpi.bookings'],
+    ['Net revenue',finance?inr(revenue):'—',`${customerIds.length} active customer(s)`,'admin.kpi.netRevenue'],
   ] as const;
   return <div className="warehouse-admin-page">
-    <div className="metric-cards">{metrics.map(([label,value,sub])=><article className="panel ops-kpi-card" key={label}><span className="kicker">{label}</span><strong>{value}</strong><small className="muted">{sub}</small></article>)}</div>
+    <div className="metric-cards">{metrics.map(([label,value,sub,tipKey])=><article className="panel ops-kpi-card" key={label}><span className="kicker kpi-label-inline">{label} <InfoTip tipKey={tipKey}/></span><strong>{value}</strong><small className="muted">{sub}</small></article>)}</div>
     <div className="chart-grid">
-      <PremiumMetricCard title="Live warehouse map preview" icon={<Grid3X3 size={18}/>}>
+      <PremiumMetricCard title="Live warehouse map preview" icon={<Grid3X3 size={18}/>} tipKey="admin.wh.states">
         <div className="mini-map-preview" style={{height:Math.round(layout.height*previewScale)+4,overflowX:'auto',overflowY:'hidden',position:'relative',borderRadius:10,border:'1px solid var(--ops-border,var(--layer-edge))',background:'var(--layer-canvas)'}}>
           <div style={{width:layout.width,height:layout.height,transform:'scale('+previewScale+')',transformOrigin:'top left',position:'relative'}}>
             {background&&<img className="floor-plan-image" src={background.src} alt={background.alt}/>}
@@ -287,6 +296,7 @@ export async function WarehouseAdmin({path,query,current,brand}:{path:string[];q
     }
     content=<><WarehouseTabs warehouse={id} view={view}/>{content}</>;
   }
-  return <OperationsShell entries={eligible} area="warehouses" title={title} brand={brand} account={current.name} noticeCount={0}>{content}</OperationsShell>;
+  const whGuideId=!id?'admin.warehouse-layout-editor':`admin.wh.${view||'overview'}`;
+  return <OperationsShell entries={eligible} area={layoutsRoot?'warehouse-layout-editor':'warehouses'} guideId={whGuideId} title={title} brand={brand} account={current.name} noticeCount={0}>{content}</OperationsShell>;
 }
 const todayValue=()=>indiaDate();

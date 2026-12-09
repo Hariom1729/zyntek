@@ -1,3 +1,5 @@
+import {SERVICE_MEDIA_KEYS} from './media-manifest';
+
 export const groups = [
   {key:'marketplace-management',anchor:'account-management',title:'Marketplace Account Management',icon:'Store',description:'Run your seller accounts with support for everyday operations, listings and account health.'},
   {key:'growth-services',anchor:'growth-services',title:'Ecommerce Growth Services',icon:'TrendingUp',description:'Improve how customers find your products and plan your next stage of marketplace growth.'},
@@ -15,20 +17,23 @@ const descriptions=[
 ];
 export const slug = (value:string) => value.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 const servicePhotoThemes = [
-  ['marketplace','ecommerce-accessories','order-desk','fashion','grocery','international'],
-  ['growth','electronics','home','listing','international','advertising','support','brand','compliance','beauty','quality','advertising'],
+  ['marketplace','home','ecommerce-accessories','fashion','grocery','international'],
+  ['growth','electronics','personal-care','listing','international','advertising','support','brand','compliance','beauty','health','advertising'],
   ['racks','inventory','order-desk','pick','pack','dispatch','returns','quality','stock','label','fulfillment'],
 ];
-export const services=names.flatMap((items,group)=>items.map((title,index)=>({
-  key:slug(title),title,group:groups[group].key,description:descriptions[group][index],
-  fullDescription:descriptions[group][index]+' ZYNTEK agrees a scope with you based on your products, current operations and business goals.',
-  audience:group===2?'Sellers who need help storing or fulfilling marketplace inventory.':'Online sellers who want support with their marketplace operations.',
-  requirements:group===2?'Share the types and quantities of goods, handling needs and expected dates.':'Share your marketplace, product categories, current setup and priorities. Keep account credentials private.',
-  benefits:group===2?['Clear responsibilities for stock and orders','Visibility into agreed warehouse tasks']:['A clear plan for the service','One point of contact for agreed operations'],
-  process:['Share your requirements','Agree the scope','Review progress with ZYNTEK'],
-  seoTitle:title,seoDescription:descriptions[group][index],priceType:'quote',cta:'Request a quote',
-  gallery:[],fallbackMedia:'stock-'+servicePhotoThemes[group][index],faqs:[],featured:[0,3,5,11].includes(index)||group===2&&[1,3,5,6,10].includes(index),published:true,sort:group*100+index,
-})));
+export const services=names.flatMap((items,group)=>items.map((title,index)=>{
+  const key=slug(title);
+  return {
+    key,title,group:groups[group].key,description:descriptions[group][index],
+    fullDescription:descriptions[group][index]+' ZYNTEK agrees a scope with you based on your products, current operations and business goals.',
+    audience:group===2?'Sellers who need help storing or fulfilling marketplace inventory.':'Online sellers who want support with their marketplace operations.',
+    requirements:group===2?'Share the types and quantities of goods, handling needs and expected dates.':'Share your marketplace, product categories, current setup and priorities. Keep account credentials private.',
+    benefits:group===2?['Clear responsibilities for stock and orders','Visibility into agreed warehouse tasks']:['A clear plan for the service','One point of contact for agreed operations'],
+    process:['Share your requirements','Agree the scope','Review progress with ZYNTEK'],
+    seoTitle:title,seoDescription:descriptions[group][index],priceType:'quote',cta:'Request a quote',
+    gallery:[],fallbackMedia:SERVICE_MEDIA_KEYS[key]??('stock-'+servicePhotoThemes[group][index]),faqs:[],featured:[0,3,5,11].includes(index)||group===2&&[1,3,5,6,10].includes(index),published:true,sort:group*100+index,
+  };
+}));
 export const settings={
   brand:'ZYNTEK',logo:'',phone:'+91 73197 70399',email:'zyntekranchi@gmail.com',address:'Ranchi, Jharkhand, India',whatsapp:'917319770399',gst:'',socials:[],
   headline:'Scale your marketplace business with smarter fulfillment.',

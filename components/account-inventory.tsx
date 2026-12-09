@@ -19,6 +19,7 @@ import {
 import {indiaDate} from '@/lib/space-shared';
 import {post} from './interactive';
 import {GatePassCard} from './gate-pass';
+import {FieldHint,InfoTip} from './dashboard-clarity';
 
 type ActiveBookingSummary={
   key:string;
@@ -281,7 +282,7 @@ export function AccountInventoryPortal({initial}:{initial:SellerOpsInitial}) {
       </div>
 
       {filteredInventory.length?<div className="table-wrap panel"><table>
-        <thead><tr><th>SKU &amp; Item</th><th>Bay Location</th><th>Batch / Expiry</th><th>Available</th><th>Reorder</th><th>Actions</th></tr></thead>
+        <thead><tr><th>SKU &amp; Item</th><th>Bay Location <InfoTip tipKey="seller.bayCode"/></th><th>Batch / Expiry <InfoTip label="Batch & Expiry" what="Lot number and shelf-life date recorded at inbound receiving." why="Helps prioritize older or expiring stock first during dispatch."/></th><th>Available <InfoTip tipKey="seller.kpi.storedUnits"/></th><th>Reorder <InfoTip tipKey="seller.reorderThreshold"/></th><th>Actions</th></tr></thead>
         <tbody>{filteredInventory.map(row=><tr key={row.id}>
           <td><strong>{row.sku}</strong><br/><small className="muted">{row.title}</small></td>
           <td><strong>{row.position}</strong><br/><small className="muted">{row.bayPath}</small></td>
@@ -341,18 +342,18 @@ export function AccountInventoryPortal({initial}:{initial:SellerOpsInitial}) {
       <form className="panel form" onSubmit={submitAsn}>
         <h3>Schedule Inbound ASN &amp; Dock Appointment</h3>
         {!data.bookings.length&&<p className="notice">You need an active confirmed warehouse booking before creating an ASN. <a className="text-link" href="/warehouse-booking">Book a bay</a></p>}
-        <div className="calc-grid">
-          <label>Active Warehouse Booking<select value={asnBookingKey} onChange={e=>setAsnBookingKey(e.target.value)}>
-            {data.bookings.map(b=><option key={b.key} value={b.key}>{b.warehouseName} · {b.key} ({b.positionCodes.join(', ')})</option>)}
-          </select></label>
-          <label>Expected arrival date<input type="date" min={indiaDate()} value={asnArrival} onChange={e=>setAsnArrival(e.target.value)} required/></label>
-          <label>Total cartons<input type="number" min={1} value={asnCartons} onChange={e=>setAsnCartons(Math.max(1,Number(e.target.value)||1))} required/></label>
-          <label>Vehicle registration<input value={asnVehicle} onChange={e=>setAsnVehicle(e.target.value.toUpperCase())} placeholder="e.g. JH01AB4521"/></label>
-          <label>AWB / LR Number<input value={asnAwb} onChange={e=>setAsnAwb(e.target.value)} placeholder="Optional courier tracking ID"/></label>
-        </div>
+          <div className="calc-grid">
+            <label>Active Warehouse Booking<select value={asnBookingKey} onChange={e=>setAsnBookingKey(e.target.value)}>
+              {data.bookings.map(b=><option key={b.key} value={b.key}>{b.warehouseName} · {b.key} ({b.positionCodes.join(', ')})</option>)}
+            </select></label>
+            <label>Expected arrival date<input type="date" min={indiaDate()} value={asnArrival} onChange={e=>setAsnArrival(e.target.value)} required/></label>
+            <label>Total cartons<input type="number" min={1} value={asnCartons} onChange={e=>setAsnCartons(Math.max(1,Number(e.target.value)||1))} required/></label>
+            <label>Vehicle registration<input value={asnVehicle} onChange={e=>setAsnVehicle(e.target.value.toUpperCase())} placeholder="e.g. JH01AB4521"/><FieldHint hintKey="vehicleNumber"/></label>
+            <label>AWB / LR Number<input value={asnAwb} onChange={e=>setAsnAwb(e.target.value)} placeholder="Optional courier tracking ID"/><FieldHint hintKey="awbNumber"/></label>
+          </div>
 
-        <div className="asn-manifest-section">
-          <div className="asn-manifest-head"><strong>SKU Manifest</strong>
+          <div className="asn-manifest-section">
+            <div className="asn-manifest-head"><strong>SKU Manifest <InfoTip label="ASN SKU Manifest" what="Itemized list of SKUs, quantities, target bays, and batch codes in your shipment." why="Lets receiving staff verify counts per SKU and place cartons into the right rack."/></strong>
             <button type="button" className="button small secondary" onClick={()=>setAsnItems(cur=>[...cur,{sku:'',title:'',expectedQty:20,cartons:2,position:selectedBooking?.positionCodes[0]??'',batchCode:'',expiryDate:''}])}>
               <Plus size={14}/> Add SKU row
             </button>
@@ -411,7 +412,7 @@ export function AccountInventoryPortal({initial}:{initial:SellerOpsInitial}) {
 
     {tab==='sync'&&<div className="seller-ops-panel">
       <form className="panel form" onSubmit={submitChannelSync}>
-        <h3>Marketplace Inventory &amp; Order Sync</h3>
+        <h3>Marketplace Inventory &amp; Order Sync <InfoTip tipKey="seller.channelSync"/></h3>
         <p className="muted">Import marketplace order CSVs or point channel webhooks to deduct dispatched SKUs and drive 30-day velocity restock forecasts.</p>
         <div className="calc-grid">
           <label>Marketplace channel<select value={syncChannel} onChange={e=>setSyncChannel(e.target.value as MarketplaceChannel)}>
@@ -427,6 +428,7 @@ export function AccountInventoryPortal({initial}:{initial:SellerOpsInitial}) {
         </div>
         <label>CSV data (<code>sku,quantity,order_id,order_date</code>)
           <textarea rows={4} value={syncCsv} onChange={e=>setSyncCsv(e.target.value)} placeholder={'sku,quantity,order_id,order_date\nSKU-104,5,ORD-8821,2026-12-09'}/>
+          <FieldHint hintKey="channelCsv"/>
         </label>
         <div className="actions">
           <button type="submit" className="button" disabled={busy}><Upload size={15}/> {busy?'Syncing…':'Sync Orders & Deduct Stock'}</button>

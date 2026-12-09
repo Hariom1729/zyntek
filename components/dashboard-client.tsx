@@ -3,6 +3,7 @@ import {useState} from 'react';
 import {editable,fieldLabel,options} from '@/lib/admin-config';
 import {assistantName} from '@/lib/assistant-language';
 import {post,Status,useJob,money} from './interactive';
+import {FieldHint,InfoTip} from './dashboard-clarity';
 type Data=Record<string,any>;
 const stringLists=new Set(['benefits','process','gallery','tags','platforms','steps','suggestions','knowledge','keywords','blockedDates','permissions']);
 const longFields=new Set(['description','fullDescription','body','about','answer','quote','arrival','terms','restrictions','notes','reply','welcome','requirements','audience','specifications','shippingInfo','returnInfo']);
@@ -48,8 +49,14 @@ export function AdminEditor({kind,row,area,facilities=[]}:{kind:string;row?:Data
       const key=id.trim()||String(data.title??'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
       await post('admin/'+kind,{key,data});location.assign('/admin/'+area+'?saved=1');
     });
-  }}><h3>{row?'Edit '+(row.title??row.key):'Create record'}</h3>
-    {!singleton&&<label>{kind==='coupon'?'Coupon code':kind==='seo'?'Page path':'Record key / URL slug'}<input value={id} onChange={e=>setId(e.target.value)} readOnly={!!row} required={['coupon','seo','role'].includes(kind)}/></label>}
+  }}><h3>{row?'Edit '+(row.title??row.key):'Create record'} <InfoTip tipKey="admin.cc.liveEdit"/></h3>
+    {!singleton&&<label>{kind==='coupon'?'Coupon code':kind==='seo'?'Page path':'Record key / URL slug'}<input value={id} onChange={e=>setId(e.target.value)} readOnly={!!row} required={['coupon','seo','role'].includes(kind)}/>
+      <FieldHint
+        what={kind==='coupon'?'Uppercase promo code customers enter at checkout.':kind==='seo'?'Exact public URL path starting with /.':'URL-friendly identifier used in page links.'}
+        why={row?'Locked after creation so existing links and bookmarks never break.':'Determines the permanent address or lookup code for this record.'}
+        example={kind==='coupon'?'MONSOON15':kind==='seo'?'/warehouses':'amazon-account-management'}
+      />
+    </label>}
     <div className="editor-grid">{fieldEntries.map(([field,defaultValue])=>{
       const displayName=kind==='chatbot'&&field==='name';
       const initial=displayName?assistantName(row?.name):row?.[field]??defaultValue, choices=options[kind+'.'+field];

@@ -6,6 +6,7 @@ import {SELLER_STATUS_LABEL,type SellerProfileDto} from '@/lib/portal-shared';
 import type {AsnRecord} from '@/lib/logistics-shared';
 import {money,post} from './interactive';
 import {AsnReceivingOps,GateVerificationPanel} from './warehouse-ops';
+import {FieldHint,InfoTip} from './dashboard-clarity';
 
 type AdminSellerRow=SellerProfileDto&{
   userName:string;
@@ -116,9 +117,9 @@ export function AdminVerificationCenter({
 
   return <div className="portal-grid">
     <div className="metric-cards">
-      <article className="panel ops-kpi-card"><span className="kicker">Pending KYC Reviews</span><strong>{pendingKycCount}</strong><small className="muted">{sellers.filter(s=>s.verificationStatus==='VERIFIED').length} verified sellers</small></article>
-      <article className="panel ops-kpi-card"><span className="kicker">Inbound ASNs</span><strong>{initial.asns.filter(a=>a.status!=='RECEIVED').length}</strong><small className="muted">{initial.asns.length} total shipments</small></article>
-      <article className="panel ops-kpi-card"><span className="kicker">Pending Reconciliation</span><strong>{pending.length}</strong><small className="muted">{initial.payments.length} captured payments</small></article>
+      <article className="panel ops-kpi-card"><span className="kicker kpi-label-inline">Pending KYC Reviews <InfoTip tipKey="admin.verif.kycCheck"/></span><strong>{pendingKycCount}</strong><small className="muted">{sellers.filter(s=>s.verificationStatus==='VERIFIED').length} verified sellers</small></article>
+      <article className="panel ops-kpi-card"><span className="kicker kpi-label-inline">Inbound ASNs <InfoTip tipKey="seller.kpi.pendingAsns"/></span><strong>{initial.asns.filter(a=>a.status!=='RECEIVED').length}</strong><small className="muted">{initial.asns.length} total shipments</small></article>
+      <article className="panel ops-kpi-card"><span className="kicker kpi-label-inline">Pending Reconciliation <InfoTip tipKey="admin.verif.reconcile"/></span><strong>{pending.length}</strong><small className="muted">{initial.payments.length} captured payments</small></article>
     </div>
 
     <div className="seller-ops-tabs" role="tablist" aria-label="Admin verification workflows">
@@ -169,6 +170,7 @@ export function AdminVerificationCenter({
             <button type="button" className="button small secondary" disabled={busy===s.userId} onClick={()=>void handleSellerAction(s.userId,'SUSPEND')}>
               Suspend
             </button>
+            <InfoTip tipKey="admin.verif.kycCheck"/>
           </div>
         </div>
       </article>)}
@@ -204,7 +206,7 @@ export function AdminVerificationCenter({
       </section>
 
       {reconcileTarget&&<form className="panel form" onSubmit={submitReconcile}>
-        <div className="ops-modal-head"><h3>Manual Payment Reconciliation · {reconcileTarget.key}</h3>
+        <div className="ops-modal-head"><h3>Manual Payment Reconciliation · {reconcileTarget.key} <InfoTip tipKey="admin.verif.reconcile"/></h3>
           <button type="button" className="button small secondary" onClick={()=>setReconcileTarget(null)}>Cancel</button></div>
         <div className="calc-grid">
           <label>Target Status<select value={reconcileStatus} onChange={e=>setReconcileStatus(e.target.value as 'confirmed'|'paid'|'cancelled')}>
@@ -212,9 +214,9 @@ export function AdminVerificationCenter({
             <option value="paid">paid (Order)</option>
             <option value="cancelled">cancelled</option>
           </select></label>
-          <label>Razorpay Payment ID (optional)<input value={reconcilePaymentRef} onChange={e=>setReconcilePaymentRef(e.target.value)} placeholder="pay_..."/></label>
+          <label>Razorpay Payment ID (optional)<input value={reconcilePaymentRef} onChange={e=>setReconcilePaymentRef(e.target.value)} placeholder="pay_..."/><FieldHint hintKey="razorpayPaymentId"/></label>
         </div>
-        <label>Mandatory Audit Reason<input required minLength={3} value={reconcileNote} onChange={e=>setReconcileNote(e.target.value)} placeholder="e.g. Verified UTR / Razorpay dashboard capture"/></label>
+        <label>Mandatory Audit Reason<input required minLength={3} value={reconcileNote} onChange={e=>setReconcileNote(e.target.value)} placeholder="e.g. Verified UTR / Razorpay dashboard capture"/><FieldHint hintKey="reconcileReason"/></label>
         <button type="submit" className="button small" disabled={busy===reconcileTarget.key}>Confirm &amp; Log Audit</button>
       </form>}
 

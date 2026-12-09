@@ -13,6 +13,7 @@ import {indiaDate,inr,iso,asDate,statusLabel,typeLabel} from '@/lib/space-shared
 import {FloorAreas,FloorCanvas,PositionLegend,useLiveSpaces} from './warehouse-map';
 import {post,Status,useJob} from './interactive';
 import type {Visual} from '@/lib/visuals';
+import {FieldHint,InfoTip} from './dashboard-clarity';
 type Row=Record<string,any>;
 const future=(days:number)=>iso(new Date(asDate(indiaDate()).getTime()+days*86400_000));
 export function AvailabilityOps({warehouse,layout,states,version,start,end,blocks,holds=[],bookings=[],background}:{warehouse:string;layout:Layout;states:Record<string,UnitState>;version:number;start:string;end:string;blocks:Row[];holds?:Row[];bookings?:Row[];background?:Visual}) {
@@ -23,7 +24,7 @@ export function AvailabilityOps({warehouse,layout,states,version,start,end,block
   function toggle(code:string){setSelected(rows=>rows.includes(code)?rows.filter(value=>value!==code):[...rows,code]);}
   return <div className="warehouse-admin-page">
     <form className="filter-bar panel"><label>Availability from<input name="start" defaultValue={start} type="date" required/></label><label>Through (exclusive)<input name="end" defaultValue={end} type="date" required/></label><button className="button secondary">Show availability</button></form>
-    <div className="layout-editor-grid"><div className="panel editor-canvas"><div className="space-map-heading"><h2>Published warehouse availability</h2><span className={'live-map-status '+(live.connection==='Live'?'connected':'')}>{live.connection}</span></div><PositionLegend/>
+    <div className="layout-editor-grid"><div className="panel editor-canvas"><div className="space-map-heading"><h2>Published warehouse availability <InfoTip tipKey="admin.wh.states"/></h2><span className={'live-map-status '+(live.connection==='Live'?'connected':'')}>{live.connection}</span></div><PositionLegend/>
       {live.snapshot?.version!==version&&<p className="notice">The layout changed. <button type="button" className="text-link" onClick={()=>location.reload()}>Reload map</button></p>}
       <FloorCanvas layout={layout} background={background}><FloorAreas layout={layout}/>{layout.units.map(unit=><button key={unit.code} type="button" data-map-item aria-pressed={selectedSet.has(unit.code)}
         aria-label={unit.code+' · '+statusLabel[statusFor(unit.code)]} style={{left:unit.x,top:unit.y,width:unit.w,height:unit.h,transform:'rotate('+unit.rotation+'deg)'}}
@@ -39,7 +40,7 @@ export function AvailabilityOps({warehouse,layout,states,version,start,end,block
         <button className="button" disabled={!selected.length||job.busy}>Save date block</button><Status job={job}/>
       </form></div>
     <div className="chart-grid">
-      <section className="panel"><h3>Active temporary holds</h3>{!holds.length?<p className="muted">No active holds on this warehouse.</p>:
+      <section className="panel"><h3>Active temporary holds <InfoTip label="10-Minute Checkout Holds" what="Bays temporarily locked while a customer reviews checkout or pays via Razorpay." why="Prevents double-booking during payment; automatically releases if unpaid when the timer expires."/></h3>{!holds.length?<p className="muted">No active holds on this warehouse.</p>:
         <div className="table-wrap"><table><thead><tr><th>Customer</th><th>Positions</th><th>Dates</th><th>Expires</th></tr></thead><tbody>
           {holds.map(h=><tr key={h.id}><td>{h.customerName} <small>{h.customerEmail}</small></td><td>{(h.selection?.codes??[]).join(', ')}</td><td>{h.start} to {h.end}</td><td>{new Date(h.expiresAt).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})} IST</td></tr>)}
         </tbody></table></div>}</section>
@@ -148,7 +149,7 @@ export function AsnReceivingOps({warehouse,initialAsns}:{warehouse:string;initia
   }
 
   return <section className="panel">
-    <div className="ops-section-head"><div><span className="kicker">Inbound Dock Receiving</span><h3>Advance Shipping Notices ({asns.length})</h3></div></div>
+    <div className="ops-section-head"><div><span className="kicker">Inbound Dock Receiving</span><h3>Advance Shipping Notices ({asns.length}) <InfoTip label="ASN Dock Verification" what="Confirms arrived carton counts per SKU against the seller’s scheduled shipment notice." why="Clicking Confirm Receive atomically adds verified quantities into the seller’s assigned bay inventory."/></h3></div></div>
     {notice&&<p className="notice" role="status">{notice}</p>}
     {error&&<p className="form-error" role="alert">{error}</p>}
     {!asns.length?<p className="muted">No ASNs scheduled for this facility yet.</p>:
@@ -223,12 +224,13 @@ export function GateVerificationPanel() {
 
   return <section className="panel form">
     <span className="kicker"><QrCode size={13}/> Security Gate Verification</span>
-    <h3>Verify QR Gate Pass or Reference</h3>
+    <h3>Verify QR Gate Pass or Reference <InfoTip tipKey="seller.qrGatePass"/></h3>
     <p className="muted">Paste a signed <code>ZGP1...</code> QR payload or enter a Booking / ASN / Dock reference ID (e.g. <code>ZB-...</code>, <code>ASN-...</code>, <code>DK-...</code>).</p>
     <form className="gate-verify-form" onSubmit={verify}>
       <input required value={token} onChange={e=>setToken(e.target.value)} placeholder="Scan ZGP1... pass token or type reference ID"/>
       <button type="submit" className="button small" disabled={busy}>{busy?'Verifying…':'Verify Pass'}</button>
     </form>
+    <FieldHint what="Accepts HMAC-signed ZGP1... tokens or direct ZB-..., ASN-..., and DK-... codes." why="Confirms cryptographic validity and checks that the pass is within its authorized date/dock window."/>
     {error&&<p className="form-error" role="alert">{error}</p>}
     {result&&<div className={'gate-verify-result is-'+result.status} role="status">
       <div className="gate-verify-head">

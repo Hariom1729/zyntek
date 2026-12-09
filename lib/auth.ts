@@ -25,6 +25,7 @@ export async function user() {
     name,
     email,
     role,
+    activeWorkspaceId:session.activeWorkspaceId??null,
     emailVerifiedAt:emailVerifiedAt?emailVerifiedAt.toISOString():null,
     phoneVerifiedAt:phoneVerifiedAt?phoneVerifiedAt.toISOString():null,
   };
@@ -103,6 +104,28 @@ export async function signIn(email:string,password:string,registerInput?:Registe
             verificationStatus:cleanGstin?'PENDING_REVIEW':'UNVERIFIED',
           },
         });
+        const baseSlug=(reg.businessName?.trim()||reg.name||'seller')
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g,'-')
+          .replace(/^-|-$/g,'')
+          .slice(0,36)||'seller';
+        const ws=await tx.workspace.create({
+          data:{
+            name:reg.businessName?.trim()||reg.name,
+            slug:`${baseSlug}-${createdUser.id.slice(0,6)}`,
+            gstin:cleanGstin,
+            billingEmail:address,
+            createdByUserId:createdUser.id,
+          },
+        });
+        await tx.workspaceMember.create({
+          data:{
+            workspaceId:ws.id,
+            userId:createdUser.id,
+            role:'SELLER_OWNER',
+            status:'ACTIVE',
+          },
+        });
       }
       return createdUser;
     })
@@ -111,13 +134,25 @@ export async function signIn(email:string,password:string,registerInput?:Registe
     throw new Problem('Check your email and password.',401);
   }
   if(!account) throw new Problem('Check your email and password.',401);
+  const firstMembership=await db.workspaceMember.findFirst({
+    where:{userId:account.id,status:'ACTIVE'},
+    orderBy:{createdAt:'asc'},
+    select:{workspaceId:true},
+  });
   const jar=await cookies();
   const previous=jar.get(sessionName)?.value;
   if(previous) await db.session.deleteMany({where:{tokenHash:sha(previous)}});
   const token=randomBytes(32).toString('hex'),expiresAt=new Date(Date.now()+7*86400_000);
-  await db.session.create({data:{tokenHash:sha(token),userId:account.id,expiresAt}});
+  await db.session.create({
+    data:{
+      tokenHash:sha(token),
+      userId:account.id,
+      activeWorkspaceId:firstMembership?.workspaceId??null,
+      expiresAt,
+    },
+  });
   jar.set(sessionName,token,{httpOnly:true,sameSite:'lax',secure:(process.env.APP_URL??'').startsWith('https:'),path:'/',expires:expiresAt});
-  return {role:account.role,home:homePathForRole(account.role)};
+  return {role:account.role,home:homePathForRole(account.role),activeWorkspaceId:firstMembership?.workspaceId??null};
 }
 export async function signOut() {
   const jar=await cookies(), token=jar.get(sessionName)?.value;

@@ -3,6 +3,7 @@
 import {useState,type ReactNode} from 'react';
 import type {Visual} from '@/lib/visuals';
 import {ImageGallery} from './cinematic';
+import {AnimatedCard} from './animated-card';
 import {CartAdd} from './interactive';
 
 type Variant={key:string;title:string;stock:number;sku:string;price?:number;image?:Visual};
@@ -16,12 +17,12 @@ export function ProductDetail({product,images,variants,minimum,price,checkout,qu
   const gallery=image?[image,...images.filter(photo=>photo.src!==image.src)]:images;
   return <section className="shell section two-col product-detail">
     <ImageGallery product images={gallery} key={image?.src??'default'}/>
-    <div className="prose purchase-panel">
+    <AnimatedCard as="div" interactive={false} disableParallax className="prose purchase-panel">
       {children}
       <div className="actions">
         {checkout&&price!=null?<CartAdd product={product} variants={variants} minimum={minimum} basePrice={price} detail initialVariant={initialVariant} onVariantChange={setVariant}/>:
           quote&&<div className="catalogue-purchase">{quote}</div>}
       </div>
-    </div>
+    </AnimatedCard>
   </section>;
 }

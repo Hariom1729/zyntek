@@ -351,18 +351,27 @@ export async function submitSellerKyc(actor:Actor,raw:unknown) {
   return serializeSellerProfile(updated);
 }
 
-export async function getSellerHubData(userId:string) {
-  const [account,sellerProfile,overview,asns,dispatches,docks,bookings,payments]=await Promise.all([
-    db.user.findUnique({where:{id:userId},select:{id:true,name:true,email:true,role:true,emailVerifiedAt:true,phoneVerifiedAt:true}}),
+export async function getSellerHubData(userId:string,activeWorkspaceId?:string|null) {
+  const account=await db.user.findUnique({where:{id:userId},select:{id:true,name:true,email:true,role:true,emailVerifiedAt:true,phoneVerifiedAt:true}});
+  if(!account)throw new Problem('Seller account not found.',404);
+  let targetWorkspaceId=activeWorkspaceId??null;
+  if(!targetWorkspaceId) {
+    const firstMem=await db.workspaceMember.findFirst({where:{userId,status:'ACTIVE'},orderBy:{createdAt:'asc'},select:{workspaceId:true}});
+    targetWorkspaceId=firstMem?.workspaceId??null;
+  }
+  const [sellerProfile,overview,asns,dispatches,docks,allBookings,payments]=await Promise.all([
     db.sellerProfile.findUnique({where:{userId}}),
     getLogisticsOverview({ownerId:userId}),
     listAsns({ownerId:userId}),
     listDispatchRequests({ownerId:userId}),
     listDockAppointments({ownerId:userId}),
-    list('booking',db,userId),
+    list('booking'),
     list('payment',db,userId),
   ]);
-  if(!account)throw new Problem('Seller account not found.',404);
+  const bookings=allBookings.filter(b=>
+    b.reconciliationRequired!==true&&
+    (targetWorkspaceId?(b.workspaceId===targetWorkspaceId||(!b.workspaceId&&b.ownerId===userId)):b.ownerId===userId)
+  );
 
   const today=indiaDate();
   const mappedBookings=bookings

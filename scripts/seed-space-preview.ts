@@ -14,6 +14,7 @@ async function preview() {
       open:true,published:true,previewOnly:true,address:'Local demonstration only',terms:'This sample warehouse does not accept real payments or goods.',
       restrictions:'Demo facility. Do not bring goods.',arrival:'For local software testing only.',contact:'zyntekranchi@gmail.com',openingHours:'09:00–16:00',
       minDays:1,maxDays:180,dailyArrivals:8,depositPercent:30,tax:18,
+      galleryMedia:['unique-warehouse-ranchi-hub'],
       addons:[...standardAddons],
     });
     const layout:Layout={...emptyLayout,width:910,height:570,units:[],areas:[

@@ -7,6 +7,7 @@ import type {getCustomerDetail,listCustomersAndLeads} from '@/lib/crm';
 import {inr} from '@/lib/space-shared';
 import {post,Status,useJob} from './interactive';
 import {AnimatedCounter} from './cinematic';
+import {InfoTip} from './dashboard-clarity';
 
 type CrmOverviewData=Awaited<ReturnType<typeof listCustomersAndLeads>>;
 type CrmDetailData=Awaited<ReturnType<typeof getCustomerDetail>>;
@@ -154,9 +155,13 @@ export function CustomersAndLeadsDashboard({data,settings,users,initialTab='lead
     </section>:<>
       <div className="metric-cards crm-metric-cards">
         {([
-          ['Total customers',m.totalCustomers],['New leads',m.newLeads],['Contacted leads',m.contactedLeads],
-          ['Qualified leads',m.qualifiedLeads],['Converted customers',m.convertedCustomers],['Follow-ups due',m.followUpsDue],
-        ] as const).map(([label,value])=><article key={label} className="panel ops-kpi-card"><span className="kicker">{label}</span><strong><AnimatedCounter value={value}/></strong></article>)}
+          ['Total customers',m.totalCustomers,'All lead and converted customer profiles in CRM.'],
+          ['New leads',m.newLeads,'Fresh inquiries awaiting first sales outreach.'],
+          ['Contacted leads',m.contactedLeads,'Leads reached via phone, email, or WhatsApp.'],
+          ['Qualified leads',m.qualifiedLeads,'Prospects with confirmed storage or marketplace scope.'],
+          ['Converted customers',m.convertedCustomers,'Leads promoted to active paying customers.'],
+          ['Follow-ups due',m.followUpsDue,'Profiles whose scheduled follow-up date is today or overdue.'],
+        ] as const).map(([label,value,what])=><article key={label} className="panel ops-kpi-card"><span className="kicker kpi-label-inline">{label} <InfoTip label={label} what={what} why="Filter by this stage below to prioritize sales outreach."/></span><strong><AnimatedCounter value={value}/></strong></article>)}
       </div>
 
       {m.mostRequestedServices.length>0&&<section className="panel" style={{padding:'14px 18px'}}>
@@ -313,7 +318,7 @@ export function CustomerDetailView({detail,staff,canDelete}:{detail:CrmDetailDat
 
     <div className="chart-grid">
       <section className="panel form">
-        <h3>Admin notes &amp; contact log</h3>
+        <h3>Admin notes &amp; contact log <InfoTip tipKey="admin.crm.notes"/></h3>
         <div className="split">
           <label>Entry type<select value={contactKind} onChange={e=>setContactKind(e.target.value as typeof contactKind)}><option value="note">Internal note</option><option value="call">Phone call logged</option><option value="email">Email sent</option><option value="whatsapp">WhatsApp message</option></select></label>
           <label>Note / summary<input value={noteText} onChange={e=>setNoteText(e.target.value)} placeholder="Summary of call, quote sent, or next steps"/></label>
@@ -323,7 +328,7 @@ export function CustomerDetailView({detail,staff,canDelete}:{detail:CrmDetailDat
       </section>
 
       <section className="panel">
-        <h3>Customer activity timeline</h3>
+        <h3>Customer activity timeline <InfoTip label="Customer Activity Timeline" what="Chronological log of inquiries, bookings, contact events, and conversions." why="Gives any staff member full context before calling or emailing the client."/></h3>
         {customer.activities.length?<ol className="ops-activity crm-activity">{customer.activities.map(act=><li key={act.id}><span className="activity-dot"/><div><strong>{act.event.replaceAll('_',' ')}</strong><small>{act.pageUrl||act.actorEmail||''}</small></div><time>{fmtDateTime(act.createdAt)}</time></li>)}</ol>:<p className="muted">No activity tracked yet.</p>}
       </section>
     </div>

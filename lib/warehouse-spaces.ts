@@ -247,12 +247,15 @@ export async function createSpaceHold(warehouse:string,owner:string,raw:unknown,
     }
     await checkPositionAvailability(client,warehouse,input.start,input.end,units,hold?.id);
     const expiresAt=hold?.expiresAt??new Date(now.getTime()+holdDuration);
+    const activeMembership=await client.workspaceMember.findFirst({where:{userId:owner,status:'ACTIVE'},orderBy:{createdAt:'asc'},select:{workspaceId:true}});
+    const activeSess=await client.session.findFirst({where:{userId:owner,expiresAt:{gt:now}},orderBy:{expiresAt:'desc'},select:{activeWorkspaceId:true}});
+    const workspaceId=activeSess?.activeWorkspaceId??activeMembership?.workspaceId??null;
     const selection=toJson(input),start=asDate(input.start),end=asDate(input.end);
     const result=hold
-      ?await client.warehouseSpaceHold.update({where:{id:hold.id},data:{selection,start,end}})
-      :await client.warehouseSpaceHold.create({data:{warehouse,ownerId:owner,start,end,expiresAt,state:'held',selection}});
+      ?await client.warehouseSpaceHold.update({where:{id:hold.id},data:{selection,start,end,...(workspaceId&&!hold.workspaceId?{workspaceId}:{})}})
+      :await client.warehouseSpaceHold.create({data:{warehouse,ownerId:owner,workspaceId,start,end,expiresAt,state:'held',selection}});
     await client.storageAllocation.deleteMany({where:{holdId:result.id}});
-    await client.storageAllocation.createMany({data:units.map(unit=>({warehouse,position:unit.code,start,end,kind:'hold',holdId:result.id,ownerId:owner}))});
+    await client.storageAllocation.createMany({data:units.map(unit=>({warehouse,position:unit.code,start,end,kind:'hold',holdId:result.id,ownerId:owner,workspaceId}))});
     if(!hold&&!facility.previewOnly)await notify(client,owner,'Warehouse positions held',result.id,'Your selected positions are held for ten minutes.');
     if(!hold)void trackUserEventServer(owner,'booking_started',{warehouse,positions:input.codes,start:input.start,end:input.end});
     return presentHold(result);
@@ -363,11 +366,27 @@ export async function prepareSpacePayment(id:string,owner:string,raw:unknown) {
     if(!quote.size.sufficient)throw new Problem('Select enough space and weight capacity for your goods.');
     const allocations=await client.storageAllocation.findMany({where:{holdId:id,kind:'hold'}});
     if(allocations.length!==input.codes.length||input.codes.some(code=>!allocations.some(row=>row.position===code)))throw new Problem('Some positions left your hold. Choose them again.',409);
-    const slot=(await availableReceiving(facility,input.start,input.end,client)).find(row=>row.key===data.review.slot);
+    const [slotList,policyRow,wsMembership,wsSess]=await Promise.all([
+      availableReceiving(facility,input.start,input.end,client),
+      client.facilityRatePolicy.findUnique({where:{warehouse:facility.key}}),
+      client.workspaceMember.findFirst({where:{userId:owner,status:'ACTIVE'},orderBy:{createdAt:'asc'},select:{workspaceId:true}}),
+      client.session.findFirst({where:{userId:owner,expiresAt:{gt:new Date()}},orderBy:{expiresAt:'desc'},select:{activeWorkspaceId:true}}),
+    ]);
+    const slot=slotList.find(row=>row.key===data.review.slot);
     if(!slot)throw new Problem('Select an available receiving appointment before paying.',409);
+    const workspaceId=hold.workspaceId??wsSess?.activeWorkspaceId??wsMembership?.workspaceId??undefined;
+    const acceptedBillingPolicy={
+      storageBillingBasis:policyRow?.storageBillingBasis??'RESERVED',
+      palletDayRatePaise:policyRow?.palletDayRatePaise??Math.round((quote.baseAmount/Math.max(1,quote.days*quote.units.length))),
+      cartonHandlingPaise:policyRow?.cartonHandlingPaise??0,
+      orderDispatchPaise:policyRow?.orderDispatchPaise??0,
+      timezone:policyRow?.timezone??'Asia/Kolkata',
+      partialDayRule:policyRow?.partialDayRule??'CEIL_FULL_DAY',
+      acceptedAt:new Date().toISOString(),
+    };
     const reference=ref('ZB'),{token,units,...pricing}=quote;
     const record=await save(client,'booking',reference,{
-      ...data.customer,...pricing,mapped:true,spaceHold:id,facility:facility.key,facilityName:facility.title,facilityContact:facility.contact,unit:input.requirement??'mapped',
+      ...data.customer,...pricing,mapped:true,spaceHold:id,workspaceId,acceptedBillingPolicy,facility:facility.key,facilityName:facility.title,facilityContact:facility.contact,unit:input.requirement??'mapped',
       unitTitle:units.length===1?units[0].type:'Storage positions',positionCodes:input.codes,quoteUnits:units.map(unit=>({code:unit.code,zone:unit.zone,type:unit.type,capacity:unit.capacity,weight:unit.weight})),
       start:input.start,end:input.end,quantity:input.count||Math.ceil(input.requested??units.length),category:input.category,description:data.customer.instructions||input.category||'Warehouse goods',
       addons:data.review.addons,coupon:data.review.coupon,slot:slot.key,appointmentDate:slot.date,time:slot.time,
@@ -399,6 +418,16 @@ export async function acceptMappedCapture(client:Store,booking:Row,eventId?:stri
     const updated=await client.storageAllocation.updateMany({where:{holdId:hold.id,kind:'hold'},data:{kind:'booking',bookingKey:booking.key}});
     if(updated.count!==booking.positionCodes.length)throw new Error('Storage allocation count failed verification.');
     await client.warehouseSpaceHold.update({where:{id:hold.id},data:{state:'confirmed'}});
+    await client.bookingQrRef.upsert({
+      where:{bookingKey:booking.key},
+      create:{
+        token:'ZQR-'+randomUUID().replaceAll('-','').slice(0,24).toUpperCase(),
+        bookingKey:booking.key,
+        warehouse:booking.facility,
+        workspaceId:booking.workspaceId??hold.workspaceId??null,
+      },
+      update:{workspaceId:booking.workspaceId??hold.workspaceId??null},
+    });
   } catch(err:unknown) {
     const code=typeof err==='object'&&err&&'code' in err?String((err as {code?:unknown}).code):'';
     if(code==='P2002'||code==='23P01'||(err instanceof Error&&/StorageAllocation_warehouse_position_daterange_excl|23P01/i.test(err.message))){

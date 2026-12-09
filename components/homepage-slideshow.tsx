@@ -16,13 +16,13 @@ const SLIDE_EFFECTS=[
     initial:{opacity:0,x:'4.5%',y:0,scale:1,rotate:0,clipPath:'inset(0% 0% 0% 0%)'},
     animate:{opacity:1,x:0,y:0,scale:1,rotate:0,clipPath:'inset(0% 0% 0% 0%)'},
     exit:{opacity:0,x:'-3%',y:0,scale:.98,rotate:0,clipPath:'inset(0% 0% 0% 0%)'},
-    panFrom:1.05,panTo:1,
+    panFrom:1.04,panTo:1,
   },
   {
     initial:{opacity:0,x:0,y:'4.5%',scale:.97,rotate:0,clipPath:'inset(0% 0% 0% 0%)'},
     animate:{opacity:1,x:0,y:0,scale:1,rotate:0,clipPath:'inset(0% 0% 0% 0%)'},
     exit:{opacity:0,x:0,y:'-3%',scale:1.025,rotate:0,clipPath:'inset(0% 0% 0% 0%)'},
-    panFrom:1,panTo:1.045,
+    panFrom:1.04,panTo:1,
   },
   {
     initial:{opacity:0,x:'-4%',y:0,scale:1.07,rotate:0,clipPath:'inset(0% 0% 0% 0%)'},
@@ -243,6 +243,9 @@ export function HomepageSlideshow({slides,variant='gallery',active=true,covered=
       {children}
       {hasControls&&<div className="photo-hero-controls" role="group" aria-label="Slideshow controls">
         {previous}{next}
+      </div>}
+      {hasControls&&!covered&&<div className="photo-stage-progress-track" aria-hidden="true">
+        {running&&!motionReduced&&<span key={displayed.revision} className="photo-stage-progress-fill" style={{'--photo-cycle':`${SLIDE_INTERVAL_MS}ms`} as React.CSSProperties}/>}
       </div>}
     </div>
     {!hero&&<div className="photo-gallery-footer">

@@ -501,7 +501,7 @@ test('QR Gate Pass HMAC signing, GST CGST/SGST vs IGST split, CSV parsing and ve
   };
   const {restockAlerts,capacityAlerts}=computeRestockAndCapacityAlerts({
     inventory:[{
-      id:'inv-1',warehouse:'ranchi-hub',bookingKey:'ZB-TEST1',position:'B-01',ownerId:'user-1',
+      id:'inv-1',warehouse:'ranchi-hub',bookingKey:'ZB-TEST1',position:'B-01',ownerId:'user-1',workspaceId:null,reconciliationRequired:false,
       sku:'SKU-104',title:'Winter Jacket',category:null,media:null,
       received:188,returned:0,dispatched:100,damaged:0,reorder:10,batchCode:null,expiryDate:null,updatedAt:new Date(),
     }],

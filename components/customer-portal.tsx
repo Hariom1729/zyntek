@@ -1,12 +1,15 @@
 'use client';
-import {useState,type FormEvent,type ReactNode} from 'react';
+import {useEffect,useState,type FormEvent,type ReactNode} from 'react';
 import Link from 'next/link';
-import {ArrowRight,ArrowUpRight,BadgeCheck,Building2,CheckCircle2,Download,FileText,LayoutGrid,MapPin,MessageSquare,Package,ShieldCheck,ShoppingBag,Ticket,UserRound,Warehouse} from 'lucide-react';
+import {ArrowRight,ArrowUpRight,BadgeCheck,Building2,CheckCircle2,Command,Download,FileText,LayoutGrid,MapPin,Menu,MessageSquare,PanelLeftClose,ShieldCheck,ShoppingBag,Ticket,UserRound,Warehouse,X} from 'lucide-react';
 import {BUSINESS_TYPES,isAdminRole,isSellerRole,roleLabel,type SellerProfileDto} from '@/lib/portal-shared';
 import type {GatePassClientData} from '@/lib/logistics-shared';
-import {ThemeToggle} from './theme-toggle';
+import {ThemeToggle,useThemeMode} from './theme-toggle';
 import {GatePassCard} from './gate-pass';
 import {money,post,ProfileForm,SignOut} from './interactive';
+import {FieldHint,HelpModeToggle,InfoTip,PageGuideCard,SectionHeader} from './dashboard-clarity';
+import {AnimatedCard,AnimatedCardGrid} from './animated-card';
+import {RollingNumber} from './motion-primitives';
 
 type CustomerOrderRow={
   key:string;
@@ -81,15 +84,21 @@ type CustomerPortalInitial={
 };
 
 const navItems=[
-  ['','Overview',LayoutGrid],
-  ['orders','My Orders & Payments',ShoppingBag],
-  ['services','Service Requests',FileText],
-  ['support','Support Tickets',Ticket],
+  ['','Home',LayoutGrid],
+  ['orders','My Orders',ShoppingBag],
+  ['services','Service Quotes',FileText],
+  ['support','Help & Support',Ticket],
+  ['bookings','Storage Passes',Warehouse],
   ['profile','Profile & Addresses',UserRound],
-  ['bookings','Bookings & Passes',Warehouse],
 ] as const;
 
-const orderSteps=['placed','paid','packed','shipped','completed'] as const;
+const orderSteps=[
+  ['placed','Ordered'],
+  ['paid','Paid'],
+  ['packed','Packed'],
+  ['shipped','Shipped'],
+  ['completed','Delivered'],
+] as const;
 function orderStageIndex(status:string):number {
   const s=status.toLowerCase();
   if(s==='completed'||s==='delivered')return 4;
@@ -131,8 +140,24 @@ export function CustomerPortal({
   const [ticketRef,setTicketRef]=useState('');
   const [replyText,setReplyText]=useState<Record<string,string>>({});
 
+  const [collapsed,setCollapsed]=useState(false);
+  const [mobile,setMobile]=useState(false);
+  const {theme}=useThemeMode();
+  const dark=theme==='dark';
+
+  useEffect(()=>{
+    try{setCollapsed(localStorage.getItem('zyntekCustomerCollapsed')==='1');}catch{}
+  },[]);
+  useEffect(()=>{
+    if(!mobile)return;
+    const onKey=(e:KeyboardEvent)=>{if(e.key==='Escape')setMobile(false);};
+    window.addEventListener('keydown',onKey);
+    return()=>window.removeEventListener('keydown',onKey);
+  },[mobile]);
+
   const admin=isAdminRole(data.user.role);
   const seller=isSellerRole(data.user.role);
+  const initials=data.user.name.trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'CU';
 
   async function verifyContact(field:'email'|'phone') {
     setBusy(true);setError('');setNotice('');
@@ -195,124 +220,154 @@ export function CustomerPortal({
     }
   }
 
-  const pageTitle=navItems.find(([k])=>k===section)?.[1]??'Customer Portal';
+  const pageTitle=navItems.find(([k])=>k===section)?.[1]??'Home';
 
-  return <main id="main" className="portal-shell account-portal-shell">
-    <aside className="portal-sidebar">
-      <div className="portal-brand">
-        <Link href="/account"><strong>{brand}</strong><span>Customer Portal</span></Link>
+  return <main id="main" className={'ops-shell account-portal-shell'+(collapsed?' ops-collapsed':'')+(dark?' ops-dark':'')}>
+    <a href="#account-content" className="skip">Skip to My Account content</a>
+    {mobile&&<button type="button" aria-label="Close menu" className="ops-backdrop" onClick={()=>setMobile(false)}/>}
+    <aside className={'ops-sidebar'+(mobile?' mobile-open':'')}>
+      <div className="ops-brand">
+        <Link href="/account"><span className="brand-mark"><Command size={19}/></span><span>{brand}</span></Link>
+        <button type="button" className="icon-btn ops-collapse" title={collapsed?'Expand menu':'Collapse menu'}
+          aria-label={collapsed?'Expand menu':'Collapse menu'}
+          onClick={()=>{try{localStorage.setItem('zyntekCustomerCollapsed',collapsed?'0':'1');}catch{}setCollapsed(!collapsed);}}>
+          <PanelLeftClose size={17}/>
+        </button>
+        <button type="button" className="icon-btn ops-mobile-close" aria-label="Close menu" onClick={()=>setMobile(false)}><X size={18}/></button>
       </div>
-      <nav aria-label="Customer portal navigation" className="portal-nav">
-        {navItems.map(([key,label,Icon])=><Link key={key} href={'/account'+(key?'/'+key:'')}
-          className={section===key?'is-active':''} aria-current={section===key?'page':undefined}>
-          <Icon size={16} aria-hidden="true"/><span>{label}</span>
-        </Link>)}
+
+      <nav aria-label="Customer portal navigation">
+        <div className="ops-nav-group">
+          <span>My Account</span>
+          {navItems.map(([key,label,Icon])=><Link key={key} href={'/account'+(key?'/'+key:'')}
+            aria-current={section===key?'page':undefined} title={label} onClick={()=>setMobile(false)}>
+            <Icon size={17} aria-hidden="true"/><span>{label}</span>
+          </Link>)}
+        </div>
+        {(seller||admin)&&<div className="ops-nav-group">
+          <span>Switch Workspace</span>
+          {seller&&<Link href="/seller" onClick={()=>setMobile(false)}><Building2 size={17}/><span>Seller Hub</span></Link>}
+          {admin&&<Link href="/admin" onClick={()=>setMobile(false)}><ShieldCheck size={17}/><span>Admin Control</span></Link>}
+        </div>}
       </nav>
-      <div className="portal-sidebar-foot">
-        {seller&&<Link href="/seller" className="button small secondary" style={{width:'100%',justifyContent:'center'}}>Switch to Seller Hub <ArrowUpRight size={14}/></Link>}
-        {admin&&<Link href="/admin" className="button small secondary" style={{width:'100%',justifyContent:'center'}}>Open Admin Panel <ArrowUpRight size={14}/></Link>}
-        <Link href="/" className="text-link">Browse Storefront <ArrowUpRight size={14}/></Link>
+
+      <div className="ops-sidebar-footer">
+        <Link href="/">Visit website <ArrowUpRight size={15}/></Link>
       </div>
     </aside>
 
-    <div className="portal-main">
-      <header className="portal-topbar">
+    <div className="ops-main">
+      <header className="ops-topbar">
+        <button type="button" className="icon-btn ops-menu" aria-label="Open menu" aria-expanded={mobile} onClick={()=>setMobile(true)}>
+          <Menu size={19}/>
+        </button>
         <div className="portal-topbar-meta">
           <span className="portal-role-badge">{roleLabel(data.user.role)}</span>
           <span className="muted">{data.user.email}</span>
         </div>
-        <div className="portal-topbar-actions">
+        <div className="ops-top-actions">
+          <HelpModeToggle/>
           <ThemeToggle/>
-          {seller&&<Link href="/seller" className="button small secondary">Seller Hub</Link>}
-          {admin&&<Link href="/admin" className="button small secondary">Admin</Link>}
-          <SignOut/>
+          <details className="ops-profile">
+            <summary><span className="ops-avatar">{initials}</span><span>{data.user.name}</span></summary>
+            <div className="ops-profile-menu">
+              <Link href="/account/profile">Profile &amp; addresses</Link>
+              {seller&&<Link href="/seller">Open Seller Hub</Link>}
+              {admin&&<Link href="/admin">Open Admin</Link>}
+              <SignOut/>
+            </div>
+          </details>
         </div>
       </header>
 
-      <div className="portal-content dashboard-content">
-        <div className="dash-title">
-          <div><span className="kicker">Customer Portal</span><h1>{pageTitle}</h1></div>
-          <div className="actions">
+      <div className="ops-content dashboard-content" id="account-content" tabIndex={-1}>
+        <div className="ops-crumb"><Link href="/account">My Account</Link><span>/</span><span>{pageTitle}</span></div>
+        <SectionHeader
+          guideId={`account.${section||'overview'}`}
+          kicker="Customer Account"
+          title={pageTitle}
+          actions={<div className="actions">
             <Link className="button secondary small" href="/products">Shop Products</Link>
-            <Link className="button small" href="/services">Request Service</Link>
-          </div>
-        </div>
+            <Link className="button small" href="/services">Request a Service</Link>
+          </div>}
+        />
+        <PageGuideCard guideId={`account.${section||'overview'}`}/>
 
         {notice&&<p className="notice" role="status"><CheckCircle2 size={15}/> {notice}</p>}
         {error&&<p className="form-error" role="alert">{error}</p>}
 
         {children??<>
           {!section&&<div className="portal-grid">
-            <div className="metric-cards">
-              <article className="panel ops-kpi-card"><span className="kicker">My Orders</span><strong>{data.orders.length}</strong><small className="muted">{data.orders.filter(o=>o.paymentVerified).length} payment verified</small></article>
-              <article className="panel ops-kpi-card"><span className="kicker">Service Requests</span><strong>{data.leads.length}</strong><small className="muted">Quotes &amp; consultations</small></article>
-              <article className="panel ops-kpi-card"><span className="kicker">Support Tickets</span><strong>{data.tickets.length}</strong><small className="muted">{data.tickets.filter(t=>t.status!=='closed').length} open</small></article>
-              <article className="panel ops-kpi-card"><span className="kicker">Saved Addresses</span><strong>{data.addresses.length}</strong><small className="muted">Delivery &amp; billing</small></article>
-            </div>
+            <AnimatedCardGrid variant="portal" disableParallax className="metric-cards">
+              <AnimatedCard variant="portal" disableParallax className="panel ops-kpi-card"><span className="kicker kpi-label-inline">My Orders <InfoTip tipKey="account.kpi.orders"/></span><strong><RollingNumber value={data.orders.length}/></strong><small className="muted">{data.orders.filter(o=>o.paymentVerified).length} paid online</small></AnimatedCard>
+              <AnimatedCard variant="portal" disableParallax className="panel ops-kpi-card"><span className="kicker kpi-label-inline">Service Quotes <InfoTip tipKey="account.kpi.services"/></span><strong><RollingNumber value={data.leads.length}/></strong><small className="muted">Active requests</small></AnimatedCard>
+              <AnimatedCard variant="portal" disableParallax className="panel ops-kpi-card"><span className="kicker kpi-label-inline">Open Help Tickets <InfoTip tipKey="account.kpi.tickets"/></span><strong><RollingNumber value={data.tickets.filter(t=>t.status!=='closed').length}/></strong><small className="muted">{data.tickets.length} total conversations</small></AnimatedCard>
+              <AnimatedCard variant="portal" disableParallax className="panel ops-kpi-card"><span className="kicker kpi-label-inline">Saved Addresses <InfoTip tipKey="account.kpi.addresses"/></span><strong><RollingNumber value={data.addresses.length}/></strong><small className="muted">For quick checkout</small></AnimatedCard>
+            </AnimatedCardGrid>
 
-            <div className="two-col">
-              <section className="panel form">
-                <div className="portal-card-head"><BadgeCheck size={18}/><h2>Account &amp; Contact Verification</h2></div>
+            <AnimatedCardGrid variant="portal" disableParallax className="two-col">
+              <AnimatedCard as="section" variant="portal" disableParallax className="panel form">
+                <div className="portal-card-head"><BadgeCheck size={18}/><h2>Your Account</h2></div>
                 <dl className="facts">
-                  <div><dt>Account holder</dt><dd>{data.user.name}</dd></div>
-                  <div><dt>Email status</dt><dd>{data.user.emailVerifiedAt
-                    ?<span className="status positive">Verified ({data.user.emailVerifiedAt.slice(0,10)})</span>
-                    :<button type="button" className="button small secondary" disabled={busy} onClick={()=>void verifyContact('email')}>Verify email now</button>}</dd></div>
-                  <div><dt>Phone status</dt><dd>{data.user.phoneVerifiedAt
-                    ?<span className="status positive">Verified ({data.user.phoneVerifiedAt.slice(0,10)})</span>
+                  <div><dt>Name</dt><dd>{data.user.name}</dd></div>
+                  <div><dt>Email</dt><dd>{data.user.emailVerifiedAt
+                    ?<span className="status positive">Verified</span>
+                    :<button type="button" className="button small secondary" disabled={busy} onClick={()=>void verifyContact('email')}>Verify email</button>}</dd></div>
+                  <div><dt>Phone</dt><dd>{data.user.phoneVerifiedAt
+                    ?<span className="status positive">Verified</span>
                     :<button type="button" className="button small secondary" disabled={busy} onClick={()=>void verifyContact('phone')}>Verify phone</button>}</dd></div>
                 </dl>
                 {data.addresses.length>0&&<div className="portal-address-list">
                   <strong>Saved Addresses</strong>
-                  {data.addresses.map(a=><p key={a.id} className="muted"><MapPin size={13}/> {a.address}, {a.city}, {a.state} – {a.pincode} {a.isPrimary?'(Primary)':''}</p>)}
+                  {data.addresses.map(a=><p key={a.id} className="muted"><MapPin size={13}/> {a.address}, {a.city}, {a.state} – {a.pincode} {a.isPrimary?'(Default)':''}</p>)}
                 </div>}
-              </section>
+              </AnimatedCard>
 
-              <section className="panel form portal-upgrade-card">
-                <div className="portal-card-head"><Building2 size={18}/><h2>Sell or Store Inventory with ZYNTEK?</h2></div>
-                <p className="muted">Apply for a Seller Hub account to reserve mapped 3D warehouse bays, submit GST KYC, schedule inbound ASNs &amp; loading docks, and sync marketplace orders.</p>
+              <AnimatedCard as="section" variant="portal" disableParallax className="panel form portal-upgrade-card">
+                <div className="portal-card-head"><Building2 size={18}/><h2>Need Warehouse Space?</h2><InfoTip tipKey="account.sellerUpgrade"/></div>
+                <p className="muted">Switch to a Seller account anytime to book storage bays on the 2D/3D map, track stored boxes, and send shipments.</p>
                 {seller||data.sellerProfile?
                   <div className="actions"><Link href="/seller" className="button small">Open Seller Hub <ArrowRight size={15}/></Link></div>:
-                  <button type="button" className="button" onClick={()=>setShowSellerModal(true)}>Apply for a Seller Account <ArrowRight size={15}/></button>}
-              </section>
-            </div>
+                  <button type="button" className="button" onClick={()=>setShowSellerModal(true)}>Switch to Seller Account <ArrowRight size={15}/></button>}
+              </AnimatedCard>
+            </AnimatedCardGrid>
 
             {showSellerModal&&!seller&&<form className="panel form" onSubmit={submitSellerApplication}>
-              <div className="ops-modal-head"><h3>Seller / Brand Onboarding Application</h3>
+              <div className="ops-modal-head"><h3>Create Your Seller Account</h3>
                 <button type="button" className="button small secondary" onClick={()=>setShowSellerModal(false)}>Close</button></div>
               <div className="calc-grid">
-                <label>Business / Brand Name<input required value={bizName} onChange={e=>setBizName(e.target.value)} placeholder="e.g. Acme Apparel Pvt Ltd"/></label>
+                <label>Company or Brand Name<input required value={bizName} onChange={e=>setBizName(e.target.value)} placeholder="e.g. Acme Apparel Pvt Ltd"/></label>
                 <label>Business Type<select value={bizType} onChange={e=>setBizType(e.target.value)}>
                   {BUSINESS_TYPES.map(t=><option key={t} value={t}>{t}</option>)}
                 </select></label>
-                <label>GSTIN (optional)<input value={gstin} maxLength={15} onChange={e=>setGstin(e.target.value.toUpperCase())} placeholder="15-digit GSTIN"/></label>
-                <label>Preferred Warehouse City<input value={warehouseCity} onChange={e=>setWarehouseCity(e.target.value)} placeholder="Ranchi / Bangalore"/></label>
+                <label>GST Number (optional)<input value={gstin} maxLength={15} onChange={e=>setGstin(e.target.value.toUpperCase())} placeholder="e.g. 20AAICZ9412K1Z5"/><FieldHint hintKey="gstin"/></label>
+                <label>Preferred City<input value={warehouseCity} onChange={e=>setWarehouseCity(e.target.value)} placeholder="e.g. Ranchi or Bangalore"/></label>
               </div>
-              <label>Registered Address<input value={regAddress} onChange={e=>setRegAddress(e.target.value)} placeholder="Registered office or warehouse return address"/></label>
-              <button type="submit" className="button" disabled={busy}>{busy?'Upgrading account…':'Submit Seller Application & Open Hub'}</button>
+              <label>Office / Return Address<input value={regAddress} onChange={e=>setRegAddress(e.target.value)} placeholder="Street, city, PIN code"/></label>
+              <button type="submit" className="button" disabled={busy}>{busy?'Setting up your Seller Hub…':'Create Seller Account'}</button>
             </form>}
           </div>}
 
           {section==='orders'&&<div className="portal-grid">
-            {!data.orders.length?<div className="panel" style={{padding:20}}><p className="muted">You have not placed any product orders yet. <Link className="text-link" href="/products">Browse products</Link></p></div>:
+            {!data.orders.length?<div className="panel" style={{padding:20}}><p className="muted">You have not placed any orders yet. <Link className="text-link" href="/products">Browse products</Link></p></div>:
             data.orders.map(order=>{
               const idx=orderStageIndex(order.status);
               return <article key={order.key} className="panel record">
                 <div className="record-title">
                   <div><span className="kicker">Order {order.key}</span><h3>{money(order.total??order.amount??0)}</h3></div>
                   <div className="actions">
-                    {order.paymentVerified&&<span className="status positive"><ShieldCheck size={13}/> Verified Paid</span>}
+                    {order.paymentVerified&&<span className="status positive"><ShieldCheck size={13}/> Payment Verified <InfoTip tipKey="account.verifiedPaid"/></span>}
                     <span className="status">{order.status.replaceAll('_',' ')}</span>
                   </div>
                 </div>
-                <div className="order-timeline" aria-label="Order status timeline">
-                  {orderSteps.map((step,i)=><span key={step} className={'timeline-step'+(i<=idx?' is-done':'')}>{step}</span>)}
+                <div className="order-timeline" aria-label="Order progress">
+                  {orderSteps.map(([step,stepLabel],i)=><span key={step} className={'timeline-step'+(i<=idx?' is-done':'')}>{stepLabel}</span>)}
                 </div>
                 {order.items&&order.items.length>0&&<ul>{order.items.map((it,i)=><li key={i}>{it.title} × {it.quantity} — {money(it.unitPrice)}</li>)}</ul>}
                 <dl className="facts">
-                  <div><dt>Placed</dt><dd>{order.createdAt.slice(0,10)}</dd></div>
-                  {order.paymentId&&<div><dt>Razorpay Payment ID</dt><dd><code>{order.paymentId}</code></dd></div>}
-                  {order.receipt&&<div><dt>Receipt</dt><dd>{order.receipt}</dd></div>}
+                  <div><dt>Order date</dt><dd>{order.createdAt.slice(0,10)}</dd></div>
+                  {order.receipt&&<div><dt>Receipt number</dt><dd>{order.receipt}</dd></div>}
+                  {order.paymentId&&<div><dt>Payment reference</dt><dd>{order.paymentId}</dd></div>}
                 </dl>
                 {order.receipt&&<div className="actions">
                   <a className="button small secondary" href={'/api/download/payment/'+encodeURIComponent(order.receipt)}><Download size={14}/> Download Receipt PDF</a>
@@ -323,9 +378,9 @@ export function CustomerPortal({
 
           {section==='services'&&<div className="portal-grid">
             <div className="panel form">
-              <div className="portal-card-head"><h3>Service Requests &amp; Quotes</h3><Link href="/contact" className="button small">New Service Enquiry</Link></div>
+              <div className="portal-card-head"><h3>Service Requests &amp; Quotes <InfoTip label="Quote Workflow" what="Tracks inquiries from New → Contacted → Qualified → Won/Active." why="Shows whether a ZYNTEK growth specialist is preparing your proposal or awaiting your confirmation."/></h3><Link href="/contact" className="button small">New Service Enquiry</Link></div>
               {!data.leads.length?<p className="muted">No service requests submitted yet.</p>:
-              <div className="table-wrap"><table><thead><tr><th>Reference</th><th>Service</th><th>Details</th><th>Date</th><th>Status</th></tr></thead>
+              <div className="table-wrap"><table><thead><tr><th>Reference</th><th>Service</th><th>Details</th><th>Date</th><th>Status <InfoTip label="Inquiry Status" what="New = received; Contacted = specialist reached out; Qualified = scope agreed; Won = onboarding started." why="Lets you follow progress without sending repeat emails."/></th></tr></thead>
                 <tbody>{data.leads.map(lead=><tr key={lead.key}>
                   <td><strong>{lead.key}</strong></td>
                   <td>{lead.service||'General consultation'}</td>
@@ -339,10 +394,10 @@ export function CustomerPortal({
 
           {section==='support'&&<div className="portal-grid">
             <form className="panel form" onSubmit={createTicket}>
-              <h3>Open a Support Ticket</h3>
+              <h3>Open a Support Ticket <InfoTip label="Support Ticket Statuses" what="Open = awaiting agent review; In-Progress = being worked on; Closed = resolved." why="All replies stay threaded below so you have a clear record of every solution."/></h3>
               <div className="calc-grid">
                 <label>Subject<input required value={ticketTitle} onChange={e=>setTicketTitle(e.target.value)} placeholder="e.g. Question about order invoice"/></label>
-                <label>Order / Booking Ref (optional)<input value={ticketRef} onChange={e=>setTicketRef(e.target.value)} placeholder="e.g. ZB-... or ZO-..."/></label>
+                <label>Order / Booking Ref (optional)<input value={ticketRef} onChange={e=>setTicketRef(e.target.value)} placeholder="e.g. ZB-... or ZO-..."/><FieldHint hintKey="ticketRef"/></label>
               </div>
               <label>Message<textarea required rows={3} value={ticketDesc} onChange={e=>setTicketDesc(e.target.value)} placeholder="Describe how our team can help"/></label>
               <button type="submit" className="button small" disabled={busy}>Create Support Ticket</button>
@@ -366,7 +421,7 @@ export function CustomerPortal({
           {section==='profile'&&<div className="portal-grid">
             <ProfileForm profile={{name:data.user.name,...data.profile}}/>
             <section className="panel form">
-              <h3>Saved Delivery &amp; Billing Addresses</h3>
+              <h3>Saved Delivery &amp; Billing Addresses <InfoTip tipKey="account.kpi.addresses"/></h3>
               {!data.addresses.length?<p className="muted">Addresses used during checkout are saved automatically here.</p>:
               <ul className="portal-address-list">{data.addresses.map(a=><li key={a.id}><strong>{a.city}, {a.state} {a.pincode}</strong> — {a.address}</li>)}</ul>}
             </section>
@@ -387,12 +442,13 @@ export function CustomerPortal({
                 </div>
                 <dl className="facts">
                   <div><dt>Dates</dt><dd>{b.start} → {b.end}</dd></div>
-                  {b.positionCodes?.length?<div><dt>Positions</dt><dd>{b.positionCodes.join(', ')}</dd></div>:null}
+                  {b.positionCodes?.length?<div><dt>Positions <InfoTip tipKey="seller.bayCode"/></dt><dd>{b.positionCodes.join(', ')}</dd></div>:null}
                   <div><dt>Total</dt><dd>{money(b.total??0)}</dd></div>
                 </dl>
                 {b.receipt&&<div className="actions">
                   <Link className="text-link" href={b.mapped?'/warehouse-booking/confirmation/'+b.key:'/account/bookings?confirmation='+b.key}>Open confirmation <ArrowUpRight size={14}/></Link>
                   <a className="text-link" href={'/api/download/invoice/'+encodeURIComponent(b.receipt)}>Download GST invoice <ArrowUpRight size={14}/></a>
+                  <InfoTip tipKey="seller.gstSac"/>
                 </div>}
               </article>
               {b.gatePass&&<GatePassCard pass={b.gatePass} compact/>}

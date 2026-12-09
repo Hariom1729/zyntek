@@ -5,6 +5,7 @@ import {areaTypes,emptyLayout,layoutSchema,newPosition,positionSchema,storageTyp
 import type {spaceEditor} from '@/lib/warehouse-spaces';
 import {FloorCanvas,SpaceMapPicker} from './warehouse-map';
 import {post} from './interactive';
+import {InfoTip} from './dashboard-clarity';
 type EditorData=Awaited<ReturnType<typeof spaceEditor>>;
 type Drag={id:number;type:'unit'|'area';resize:boolean;shape:string;x:number;y:number;scale:number;targets:string[]};
 const fields=['code','label','type','zone','x','y','w','h','rotation','width','length','height','capacity','weight','daily','monthly','tax','state','features'];
@@ -217,7 +218,7 @@ export function LayoutBuilder({warehouse,initial}:{warehouse:string;initial:Edit
   }).join(','))].join('\n'),'text/csv');
   const numeric=(label:string,key:keyof Position,minimum=0,maximum?:number,step=1)=><label key={key}>{label}<input type="number" min={minimum} max={maximum} step={step} value={unit?.[key] as number??''} onChange={event=>updateUnit({[key]:Number(event.target.value)})}/></label>;
   return <div className="layout-builder">
-    <div className="panel layout-toolbar"><div><span className="kicker">Floor plan editor</span><h2>{initial.facility.title}</h2><p>{version?'Published version '+version:'No published layout yet'} · {layout.units.length} positions · {selected.length} selected</p></div>
+    <div className="panel layout-toolbar"><div><span className="kicker">Floor plan editor</span><h2>{initial.facility.title} <InfoTip tipKey="admin.wh.layoutSync"/></h2><p>{version?'Published version '+version:'No published layout yet'} · {layout.units.length} positions · {selected.length} selected — Published zones, racks, and bays render directly on the customer 2D &amp; 3D booking maps.</p></div>
       <div className="actions"><button className="button secondary small" type="button" aria-label="Undo" disabled={!older.length} onClick={undo}><Undo2 size={16}/></button>
         <button className="button secondary small" type="button" aria-label="Redo" disabled={!newer.length} onClick={redo}><Redo2 size={16}/></button>
         <button className="button secondary small" type="button" onClick={()=>setPreview(!preview)}>{preview?'Edit layout':'Preview draft'}</button>

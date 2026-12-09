@@ -6,12 +6,18 @@ import {notFound,redirect,permanentRedirect} from 'next/navigation';
 import {ArrowRight,Check,Package} from 'lucide-react';
 import {get,list,active,type Row} from '@/lib/db';
 import {Problem,user} from '@/lib/auth';
-import {groups,settings} from '@/lib/seed-data';
+import {groups,settings,faqs as defaultFaqs} from '@/lib/seed-data';
+import {PinCodeReachStrip} from '@/components/hub-network-map';
+import {ImpactWall} from '@/components/impact-wall';
+import {WorkflowComparison} from '@/components/workflow-comparison';
+import {SmartFaq} from '@/components/smart-faq';
 import {amountINR,currentRate,dayInIndia,paymentMode} from '@/lib/commerce';
 import {homePathForRole,isAdminRole,isCustomerRole} from '@/lib/portal-shared';
 import {Account,Dashboard,SellerPortalPage} from '@/components/dashboard';
 import {EmptyState,ImageFrame,ImageGallery,ImageReveal,RelatedRail,ScrollReveal} from '@/components/cinematic';
+import {AnimatedCard,AnimatedCardGrid,ParallaxCardImage} from '@/components/animated-card';
 import {publicMedia,resolvedVisual} from '@/lib/media';
+import {SITE_SLOT_DEFAULT_MEDIA_KEYS} from '@/lib/media-manifest';
 import {cataloguePhotos,decorateCatalogue,dedupeServiceVisuals} from '@/lib/catalogue-media';
 import {ProductDetail} from '@/components/product-detail';
 import {siteImageSlots,visuals,type Visual} from '@/lib/visuals';
@@ -89,12 +95,12 @@ export default async function Page({params,searchParams}:Args) {
   }
   const [assistant,assets]=await Promise.all([get('chatbot','settings'),publicMedia()]);
   if(assistant)assistant.visual=resolvedVisual(assets,assistant.avatarMedia);
-  const stockSlots:Record<string,string>={marketplace:'marketplace',growth:'growth',catalogue:'listing',warehouse:'racks',fulfillment:'fulfillment',resources:'growth'};
   site.visuals=Object.fromEntries(siteImageSlots.map(([field])=>{
     const name=field.replace(/Media$/,'');
-    return [name,resolvedVisual(assets,site[field],assets.get('stock-'+stockSlots[name]))];
+    const defaultKey=SITE_SLOT_DEFAULT_MEDIA_KEYS[name];
+    return [name,resolvedVisual(assets,site[field],defaultKey?assets.get(defaultKey):undefined)];
   }));
-  site.visuals.warehouseBooking=assets.get('stock-warehouse-supplies');
+  site.visuals.warehouseBooking=assets.get(SITE_SLOT_DEFAULT_MEDIA_KEYS.warehouseBooking);
   const decorate=(row:Row)=>decorateCatalogue(row,assets);
   if(section==='warehouses'||section==='warehouse-booking'&&(slug||query.legacy!=='1'&&(await mappedFacilities()).length>0)) {
     if(section==='warehouse-booking'&&!slug&&query.facility&&(await mappedFacilities()).some(row=>row.key===query.facility)){
@@ -157,17 +163,17 @@ export default async function Page({params,searchParams}:Args) {
           <h2>Who it’s for</h2><p>{item.audience}</p><h2>What {site.brand} does</h2><p>{item.fullDescription}</p>
           <h2>What to provide</h2><p>{item.requirements}</p>
           {!!item.benefits?.length&&<><h2>Benefits</h2><ul>{item.benefits.map((benefit:string)=><li key={benefit}>{benefit}</li>)}</ul></>}
-          {!!item.process?.length&&<><h2>How it works</h2><ol className="service-process">{item.process.map((step:string)=><li key={step}>{step}</li>)}</ol></>}
+          {!!item.process?.length&&<><h2>How it works</h2><AnimatedCardGrid as="ol" className="service-process" disableParallax>{item.process.map((step:string)=><AnimatedCard as="li" key={step} interactive={false} disableParallax>{step}</AnimatedCard>)}</AnimatedCardGrid></>}
           {serviceImages.length>1&&<ImageGallery images={serviceImages}/>}
           {!!serviceFaqs.length&&<><h2>Common questions</h2><FAQ rows={serviceFaqs}/></>}
           {testimonial&&<figure className="service-testimonial"><blockquote>{testimonial.quote}</blockquote><figcaption>{testimonial.title} · {testimonial.company}</figcaption></figure>}
         </div>
-        <aside className="panel quote-panel raised-panel"><h3>Pricing and availability</h3><p>{item.priceType==='quote'?'Request pricing for your requirements.':(item.priceType==='starting'?'Starting from ':'')+amountINR(item.price*100)}</p>
+        <AnimatedCard as="aside" interactive={false} disableParallax className="panel quote-panel raised-panel"><h3>Pricing and availability</h3><p>{item.priceType==='quote'?'Request pricing for your requirements.':(item.priceType==='starting'?'Starting from ':'')+amountINR(item.price*100)}</p>
           <Link href={quoteLink} className="button">{item.cta||'Request a quote'}<ArrowRight size={16}/></Link>
           {item.priceType==='fixed'&&item.checkout&&<CartAdd product={item.key} service/>}
-        </aside>
+        </AnimatedCard>
       </section>
-      {!!related.length&&<section className="shell section service-related"><h2>Related services</h2><RelatedRail label="Related services">{related.map(row=><CatalogueServiceCard item={row} key={row.key}/>)}</RelatedRail></section>}
+      {!!related.length&&<section className="shell section service-related"><h2>Related services</h2><RelatedRail label="Related services">{related.map(row=><CatalogueServiceCard item={row} key={row.key} disableParallax/>)}</RelatedRail></section>}
     </>;
   } else if(section==='services'||group) content=<ServiceIndex services={dedupeServiceVisuals(await services(),assets)} group={group} query={query.q}/>;
   else if(section==='products'&&slug) {
@@ -191,13 +197,14 @@ export default async function Page({params,searchParams}:Args) {
         <p className={'stock-indicator'+(inStock?' is-in-stock':'')}><i aria-hidden="true"/>{inStock?'In stock':'Availability on request'} · SKU {item.sku}</p>
         <p>{item.description}</p>
         {item.specifications&&<><h3>Specifications</h3><p>{item.specifications}</p></>}
+        <PinCodeReachStrip productTitle={item.title}/>
         {(item.benefits?.length>0||item.shippingInfo||item.returnInfo)&&<div className="accordion-group">
           {item.benefits?.length>0&&<details><summary>Key benefits</summary><ul>{item.benefits.map((benefit:string)=><li key={benefit}>{benefit}</li>)}</ul></details>}
           {item.shippingInfo&&<details><summary>Shipping information</summary><p>{item.shippingInfo}</p></details>}
           {item.returnInfo&&<details><summary>Returns &amp; warranty</summary><p>{item.returnInfo}</p></details>}
         </div>}
       </ProductDetail>
-      {!!related.length&&<section className="shell section"><h2>Related products</h2><RelatedRail>{related.map(row=><ProductCard key={row.key} item={row}/>)}</RelatedRail></section>}</>;
+      {!!related.length&&<section className="shell section"><h2>Related products</h2><RelatedRail>{related.map(row=><ProductCard key={row.key} item={row} disableParallax/>)}</RelatedRail></section>}</>;
   } else if(section==='products') {
     const rows=(await list('product')).filter(active).map(decorate);
     if(query.sort==='popularity') {
@@ -222,18 +229,32 @@ export default async function Page({params,searchParams}:Args) {
         <div className="two-col"><div><span className="kicker">{site.address}</span><h2>Tell us what you need to store.</h2><p>Online receiving appointments are currently closed. The team can discuss your storage requirements and confirm the next steps.</p><Link className="text-link" href="/services/warehouse-storage">View warehouse services <ArrowRight size={16}/></Link></div>
           <ContactForm storage selection="Warehouse storage" description={[prefill.start&&'Start: '+prefill.start,prefill.end&&'End: '+prefill.end,prefill.quantity&&'Quantity: '+prefill.quantity].filter(Boolean).join('\n')}/></div>}
     </section><section className="shell section warehouse-gallery"><h2>Warehouse gallery</h2><ImageGallery images={gallery.length?gallery:[site.visuals.warehouse??visuals.hero,visuals.fulfillment]}/></section></>;
-  } else if(section==='contact') content=<ContactPage site={site} services={await services()} selection={query.service} description={query.message}/>;
-  else if(section==='about') content=<><PageIntro title={'About '+site.brand} description={site.about}/><section className="shell section prose"><h2>What we do</h2><p>{site.description}</p><p>Based in {site.address}.</p><div className="actions"><Link className="button" href="/services">Explore services</Link><Link className="button secondary" href="/contact">Contact us</Link></div></section></>;
-  else if(section==='how-it-works') content=<><PageIntro title="How it works" description="Start with your business requirements and agree the next steps with our team."/><section className="shell section"><Steps steps={site.steps}/><div className="actions"><Link className="button" href="/warehouse-booking">Book warehouse space</Link><Link className="button secondary" href="/contact">Share your requirements</Link></div></section></>;
+  } else if(section==='contact') {
+    const prefillParts=[
+      query.message,
+      query.bundle&&`Requested Fulfillment Bundle: ${query.bundle}`,
+      query.platforms&&`Active Marketplaces: ${query.platforms}`,
+      query.orders&&`Estimated Monthly Orders: ${query.orders}`,
+      query.cartons&&`Cartons / Pallets Stored: ${query.cartons}`,
+      query.returns&&`Average Return Rate: ${query.returns}%`,
+      query.savings&&`Estimated Monthly 3PL Savings Reference: INR ${query.savings}`,
+    ].filter(Boolean);
+    content=<ContactPage site={site} services={await services()} selection={query.service} description={prefillParts.join('\n')}/>;
+  }
+  else if(section==='about') content=<><PageIntro title={'About '+site.brand} description={site.about}/><section className="shell section"><AnimatedCard as="div" interactive={false} disableParallax className="panel prose about-overview-card"><h2>What we do</h2><p>{site.description}</p><p>Based in {site.address}.</p><div className="actions"><Link className="button" href="/services">Explore services</Link><Link className="button secondary" href="/contact">Contact us</Link></div></AnimatedCard></section><div className="shell section"><ImpactWall/></div></>;
+  else if(section==='how-it-works') content=<><PageIntro title="How it works" description="Start with your business requirements and agree the next steps with our team."/><section className="shell section"><Steps steps={site.steps}/><div className="actions"><Link className="button" href="/warehouse-booking">Book warehouse space</Link><Link className="button secondary" href="/contact">Share your requirements</Link></div></section><section className="shell section"><WorkflowComparison/></section></>;
   else if(section==='faq') {
     const rows=await faqs();
-    if(rows.length)schema.push({'@type':'FAQPage',mainEntity:rows.map(row=>({'@type':'Question',name:row.title,acceptedAnswer:{'@type':'Answer',text:row.answer}}))});
-    content=<><PageIntro title="Frequently asked questions" description="Find answers about seller services, storage, booking and payments."/><section className="shell section prose"><FAQ rows={rows}/></section></>;
+    const resolvedFaqs=rows.length
+      ?rows.map((row,index)=>({key:String(row.key||`faq-${index}`),title:String(row.title??''),answer:String(row.answer??'')}))
+      :defaultFaqs.map(([title,answer],index)=>({key:`default-faq-${index}`,title,answer}));
+    if(resolvedFaqs.length)schema.push({'@type':'FAQPage',mainEntity:resolvedFaqs.map(row=>({'@type':'Question',name:row.title,acceptedAnswer:{'@type':'Answer',text:row.answer}}))});
+    content=<><PageIntro title="Frequently asked questions" description="Find answers about seller services, storage, booking and payments."/><section className="shell section"><SmartFaq rows={resolvedFaqs}/></section></>;
   } else if(section==='blog') {
     const posts=cleanRows(await list('blog')).map(decorate),article=slug?posts.find(row=>row.key===slug):null;
     if(slug&&!article)notFound();
     content=article?<><PageIntro label="Resources" title={article.title} description={article.description}/><div className="shell detail-cover"><ImageReveal image={article.visual??site.visuals.resources??visuals.marketplace}/></div><article className="shell section prose"><p className="preserve">{article.body}</p></article></>:
-      <><PageIntro title="Resources" description="Read updates about marketplace operations and fulfillment."/><section className="shell section"><div className="service-grid">{posts.map(row=><article className="service-card resource-card" key={row.key}><div className="resource-photo"><ImageFrame image={row.visual??site.visuals.resources??visuals.marketplace}/></div><span className="kicker">{row.contentType==='case-study'?'Case study':'Resource'}</span><h3><Link href={'/blog/'+row.key}>{row.title}</Link></h3><p>{row.description}</p><Link className="text-link" href={'/blog/'+row.key}>Read more <ArrowRight size={16}/></Link></article>)}</div>{!posts.length&&<EmptyState title="No resources have been published yet" description="Explore our services or contact the team for guidance." image={site.visuals.resources??visuals.marketplace} action={<Link className="text-link" href="/services">Explore services</Link>}/>}</section></>;
+      <><PageIntro title="Resources" description="Read updates about marketplace operations and fulfillment."/><section className="shell section">{posts.length>0&&<AnimatedCardGrid className="service-grid" scrollDepth>{posts.map(row=><AnimatedCard className="service-card image-card resource-card" key={row.key} scrollDepth><Link href={'/blog/'+row.key} className="resource-photo" aria-label={row.title}><ParallaxCardImage aspectRatio="16 / 10"><ImageFrame image={row.visual??site.visuals.resources??visuals.marketplace}/></ParallaxCardImage></Link><div className="image-card-body"><span className="kicker">{row.contentType==='case-study'?'Case study':'Resource'}</span><h3><Link href={'/blog/'+row.key}>{row.title}</Link></h3><p className="service-card-desc">{row.description}</p><div className="card-actions"><Link className="text-link animated-link cta-learn-more" href={'/blog/'+row.key}><span>Read more</span> <ArrowRight size={16}/></Link></div></div></AnimatedCard>)}</AnimatedCardGrid>}{!posts.length&&<EmptyState title="No resources have been published yet" description="Explore our services or contact the team for guidance." image={site.visuals.resources??visuals.marketplace} action={<Link className="text-link" href="/services">Explore services</Link>}/>}</section></>;
   } else if(legalPaths.includes(section)) {
     const policy=await get('legal',section);
     content=<><PageIntro title={policy&&active(policy)?policy.title:titles[section]}/><section className="shell section prose">
@@ -244,7 +265,7 @@ export default async function Page({params,searchParams}:Args) {
     if(current)redirect(homePathForRole(current.role));
     content=<><PageIntro title={section==='login'?'Sign in':'Create an account'}/><section className="shell section"><AuthForm register={section==='register'} next={query.next}/></section></>;
   } else if(['ecommerce-services-india','warehouse-services-ranchi'].includes(section)) {
-    content=<><PageIntro title={titles[section]} description={section==='warehouse-services-ranchi'?'Discuss warehouse storage and fulfillment with the Ranchi-based ZYNTEK team.':'Explore marketplace management, ecommerce growth and warehouse operations for Indian sellers.'}/><section className="shell section"><ul className="benefits">{site.benefits.map((item:string)=><li key={item}><Check size={17}/>{item}</li>)}</ul><div className="actions"><Link className="button" href="/services">Explore services</Link><Link className="button secondary" href="/contact">Contact ZYNTEK</Link></div></section></>;
+    content=<><PageIntro title={titles[section]} description={section==='warehouse-services-ranchi'?'Discuss warehouse storage and fulfillment with the Ranchi-based ZYNTEK team.':'Explore marketplace management, ecommerce growth and warehouse operations for Indian sellers.'}/><section className="shell section"><AnimatedCardGrid as="ul" className="benefits" disableParallax>{site.benefits.map((item:string)=><AnimatedCard as="li" key={item} disableParallax><Check size={17}/><span>{item}</span></AnimatedCard>)}</AnimatedCardGrid><div className="actions"><Link className="button" href="/services">Explore services</Link><Link className="button secondary" href="/contact">Contact ZYNTEK</Link></div></section></>;
   } else notFound();
   return <PublicFrame site={site} signedIn={!!current} userRole={current?.role} assistant={assistant} checkoutPage={['warehouse-booking','checkout'].includes(section)||section==='products'&&!!slug} blockEnquiry={section==='warehouse-booking'}><Schema items={schema}/>{content}</PublicFrame>;
 }

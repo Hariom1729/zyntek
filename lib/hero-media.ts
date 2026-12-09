@@ -43,7 +43,7 @@ export const HERO_3D_SLIDES:readonly HomepageSlide[]=[
   },
 ];
 
-const LEAD_SLIDES:readonly HomepageSlide[]=[
+export const LEAD_SLIDES:readonly HomepageSlide[]=[
   {
     id:'fulfillment',src:photo('high-bay-fulfillment'),alt:'A wide aisle between tall racks of boxed inventory and pallets',
     eyebrow:'Warehouse & fulfillment',title:'From inbound to dispatch.',subtitle:'Storage, order preparation, and dispatch in one workflow.',

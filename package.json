@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit",
     "owner:local": "node --env-file-if-exists=.env --import tsx scripts/local-owner.ts",
     "seed:warehouse-preview": "node --env-file-if-exists=.env --import tsx scripts/seed-space-preview.ts",
-    "seed:portals": "node --env-file-if-exists=.env --import tsx scripts/seed-portals.ts"
+    "seed:portals": "node --env-file-if-exists=.env --import tsx scripts/seed-portals.ts",
+    "seed:saas": "node --env-file-if-exists=.env --import tsx scripts/seed-saas-dev.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3",

@@ -80,7 +80,7 @@ async function removeRevision(revision?:string) {
   await Promise.allSettled(variants.map(variant=>object('delete',storageKey(revision,variant))));
 }
 function stockPath(value:unknown):value is string {
-  return typeof value==='string'&&/^\/photography\/[a-z-]+\.webp$/.test(value);
+  return typeof value==='string'&&/^\/(?:photography\/[a-z-]+|images\/(?:categories|services|walkthrough|products|case-studies|warehouses)\/[a-z0-9-]+)\.webp$/.test(value);
 }
 export function isMediaAsset(asset:Row) {
   return !!asset.revision||stockPath(asset.staticPath);

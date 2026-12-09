@@ -1,4 +1,5 @@
 import {db} from '../lib/db';
+import {UNIQUE_MANAGED_MEDIA} from '../lib/media-manifest';
 import photos from '../lib/stock-photography.json';
 
 export async function seedPhotography() {
@@ -16,5 +17,37 @@ export async function seedPhotography() {
       staticPath:'/photography/'+key+'.webp',
       staticMobile:'/photography/'+key+'-mobile.webp',
     }},
+  })));
+
+  await Promise.all(UNIQUE_MANAGED_MEDIA.map(asset=>db.entry.upsert({
+    where:{kind_key:{kind:'media',key:asset.key}},
+    update:{
+      data:{
+        title:asset.title,
+        alt:asset.alt,
+        caption:'ZYNTEK curated visual',
+        folder:asset.folder,
+        tags:asset.tags,
+        published:true,
+        desktopCrop:{x:.5,y:.5},
+        mobileCrop:{x:.5,y:.5},
+        staticPath:asset.staticPath,
+      },
+    },
+    create:{
+      kind:'media',
+      key:asset.key,
+      data:{
+        title:asset.title,
+        alt:asset.alt,
+        caption:'ZYNTEK curated visual',
+        folder:asset.folder,
+        tags:asset.tags,
+        published:true,
+        desktopCrop:{x:.5,y:.5},
+        mobileCrop:{x:.5,y:.5},
+        staticPath:asset.staticPath,
+      },
+    },
   })));
 }

@@ -5,6 +5,8 @@ import {AnimatePresence,motion,useReducedMotion} from 'framer-motion';
 import {ArrowRight,Sparkles} from 'lucide-react';
 import {BILLING_CYCLES,applyBillingCycleDiscount,type BillingCycle} from '@/lib/ui-helpers';
 import {rupees} from '@/lib/space-shared';
+import {AnimatedCard,AnimatedCardGrid} from './animated-card';
+import {RollingNumber} from './motion-primitives';
 
 const BASE_PLANS=[
   {
@@ -60,30 +62,26 @@ export function BillingCycleShowcase({context='services'}:{context?:'services'|'
       </div>
     </div>
 
-    <div className={'billing-cards-grid'+(context==='storage'?' is-single':'')}>
+    <AnimatedCardGrid className={'billing-cards-grid'+(context==='storage'?' is-single':'')} disableParallax>
       {items.map(plan=>{
         const calc=applyBillingCycleDiscount(plan.monthly,cycle);
-        return <article key={plan.key} className="billing-rate-card">
+        return <AnimatedCard key={plan.key} disableParallax className="billing-rate-card">
           <div className="billing-rate-top">
             <strong>{plan.title}</strong>
             {calc.savingsPercent>0&&<span className="billing-savings-pill">Save {calc.savingsPercent}% ({rupees(calc.savingsInr)})</span>}
           </div>
           <div className="billing-rate-value">
-            <AnimatePresence mode="wait">
-              <motion.strong key={cycle+'-'+plan.key}
-                initial={reduce?false:{opacity:0,y:5}}
-                animate={{opacity:1,y:0}}
-                exit={reduce?{opacity:0}:{opacity:0,y:-5}}
-                transition={{duration:reduce?.04:.18}}>
-                {rupees(calc.effectiveMonthly)}
-              </motion.strong>
-            </AnimatePresence>
+            <strong className="tabular-nums">
+              <RollingNumber value={calc.effectiveMonthly} prefix="₹"/>
+            </strong>
             <span>/ month{activeDef.months>1?` · billed ${activeDef.label.toLowerCase()} (${rupees(calc.totalForCycle)})`:''}</span>
           </div>
           <p className="muted">{plan.detail}</p>
-          <Link className="text-link" href={plan.href}>Explore plan <ArrowRight size={14}/></Link>
-        </article>;
+          <div className="billing-card-footer">
+            <Link className="text-link animated-link cta-learn-more" href={plan.href}><span>Explore plan</span> <ArrowRight size={14}/></Link>
+          </div>
+        </AnimatedCard>;
       })}
-    </div>
+    </AnimatedCardGrid>
   </div>;
 }

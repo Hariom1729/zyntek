@@ -5,6 +5,7 @@ import {motion} from 'framer-motion';
 import {ArrowUpRight,CheckCircle2,Search,ShieldCheck,Store,UserCheck,Users} from 'lucide-react';
 import {roleLabel,SELLER_STATUS_LABEL,STAFF_ROLES,type SellerVerificationStatus} from '@/lib/portal-shared';
 import {post} from './interactive';
+import {InfoTip} from './dashboard-clarity';
 
 export type SegmentedUserRow={
   id:string;
@@ -88,7 +89,7 @@ export function AdminUsersView({
     {error&&<p className="form-error" role="alert">{error}</p>}
 
     <div className="table-wrap panel"><table>
-      <thead><tr><th>Account</th><th>Portal &amp; Role</th><th>Business / KYC</th><th>Activity</th><th>Actions</th></tr></thead>
+      <thead><tr><th>Account</th><th>Portal &amp; Role <InfoTip tipKey="admin.rbac.audit"/></th><th>Business / KYC <InfoTip tipKey="seller.kycStatus"/></th><th>Activity</th><th>Actions</th></tr></thead>
       <tbody>{filtered.map(u=><tr key={u.id}>
         <td><strong>{u.name}</strong><br/><small className="muted">{u.email}</small></td>
         <td><span className="portal-role-badge">{roleLabel(u.role)}</span></td>

@@ -6,6 +6,7 @@ import {ArrowUpRight,Calculator,Check,Plus,Save,Search,Sparkles,Trash2,Warehouse
 import type {WarehouseControlFacility} from '@/lib/control-center';
 import {calculateWarehousePreview,rupees,standardAddons,typeLabel} from '@/lib/space-shared';
 import {post,Status,useJob} from './interactive';
+import {FieldHint,InfoTip} from './dashboard-clarity';
 
 type UnitPatch={
   daily?:number|null;
@@ -241,7 +242,7 @@ export function WarehouseControlManager({
       <div className="panel cc-card form">
         <div className="cc-card-head">
           <div>
-            <h3>Facility Rates, GST, Deposit &amp; Add-Ons</h3>
+            <h3>Facility Rates, GST, Deposit &amp; Add-Ons <InfoTip tipKey="admin.cc.liveEdit"/></h3>
             <small>Changes save to both warehouse defaults and published checkout rules.</small>
           </div>
           {canEdit&&<button type="button" className="button small" disabled={facilityJob.busy} onClick={()=>void saveFacilityPricing()}>
@@ -251,8 +252,8 @@ export function WarehouseControlManager({
         <Status job={facilityJob}/>
 
         <div className="split">
-          <label>GST Rate (%)<input type="number" min="0" max="100" step="0.1" disabled={!canEdit} value={tax} onChange={e=>setTax(Number(e.target.value))}/></label>
-          <label>Security Deposit (%)<input type="number" min="1" max="100" step="1" disabled={!canEdit} value={depositPercent} onChange={e=>setDepositPercent(Number(e.target.value))}/></label>
+          <label>GST Rate (%)<input type="number" min="0" max="100" step="0.1" disabled={!canEdit} value={tax} onChange={e=>setTax(Number(e.target.value))}/><FieldHint hintKey="gstRate"/></label>
+          <label>Security Deposit (%)<input type="number" min="1" max="100" step="1" disabled={!canEdit} value={depositPercent} onChange={e=>setDepositPercent(Number(e.target.value))}/><FieldHint hintKey="depositPercent"/></label>
           <label>Base Handling Fee (₹)<input type="number" min="0" step="0.01" disabled={!canEdit} value={handling} onChange={e=>setHandling(Number(e.target.value))}/></label>
           <label>Inbound / SKU Rate (₹)<input type="number" min="0" step="0.01" disabled={!canEdit} value={inboundRate} onChange={e=>setInboundRate(Number(e.target.value))}/></label>
           <label>Bulk Discount (%)<input type="number" min="0" max="100" step="0.1" disabled={!canEdit} value={discountPct} onChange={e=>setDiscountPct(Number(e.target.value))}/></label>
@@ -281,7 +282,7 @@ export function WarehouseControlManager({
       <aside className="panel cc-card cc-calc-box">
         <div className="cc-card-head">
           <div>
-            <h3><Calculator size={16}/> Live Price Calculator Preview</h3>
+            <h3><Calculator size={16}/> Live Price Calculator Preview <InfoTip tipKey="admin.wh.pricingSim"/></h3>
             <small>Exact customer subtotal, deposit, GST, and grand total preview.</small>
           </div>
         </div>

@@ -88,13 +88,13 @@ export function WarehouseHero({slides}:{slides:readonly HomepageSlide[]}) {
       </div>}
       {supported&&<div className="warehouse-hero-toggle" role="group" aria-label="Warehouse showcase view">
         <button type="button" aria-label="Show warehouse photo" aria-pressed={!showScene} onClick={()=>setSceneRequested(false)}>
-          {!showScene&&<motion.span layoutId="hero-view-pill" className="glide-pill" transition={{type:'spring',stiffness:420,damping:32}}/>}
+          {!showScene&&<motion.span layoutId="hero-view-pill" className="glide-pill" transition={{type:'spring',stiffness:400,damping:32}}/>}
           <span className="glide-label"><ImageIcon size={15} aria-hidden="true"/> Photo</span>
         </button>
         <button type="button" aria-label="Show 3D view" aria-pressed={showScene} onClick={()=>{
           if(!showScene){setSceneReady(false);setSceneRequested(true);}
         }}>
-          {showScene&&<motion.span layoutId="hero-view-pill" className="glide-pill" transition={{type:'spring',stiffness:420,damping:32}}/>}
+          {showScene&&<motion.span layoutId="hero-view-pill" className="glide-pill" transition={{type:'spring',stiffness:400,damping:32}}/>}
           <span className="glide-label"><Box size={15} aria-hidden="true"/> 3D view</span>
         </button>
       </div>}

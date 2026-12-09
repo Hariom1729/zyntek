@@ -21,6 +21,9 @@ import {CustomerPortal} from './customer-portal';
 import {SellerPortal} from './seller-portal';
 import {AdminVerificationCenter} from './admin-verification';
 import {AdminUsersView} from './admin-users';
+import {AdminPlansAndRatesView,AdminSaasAnalyticsView} from './admin-saas';
+import {DailyOpsInboxView} from './ops-inbox';
+import {ReceivingDesk} from './receiving-desk';
 import {GatePassCard} from './gate-pass';
 import {GateVerificationPanel} from './warehouse-ops';
 import {buildBookingGatePass} from '@/lib/gate-pass';
@@ -31,7 +34,7 @@ import {CustomerDetailView,CustomersAndLeadsDashboard} from './crm-admin';
 import {getCustomerDetail,getPopupSettings,listCustomersAndLeads} from '@/lib/crm';
 import {iso} from '@/lib/space-shared';
 import {PrintReceipt,ProfileForm,RetryPayment,SignOut,Upload} from './interactive';
-type Identity={id:string;name:string;email:string;role:string};
+type Identity={id:string;name:string;email:string;role:string;activeWorkspaceId?:string|null};
 type Query=Record<string,string|undefined>;
 const names=[['','Overview'],['orders','My Orders & Payments'],['services','Service Requests'],['support','Support Tickets'],['profile','Profile & Addresses'],['bookings','Warehouse bookings'],['payments','Payments and receipts'],['inventory','Inventory & Inbound'],['documents','Documents'],['chat','Assistant history'],['milestones','Completed work'],['notifications','Notifications']];
 const privateSections:Record<string,string[]>={bookings:['booking'],orders:['order'],payments:['payment'],services:['lead'],support:['lead','ticket'],documents:['document'],chat:['conversation'],milestones:['milestone'],notifications:['notification']};
@@ -72,9 +75,9 @@ function AccountRecord({row}:{row:Row}) {
     {row.status==='pending'&&row.kind==='order'&&row.providerOrder&&Date.parse(row.expiresAt)>Date.now()&&<RetryPayment reference={row.key}/>}</article>;
 }
 export async function SellerPortalPage({current,section,brand}:{current:Identity;section:string;brand:string}) {
-  const valid=['','verification','warehouses','inventory','inbound','billing'];
+  const valid=['','verification','warehouses','inventory','inbound','billing','team','settings'];
   if(!valid.includes(section))notFound();
-  const data=await getSellerHubData(current.id);
+  const data=await getSellerHubData(current.id,current.activeWorkspaceId);
   return <SellerPortal initial={data} section={section} brand={brand}/>;
 }
 export async function Account({current,section,receipt,confirmation,upgrade,brand='ZYNTEK'}:{current:Identity;section:string;receipt?:string;confirmation?:string;upgrade?:string;brand?:string}) {
@@ -153,6 +156,10 @@ export async function Dashboard({current,area,query,brand}:{current:Identity;are
   const [,title,kind]=selected;
   let content:React.ReactNode;
   if(area==='overview')content=<OperationsOverview data={await getOverview(current.role,query)} exportLink={accessible.some(([id])=>id==='analytics')}/>;
+  else if(area==='inbox')content=<DailyOpsInboxView/>;
+  else if(area==='receiving')content=<ReceivingDesk initialRef={query.ref}/>;
+  else if(area==='plans')content=<AdminPlansAndRatesView/>;
+  else if(area==='saas-analytics')content=<AdminSaasAnalyticsView/>;
   else if(area==='verifications')content=<AdminVerificationCenter initial={await getAdminVerificationsData()} canFinance={await allowed(current.role,'payment')}/>;
   else if(area==='users')content=<AdminUsersView initialUsers={await listSegmentedUsers()} canEditRoles={await allowed(current.role,'team')}/>;
   else if(area==='control-center')content=<ControlCenter initial={await getControlCenterData(current.role)} initialTab={query.tab}/>;
@@ -212,7 +219,13 @@ export async function Dashboard({current,area,query,brand}:{current:Identity;are
       {kind==='booking'&&row&&<div className="two-col"><BookingRecord row={row} staff/>{row.mapped?<Link className="button secondary" href={'/admin/warehouses/'+row.facility+'/bookings?record='+row.key}>Manage mapped booking <ArrowUpRight size={16}/></Link>:<BookingOps reference={row.key} slots={(await list('slot')).filter(s=>s.facility===row.facility)}/>}</div>}
       {kind==='payment'&&row&&area!=='refunds'&&<div className="two-col"><AccountRecord row={row}/><RefundForm payment={row}/></div>}
       {row&&['order','lead','ticket','notification','conversation','document'].includes(row.kind)&&<AccountRecord row={row}/>}
-      {row&&['media','audit','refund'].includes(row.kind)&&<pre className="panel raw-record">{JSON.stringify(row,null,2)}</pre>}
+      {row&&['media','audit','refund'].includes(row.kind)&&<section className="panel form">
+        <h3>{row.kind==='audit'?'Activity Change Record':row.kind==='refund'?'Refund Record':'Media Record'} · {row.key}</h3>
+        <dl className="facts">
+          {Object.entries(row).filter(([,v])=>v!=null&&typeof v!=='object').map(([k,v])=><div key={k}><dt>{k}</dt><dd>{String(v)}</dd></div>)}
+        </dl>
+        <details><summary>Technical record details</summary><pre className="raw-record">{JSON.stringify(row,null,2)}</pre></details>
+      </section>}
       {kind==='role'&&<p className="muted">Enter one permission per line. Available scopes: warehouse, slot, booking, order, customer, analytics, lead, coupon, service, product, category, faq, testimonial, blog, legal, media, settings, seo, ticket, chatbot, payment, audit, notification.</p>}
       {query.mode==='preview'&&row&&kind==='product'&&<article className="panel prose">
         {row.gallery?.[0]&&<img src={row.gallery[0]} alt={row.title}/>}<span className="kicker">{row.category||'Catalogue preview'}</span>

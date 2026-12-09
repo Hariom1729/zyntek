@@ -6,6 +6,8 @@ import {Box,ChevronLeft,ChevronRight,Layers3,PackageCheck,ScanLine,Truck,ZoomIn,
 import type {Visual} from '@/lib/visuals';
 import type {HomepageSlide} from '@/lib/hero-media';
 import {WarehouseHero} from './warehouse-hero';
+import {AnimatedCard,AnimatedCardBadge,AnimatedCardGrid} from './animated-card';
+import {ScrollScaleFrame} from './motion-primitives';
 const ease=[.22,1,.36,1] as const;
 export function ImageFrame({image,priority=false,eager=false,sizes='(max-width: 720px) 100vw, 50vw',className='',contain=false}:{
   image?:Visual;priority?:boolean;eager?:boolean;sizes?:string;className?:string;contain?:boolean;
@@ -57,9 +59,11 @@ export function AnimatedHero({headline,slides}:{
 }) {
   return <section className="cinematic-hero">
     <h1 className="sr-only">{headline}</h1>
-    <div className="hero-stage layer-stack">
-      <WarehouseHero slides={slides}/>
-    </div>
+    <ScrollScaleFrame variant="hero" className="hero-scroll-frame">
+      <div className="hero-stage layer-stack">
+        <WarehouseHero slides={slides}/>
+      </div>
+    </ScrollScaleFrame>
   </section>;
 }
 export function AnimatedCounter({value,format=(n:number)=>n.toLocaleString('en-IN')}:{value:number;format?:(value:number)=>string}) {
@@ -87,10 +91,10 @@ export function AnimatedCounter({value,format=(n:number)=>n.toLocaleString('en-I
 }
 export function Workflow({steps}:{steps:{name:string;detail:string}[]}) {
   const icons=[ScanLine,Box,PackageCheck,Truck];
-  return <ol className="cinematic-workflow">{steps.map((step,index)=>{
+  return <AnimatedCardGrid as="ol" className="cinematic-workflow" disableParallax>{steps.map((step,index)=>{
     const Icon=icons[index%icons.length];
-    return <li key={step.name}><ScrollReveal delay={Math.min(index*.055,.4)}><span className="workflow-icon"><Icon size={20}/></span><strong>{step.name}</strong>{step.detail&&<p>{step.detail}</p>}</ScrollReveal></li>;
-  })}</ol>;
+    return <AnimatedCard as="li" key={step.name} disableParallax><AnimatedCardBadge className="workflow-icon"><Icon size={20}/></AnimatedCardBadge><strong>{step.name}</strong>{step.detail&&<p>{step.detail}</p>}</AnimatedCard>;
+  })}</AnimatedCardGrid>;
 }
 export function ImageGallery({images,product=false}:{images:Visual[];product?:boolean}) {
   const [index,setIndex]=useState(0),[zoom,setZoom]=useState(false);
@@ -122,7 +126,7 @@ export function ImageGallery({images,product=false}:{images:Visual[];product?:bo
   </figure>;
 }
 export function EmptyState({title,description,action,image}:{title:string;description?:string;action?:ReactNode;image?:Visual}) {
-  return <div className="premium-empty">{image&&<div className="empty-image"><ImageFrame image={image} sizes="180px"/></div>}<div><h3>{title}</h3>{description&&<p>{description}</p>}{action}</div></div>;
+  return <AnimatedCard as="div" interactive={false} disableParallax className="premium-empty">{image&&<div className="empty-image"><ImageFrame image={image} sizes="180px"/></div>}<div><h3>{title}</h3>{description&&<p>{description}</p>}{action}</div></AnimatedCard>;
 }
 
 export function RelatedRail({children,label='Related products',className}: {children:ReactNode;label?:string;className?:string}) {

@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {readFile,unlink} from 'node:fs/promises';
+import {access,readFile,unlink} from 'node:fs/promises';
+import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
-import {db,get} from '../lib/db';
-import {cropBox} from '../lib/media';
-import {cataloguePhotos,decorateCatalogue} from '../lib/catalogue-media';
+import {active,db,get,list} from '../lib/db';
+import {cropBox,publicMedia,resolvedVisual} from '../lib/media';
+import {cataloguePhotos,decorateCatalogue,dedupeServiceVisuals} from '../lib/catalogue-media';
+import {collectStaticRegistryEntries,normalizeMediaSrc,SITE_SLOT_DEFAULT_MEDIA_KEYS} from '../lib/media-manifest';
+import {BRAND_CASE_STUDIES} from '../lib/storefront-tools';
+import {visuals} from '../lib/visuals';
 import type {Row} from '../lib/db';
 
 const origin=process.env.TEST_APP_URL??'http://localhost:3000';
@@ -25,6 +29,72 @@ test('catalogue uses owned images before a relevant category photo and leaves un
   assert.equal(cataloguePhotos(uploaded,assets)[0]?.fallback?.src,category.src);
   assert.equal(decorateCatalogue(uploaded,assets).thumbnail?.src,replacement.src);
   assert.equal(cataloguePhotos({...item,title:'Custom sample',category:''},assets).length,0);
+});
+
+test('every image slot across hero, slideshows, categories, services, products, warehouses, walkthrough and case studies is 100% unique',async()=>{
+  const assets=await publicMedia();
+  const entries=collectStaticRegistryEntries();
+
+  // Verify BRAND_CASE_STUDIES stay synced with CASE_STUDY_MEDIA
+  for(const study of BRAND_CASE_STUDIES) {
+    assert.ok(entries.some(e=>e.slot===`caseStudy:${study.id}`&&e.src===normalizeMediaSrc(study.imageSrc)),`Case study ${study.id} out of sync with manifest`);
+  }
+
+  // Site slots (3 featured categories + homepage booking card + resources cover)
+  for(const [slotName,mediaKey] of Object.entries(SITE_SLOT_DEFAULT_MEDIA_KEYS)) {
+    const visual=assets.get(mediaKey);
+    assert.ok(visual,`Expected managed media asset "${mediaKey}" for site slot "${slotName}"`);
+    entries.push({slot:`siteSlot:${slotName}`,src:normalizeMediaSrc(visual.src)});
+  }
+
+  const isSeededRecord=(row:Row)=>active(row)&&!String(row.key).startsWith('media-test-')&&!String(row.key).startsWith('test-');
+
+  // Services
+  const serviceRows=(await list('service')).filter(isSeededRecord).map(r=>decorateCatalogue(r,assets));
+  const dedupedServices=dedupeServiceVisuals(serviceRows,assets);
+  assert.ok(dedupedServices.length>=12,'Expected at least 12 published services');
+  for(const svc of dedupedServices) {
+    const src=normalizeMediaSrc(svc.thumbnail?.src??'');
+    assert.ok(src,`Service "${svc.key}" has no resolved image src`);
+    entries.push({slot:`service:${svc.key}`,src});
+  }
+
+  // Products
+  const productRows=(await list('product')).filter(isSeededRecord).map(r=>decorateCatalogue(r,assets));
+  assert.ok(productRows.length>=4,'Expected at least 4 published products');
+  for(const prd of productRows) {
+    const src=normalizeMediaSrc(prd.thumbnail?.src??'');
+    assert.ok(src,`Product "${prd.key}" has no resolved image src`);
+    entries.push({slot:`product:${prd.key}`,src});
+  }
+
+  // Warehouses
+  const warehouseRows=(await list('warehouse')).filter(isSeededRecord);
+  for(const wh of warehouseRows) {
+    const visual=resolvedVisual(assets,wh.galleryMedia?.[0],visuals.hero);
+    const src=normalizeMediaSrc(visual?.src??'');
+    assert.ok(src,`Warehouse "${wh.key}" has no resolved image src`);
+    entries.push({slot:`warehouse:${wh.key}`,src});
+  }
+
+  // Assert every local static file exists on disk
+  for(const entry of entries) {
+    if(entry.src.startsWith('/')&&!entry.src.startsWith('/api/')) {
+      await access(join(process.cwd(),'public',entry.src));
+    }
+  }
+
+  // Assert 0 duplicates across all slots (uniqueCount === totalCount)
+  const bySrc=new Map<string,string[]>();
+  for(const {slot,src} of entries) {
+    bySrc.set(src,[...(bySrc.get(src)??[]),slot]);
+  }
+  const duplicates=[...bySrc.entries()].filter(([,slots])=>slots.length>1);
+  assert.equal(
+    bySrc.size,
+    entries.length,
+    `Duplicate image paths detected (${duplicates.length}): ${JSON.stringify(duplicates)}`
+  );
 });
 
 test('admin can upload, crop, publish, assign, replace and hide responsive media',async()=>{

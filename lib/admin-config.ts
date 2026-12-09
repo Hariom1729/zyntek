@@ -1,5 +1,5 @@
 export const areas=[
-  ['overview','Overview',''],['verifications','Verifications','customer'],['control-center','Website & Pricing',''],['analytics','Analytics','analytics'],['customers','Customers and Leads','customer'],['leads','Leads','lead'],
+  ['overview','Overview',''],['inbox','Daily Ops Inbox','booking'],['receiving','QR Check-In & Receipts','booking'],['verifications','Verifications','customer'],['control-center','Website & Pricing',''],['analytics','Analytics','analytics'],['saas-analytics','SaaS Analytics','analytics'],['plans','Plans & Rates','warehouse'],['customers','Customers and Leads','customer'],['leads','Leads','lead'],
   ['services','Services','service'],['products','Products','product'],['categories','Categories','category'],
   ['warehouses','Warehouses','warehouse'],['warehouse-layout-editor','Warehouse layout editor','warehouse'],['calendar','Booking calendar','slot'],['bookings','Bookings','booking'],
   ['orders','Orders','order'],['payments','Payments','payment'],['refunds','Refunds','payment'],['coupons','Coupons','coupon'],['testimonials','Testimonials','testimonial'],

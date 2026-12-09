@@ -6,6 +6,7 @@ import {track} from './interactive';
 import {trackCrmActivity} from './crm-popup';
 import {assistantGreeting,voiceLabels,voiceLocales,type VoiceLocale,type VoicePreference} from '../lib/assistant-language';
 import {gestureForText,VOICE_DEMOS,type AvatarGesture,type AvatarMood,type VoiceDemoItem} from '../lib/assistant-demos';
+import {ASK_ZENI_EVENT_NAME} from '../lib/storefront-tools';
 import {AssistantAvatar,AssistantMiniAvatar} from './assistant-avatar';
 import {useVoiceDemoPlayer} from './use-demo-player';
 import {useAssistantVoice,type VoiceState} from './use-assistant-voice';
@@ -14,7 +15,7 @@ type Config={name:string;voice:boolean;voiceReady:boolean;chatGreeting?:string;l
 type WarehouseContext={facility?:string;unit?:string;start?:string;end?:string;quantity?:number;intent?:string};
 type ProductContext={product?:string;variant?:string;choices?:string[]};
 type Breakdown={facility:string;unit:string;start:string;end:string;updatedAt:string}&Record<string,string|number|null>;
-type Turn={id?:string;message:string;answer:string;spoken:string;link?:string;action?:string;locale:VoiceLocale;conversation?:string;context?:WarehouseContext;
+type Turn={id?:string;message:string;answer:string;spoken:string;link?:string;action?:string;actions?:{label:string;href:string}[];locale:VoiceLocale;conversation?:string;context?:WarehouseContext;
   productContext?:ProductContext;breakdown?:Breakdown;speech?:{expires:number;signature:string};demo?:VoiceDemoItem};
 type Extra={handoff?:boolean;contact?:string;facility?:string;unit?:string;start?:string;end?:string;quantity?:number};
 const capacityLabels:Record<string,string>={available:'Available to book',usable:'Usable capacity',occupied:'Physically occupied',empty:'Physically empty',
@@ -41,8 +42,31 @@ export function ChatbotWidget({config,inline=false}:{config:Config;inline?:boole
   const modeRef=useRef(mode);
   const voice=useAssistantVoice((message,locale)=>send(message,{},locale),cancelReply);
   const demoPlayer=useVoiceDemoPlayer(config.demoAudioFiles);
+  const sendRef=useRef<(message:string,extra?:Extra)=>void>(()=>{});
+  sendRef.current=(msg,extra)=>send(msg,extra);
   const greetLocale=preference==='hi-IN'?'hi-IN':'en-IN';
   const canSend=(value:string)=>value.trim().length>=1;
+
+  useEffect(()=>{
+    const onAskZeni=(event:Event)=>{
+      const prompt=((event as CustomEvent<{prompt?:string}>).detail?.prompt??'').trim();
+      if(modeRef.current==='talk'){
+        voice.end();
+        demoPlayer.stop();
+        cancelReply();
+        setPreview(false);
+        modeRef.current='chat';
+        setMode('chat');
+      }
+      setOpen(true);
+      track('chat_open');
+      if(prompt){
+        window.setTimeout(()=>sendRef.current(prompt),40);
+      }
+    };
+    window.addEventListener(ASK_ZENI_EVENT_NAME,onAskZeni);
+    return()=>window.removeEventListener(ASK_ZENI_EVENT_NAME,onAskZeni);
+  },[demoPlayer.stop]);
 
   useEffect(()=>{
     if(!open)return;
@@ -52,6 +76,23 @@ export function ChatbotWidget({config,inline=false}:{config:Config;inline?:boole
     return ()=>window.clearTimeout(timer);
   },[open]);
   useEffect(()=>{if(mode==='chat')chatEnd.current?.scrollIntoView({block:'nearest'});},[history,mode]);
+  useEffect(()=>{
+    const onWorkspaceSwitched=()=>{
+      request.current?.abort();
+      request.current=null;
+      voice.end();
+      demoPlayer.stop();
+      setHistory([]);
+      setPending(false);
+      setError('');
+      conversation.current=undefined;
+      warehouse.current={};
+      product.current={};
+      lastRequest.current=null;
+    };
+    window.addEventListener('zyntek-workspace-switched',onWorkspaceSwitched);
+    return ()=>window.removeEventListener('zyntek-workspace-switched',onWorkspaceSwitched);
+  },[demoPlayer.stop]);
   useEffect(()=>()=>{request.current?.abort();demoPlayer.stop();try{dictRec.current?.stop();}catch{}},[demoPlayer.stop]);
 
   function cancelReply() {
@@ -356,7 +397,9 @@ export function ChatbotWidget({config,inline=false}:{config:Config;inline?:boole
                       <RotateCcw size={12}/> Replay
                     </button>
                   </div>}
-                  {row.link&&<a className="text-link" href={row.link}>
+                  {row.actions&&row.actions.length>0?<div className="zeni-briefing-actions">
+                    {row.actions.slice(0,2).map(act=><a key={act.href+act.label} className="button small secondary" href={act.href}>{act.label} <ArrowRight size={13}/></a>)}
+                  </div>:row.link&&<a className="text-link" href={row.link}>
                     {actionLabels[row.action??'page']??actionLabels.page} <ArrowRight size={14}/></a>}
                 </div>
               </div>;

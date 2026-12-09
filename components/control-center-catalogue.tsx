@@ -7,6 +7,7 @@ import {rupees} from '@/lib/space-shared';
 import {AdminDrawer} from './admin-drawer';
 import {post,Status,useJob} from './interactive';
 import {pushToast} from './toast-provider';
+import {InfoTip} from './dashboard-clarity';
 
 type AnyRow=Record<string,any>;
 
@@ -260,8 +261,8 @@ export function ServicesManager({
             <tr>
               <th>Service &amp; Slug</th>
               <th>Category</th>
-              <th>Pricing Model</th>
-              <th>Price (₹)</th>
+              <th>Pricing Model <InfoTip label="Service Pricing Models" what="Quote only = inquiry button; Starting from = baseline retainer display; Fixed checkout = instant cart purchase." why="Controls whether visitors request a proposal or check out online directly."/></th>
+              <th>Price (₹) <InfoTip tipKey="admin.cc.liveEdit"/></th>
               <th>Sort</th>
               <th>Status</th>
               <th>Actions</th>

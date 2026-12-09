@@ -42,10 +42,11 @@ model SellerProfile {
 }
 
 model Session {
-  tokenHash String   @id
-  expiresAt DateTime
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash         String   @id
+  expiresAt         DateTime
+  userId            String
+  activeWorkspaceId String?
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([expiresAt])
 }
@@ -102,62 +103,71 @@ model StoragePosition {
 }
 
 model WarehouseSpaceHold {
-  id         String   @id @default(uuid())
-  ownerId    String
-  warehouse  String
-  start      DateTime @db.Date
-  end        DateTime @db.Date
-  expiresAt  DateTime
-  state      String
-  selection  Json
-  nudgedAt   DateTime?
-  bookingKey String?  @unique
-  createdAt  DateTime @default(now())
-  allocations StorageAllocation[]
+  id                     String   @id @default(uuid())
+  ownerId                String
+  workspaceId            String?
+  reconciliationRequired Boolean  @default(false)
+  warehouse              String
+  start                  DateTime @db.Date
+  end                    DateTime @db.Date
+  expiresAt              DateTime
+  state                  String
+  selection              Json
+  nudgedAt               DateTime?
+  bookingKey             String?  @unique
+  createdAt              DateTime @default(now())
+  allocations            StorageAllocation[]
   @@index([state, expiresAt])
   @@index([ownerId, warehouse, state])
+  @@index([workspaceId, warehouse, state])
 }
 
 model StorageAllocation {
-  id          String   @id @default(uuid())
-  warehouse   String
-  position    String
-  start       DateTime @db.Date
-  end         DateTime @db.Date
-  kind        String
-  holdId      String?
-  bookingKey  String?
-  blockKey    String?
-  ownerId     String?
-  note        String?
-  positionRow StoragePosition @relation(fields: [warehouse, position], references: [warehouse, code], onDelete: Restrict)
-  hold        WarehouseSpaceHold? @relation(fields: [holdId], references: [id], onDelete: SetNull)
+  id                     String   @id @default(uuid())
+  warehouse              String
+  position               String
+  start                  DateTime @db.Date
+  end                    DateTime @db.Date
+  kind                   String
+  holdId                 String?
+  bookingKey             String?
+  blockKey               String?
+  ownerId                String?
+  workspaceId            String?
+  reconciliationRequired Boolean  @default(false)
+  note                   String?
+  positionRow            StoragePosition @relation(fields: [warehouse, position], references: [warehouse, code], onDelete: Restrict)
+  hold                   WarehouseSpaceHold? @relation(fields: [holdId], references: [id], onDelete: SetNull)
   @@index([warehouse, start, end])
   @@index([holdId])
   @@index([bookingKey])
   @@index([blockKey])
+  @@index([workspaceId, start, end])
 }
 
 model WarehouseInventory {
-  id         String   @id @default(uuid())
-  warehouse  String
-  bookingKey String
-  position   String
-  ownerId    String
-  sku        String
-  category   String?
-  title      String
-  media      String?
-  received   Int      @default(0)
-  returned   Int      @default(0)
-  dispatched Int      @default(0)
-  damaged    Int      @default(0)
-  reorder    Int      @default(0)
-  batchCode  String?
-  expiryDate String?
-  updatedAt  DateTime @updatedAt
+  id                     String   @id @default(uuid())
+  warehouse              String
+  bookingKey             String
+  position               String
+  ownerId                String
+  workspaceId            String?
+  reconciliationRequired Boolean  @default(false)
+  sku                    String
+  category               String?
+  title                  String
+  media                  String?
+  received               Int      @default(0)
+  returned               Int      @default(0)
+  dispatched             Int      @default(0)
+  damaged                Int      @default(0)
+  reorder                Int      @default(0)
+  batchCode              String?
+  expiryDate             String?
+  updatedAt              DateTime @updatedAt
   @@unique([bookingKey, position, sku])
   @@index([warehouse, ownerId])
+  @@index([warehouse, workspaceId])
 }
 
 model CrmCustomer {
@@ -293,4 +303,409 @@ model CrmNote {
   customer    CrmCustomer @relation(fields: [customerId], references: [id], onDelete: Cascade)
 
   @@index([customerId, createdAt])
+}
+
+model Workspace {
+  id              String            @id @default(uuid())
+  name            String
+  slug            String            @unique
+  gstin           String?
+  billingEmail    String?
+  timezone        String            @default("Asia/Kolkata")
+  status          String            @default("ACTIVE")
+  createdByUserId String
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  members         WorkspaceMember[]
+  invites         WorkspaceInvite[]
+
+  @@index([createdByUserId])
+}
+
+model WorkspaceMember {
+  id          String    @id @default(uuid())
+  workspaceId String
+  userId      String
+  role        String
+  status      String    @default("ACTIVE")
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+  @@index([userId, status])
+}
+
+model WorkspaceInvite {
+  id              String    @id @default(uuid())
+  workspaceId     String
+  email           String
+  role            String
+  tokenHash       String    @unique
+  status          String    @default("PENDING")
+  invitedByUserId String
+  expiresAt       DateTime
+  acceptedAt      DateTime?
+  createdAt       DateTime  @default(now())
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, status])
+  @@index([email, status])
+}
+
+model StaffFacilityAccess {
+  id        String   @id @default(uuid())
+  userId    String
+  warehouse String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, warehouse])
+  @@index([warehouse])
+}
+
+model BookingQrRef {
+  token       String   @id
+  bookingKey  String   @unique
+  warehouse   String
+  workspaceId String?
+  createdAt   DateTime @default(now())
+
+  @@index([warehouse, workspaceId])
+}
+
+model GoodsReceipt {
+  id                     String   @id @default(uuid())
+  receiptNumber          String   @unique
+  bookingKey             String
+  warehouse              String
+  workspaceId            String
+  idempotencyKey         String   @unique
+  expectedQty            Int
+  receivedQty            Int
+  damagedQty             Int      @default(0)
+  discrepancyNote        String?
+  storageLocation        String
+  items                  Json
+  staffUserId            String
+  staffEmail             String
+  sellerConfirmedAt      DateTime?
+  sellerConfirmationNote String?
+  createdAt              DateTime @default(now())
+
+  @@index([bookingKey, createdAt])
+  @@index([workspaceId, createdAt])
+  @@index([warehouse, createdAt])
+}
+
+model GoodsReceiptCorrection {
+  id         String   @id @default(uuid())
+  receiptId  String
+  staffUserId String
+  staffEmail String
+  reason     String
+  beforeJson Json
+  afterJson  Json
+  createdAt  DateTime @default(now())
+
+  @@index([receiptId, createdAt])
+}
+
+model OpsTask {
+  id               String    @id @default(uuid())
+  dedupeKey        String    @unique
+  facility         String
+  workspaceId      String?
+  bookingKey       String?
+  receiptId        String?
+  invoiceId        String?
+  category         String
+  title            String
+  issue            String
+  ownerUserId      String?
+  ownerEmail       String?
+  dueAt            DateTime
+  status           String    @default("OPEN")
+  nextActionLabel  String
+  nextActionHref   String
+  resolutionNote   String?
+  resolvedAt       DateTime?
+  resolvedByUserId String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([facility, status, dueAt])
+  @@index([workspaceId, status, dueAt])
+  @@index([ownerUserId, status])
+}
+
+model SubscriptionPlan {
+  id                       String   @id @default(uuid())
+  code                     String   @unique
+  name                     String
+  billingPeriod            String   @default("MONTHLY")
+  pricePaise               Int
+  includedPalletDays       Int      @default(0)
+  includedCartonsHandled   Int      @default(0)
+  includedOrdersDispatched Int      @default(0)
+  overagePalletDayPaise    Int      @default(0)
+  overageCartonPaise       Int      @default(0)
+  overageOrderPaise        Int      @default(0)
+  active                   Boolean  @default(true)
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+}
+
+model FacilityRatePolicy {
+  id                  String   @id @default(uuid())
+  warehouse           String   @unique
+  timezone            String   @default("Asia/Kolkata")
+  storageBillingBasis String   @default("RESERVED")
+  palletDayRatePaise  Int      @default(0)
+  cartonHandlingPaise Int      @default(0)
+  orderDispatchPaise  Int      @default(0)
+  partialDayRule      String   @default("CEIL_FULL_DAY")
+  effectiveFrom       DateTime @default(now())
+  updatedByUserId     String?
+  updatedAt           DateTime @updatedAt
+}
+
+model FacilityRateHistory {
+  id                  String   @id @default(uuid())
+  warehouse           String
+  timezone            String
+  storageBillingBasis String
+  palletDayRatePaise  Int
+  cartonHandlingPaise Int
+  orderDispatchPaise  Int
+  partialDayRule      String
+  effectiveFrom       DateTime
+  updatedByUserId     String?
+  createdAt           DateTime @default(now())
+
+  @@index([warehouse, effectiveFrom])
+}
+
+model WorkspaceSubscription {
+  id                 String   @id @default(uuid())
+  workspaceId        String   @unique
+  planId             String
+  status             String   @default("ACTIVE")
+  autoDebitEnabled   Boolean  @default(false)
+  mandateRef         String?
+  currentPeriodStart DateTime @db.Date
+  currentPeriodEnd   DateTime @db.Date
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+model UsageEvent {
+  id             String   @id @default(uuid())
+  workspaceId    String
+  warehouse      String
+  bookingKey     String?
+  sourceEventKey String   @unique
+  metric         String
+  quantity       Int
+  unit           String
+  unitRatePaise  Int
+  amountPaise    Int
+  billingBasis   String
+  serviceDate    DateTime @db.Date
+  periodStart    DateTime @db.Date
+  periodEnd      DateTime @db.Date
+  description    String
+  createdAt      DateTime @default(now())
+
+  @@index([workspaceId, periodStart, periodEnd])
+  @@index([bookingKey])
+}
+
+model WorkspaceInvoice {
+  id                 String    @id @default(uuid())
+  invoiceNumber      String    @unique
+  workspaceId        String
+  periodKey          String
+  periodStart        DateTime  @db.Date
+  periodEnd          DateTime  @db.Date
+  status             String    @default("FINALIZED")
+  subscriptionPaise  Int       @default(0)
+  usagePaise         Int       @default(0)
+  taxPaise           Int       @default(0)
+  prepaidCreditPaise Int       @default(0)
+  totalPaise         Int       @default(0)
+  paidPaise          Int       @default(0)
+  balanceDuePaise    Int       @default(0)
+  linesJson          Json
+  finalizedAt        DateTime?
+  paidAt             DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@unique([workspaceId, periodKey])
+  @@index([workspaceId, status])
+}
+
+model InvoiceAdjustment {
+  id             String   @id @default(uuid())
+  invoiceId      String
+  reason         String
+  amountPaise    Int
+  createdByUserId String
+  createdByEmail String
+  createdAt      DateTime @default(now())
+
+  @@index([invoiceId, createdAt])
+}
+
+model InvoicePaymentRecord {
+  id                String   @id @default(uuid())
+  invoiceId         String
+  providerPaymentId String   @unique
+  amountPaise       Int
+  method            String
+  paidAt            DateTime
+  rawEventId        String?
+  createdAt         DateTime @default(now())
+
+  @@index([invoiceId])
+}
+
+model PickupRequest {
+  id                String    @id @default(uuid())
+  reference         String    @unique
+  workspaceId       String
+  bookingKey        String
+  warehouse         String
+  dockKey           String?
+  slotDate          String
+  slotTime          String
+  status            String    @default("SCHEDULED")
+  items             Json
+  requestedByUserId String
+  confirmedByUserId String?
+  confirmedByEmail  String?
+  confirmedAt       DateTime?
+  note              String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([workspaceId, status])
+  @@index([warehouse, status])
+  @@index([bookingKey])
+}
+
+model NotificationPreference {
+  id              String    @id @default(uuid())
+  workspaceId     String
+  userId          String
+  inApp           Boolean   @default(true)
+  emailEnabled    Boolean   @default(true)
+  whatsappEnabled Boolean   @default(false)
+  whatsappOptInAt DateTime?
+  events          Json      @default("{}")
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([workspaceId, userId])
+}
+
+model NotificationDelivery {
+  id         String    @id @default(uuid())
+  workspaceId String
+  userId     String?
+  channel    String
+  eventType  String
+  dedupeKey  String    @unique
+  title      String
+  message    String
+  actionHref String
+  recipient  String
+  status     String    @default("DELIVERED")
+  attempts   Int       @default(1)
+  lastError  String?
+  readAt     DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([workspaceId, channel, status])
+  @@index([workspaceId, createdAt])
+}
+
+model InventoryImportBatch {
+  id            String   @id @default(uuid())
+  workspaceId   String
+  fileHash      String
+  fileName      String
+  status        String   @default("COMMITTED")
+  totalRows     Int
+  validRows     Int
+  duplicateRows Int      @default(0)
+  errorRows     Int      @default(0)
+  summaryJson   Json
+  createdByUserId String
+  createdAt     DateTime @default(now())
+
+  @@unique([workspaceId, fileHash])
+  @@index([workspaceId, createdAt])
+}
+
+model SellerExpectedStock {
+  id            String   @id @default(uuid())
+  workspaceId   String
+  warehouse     String
+  sku           String
+  title         String
+  unit          String   @default("cartons")
+  expectedQty   Int      @default(0)
+  sourceBatchId String?
+  updatedAt     DateTime @updatedAt
+
+  @@unique([workspaceId, warehouse, sku])
+  @@index([workspaceId, warehouse])
+}
+
+model WorkspaceApiKey {
+  id              String    @id @default(uuid())
+  workspaceId     String
+  name            String
+  keyPrefix       String
+  keyHash         String    @unique
+  scopes          Json
+  revokedAt       DateTime?
+  lastUsedAt      DateTime?
+  createdByUserId String
+  createdAt       DateTime  @default(now())
+
+  @@index([workspaceId, revokedAt])
+}
+
+model WorkspaceWebhook {
+  id        String   @id @default(uuid())
+  workspaceId String
+  url       String
+  secret    String
+  events    Json
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@index([workspaceId, active])
+}
+
+model WebhookDelivery {
+  id          String    @id @default(uuid())
+  webhookId   String
+  workspaceId String
+  eventId     String
+  eventType   String
+  payload     Json
+  signature   String
+  status      String    @default("PENDING")
+  httpStatus  Int?
+  attempts    Int       @default(0)
+  lastError   String?
+  nextRetryAt DateTime?
+  deliveredAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@unique([webhookId, eventId])
+  @@index([workspaceId, createdAt])
 }

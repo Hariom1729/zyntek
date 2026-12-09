@@ -1,18 +1,22 @@
 'use client';
 import {useEffect,useState,type ReactNode} from 'react';
 import Link from 'next/link';
-import {ArrowUpRight,BadgeCheck,Boxes,Command,FileCheck2,LayoutGrid,Menu,PanelLeftClose,ReceiptText,ShieldAlert,ShieldCheck,Truck,Warehouse,X} from 'lucide-react';
+import {ArrowUpRight,BadgeCheck,Bell,Boxes,Command,FileCheck2,LayoutGrid,Menu,PanelLeftClose,ReceiptText,ShieldAlert,ShieldCheck,Truck,Users,Warehouse,X} from 'lucide-react';
 import {isAdminRole,SELLER_STATUS_LABEL,type SellerProfileDto} from '@/lib/portal-shared';
 import {SignOut} from './interactive';
 import {ThemeToggle,useThemeMode} from './theme-toggle';
+import {WorkspaceSwitcher} from './workspace-switcher';
+import {HelpModeToggle,InfoTip,PageGuideCard,SectionHeader} from './dashboard-clarity';
 
 const sellerNav=[
-  ['','Overview',LayoutGrid],
-  ['verification','KYC & Verification',FileCheck2],
-  ['warehouses','My Warehouse Slots',Warehouse],
-  ['inventory','Live Inventory & Sync',Boxes],
-  ['inbound','Inbound ASNs & Docks',Truck],
-  ['billing','Billing & GST Invoices',ReceiptText],
+  ['','Home',LayoutGrid],
+  ['verification','Business Verification',FileCheck2],
+  ['warehouses','My Storage Bays',Warehouse],
+  ['inventory','Stored Stock',Boxes],
+  ['inbound','Send Goods',Truck],
+  ['billing','Bills & Invoices',ReceiptText],
+  ['team','Team',Users],
+  ['settings','Alerts & Settings',Bell],
 ] as const;
 
 export function SellerShell({
@@ -63,19 +67,19 @@ export function SellerShell({
 
       <nav aria-label="Seller Hub navigation">
         <div className="ops-nav-group">
-          <span>Seller Workspace</span>
+          <span>Workspace</span>
           {sellerNav.map(([key,label,Icon])=>{
             const href='/seller'+(key?'/'+key:'');
-            return <Link key={key} href={href} aria-current={section===key?'page':undefined} aria-label={label} title={label}>
+            return <Link key={key} href={href} aria-current={section===key?'page':undefined} aria-label={label} title={label} onClick={()=>setMobile(false)}>
               <Icon size={17}/><span>{label}</span>
             </Link>;
           })}
         </div>
         <div className="ops-nav-group">
-          <span>Shortcuts</span>
-          <Link href="/warehouse-booking"><Warehouse size={17}/><span>Book Warehouse Space</span></Link>
-          <Link href="/account"><BadgeCheck size={17}/><span>Retail Orders &amp; Account</span></Link>
-          {admin&&<Link href="/admin"><ShieldCheck size={17}/><span>Admin Control Center</span></Link>}
+          <span>Quick Links</span>
+          <Link href="/warehouse-booking" onClick={()=>setMobile(false)}><Warehouse size={17}/><span>Book Storage Space</span></Link>
+          <Link href="/account" onClick={()=>setMobile(false)}><BadgeCheck size={17}/><span>My Retail Orders</span></Link>
+          {admin&&<Link href="/admin" onClick={()=>setMobile(false)}><ShieldCheck size={17}/><span>Admin Control</span></Link>}
         </div>
       </nav>
 
@@ -90,12 +94,15 @@ export function SellerShell({
           <Menu size={19}/>
         </button>
         <div className="portal-topbar-meta">
+          <WorkspaceSwitcher defaultName={sellerProfile?.businessName}/>
           <span className="portal-role-badge">Seller Hub</span>
           <span className={'status '+(verified?'positive':'')}>
             {verified?<ShieldCheck size={13}/>:<ShieldAlert size={13}/>} {SELLER_STATUS_LABEL[status]}
           </span>
+          <InfoTip tipKey="seller.kycStatus"/>
         </div>
         <div className="ops-top-actions">
+          <HelpModeToggle/>
           <ThemeToggle/>
           <details className="ops-profile">
             <summary><span className="ops-avatar">{initials}</span><span>{sellerProfile?.businessName||user.name}</span></summary>
@@ -110,10 +117,12 @@ export function SellerShell({
 
       <div className="ops-content dashboard-content" id="seller-content" tabIndex={-1}>
         <div className="ops-crumb"><Link href="/seller">Seller Hub</Link><span>/</span><span>{title}</span></div>
-        <div className="dash-title">
-          <div><span className="kicker">{sellerProfile?.businessName||user.email}</span><h1>{title}</h1></div>
-          <Link href="/warehouse-booking" className="button small">Book More Space <ArrowUpRight size={15}/></Link>
-        </div>
+        <SectionHeader
+          guideId={`seller.${section||'overview'}`}
+          kicker={sellerProfile?.businessName||user.email}
+          actions={<Link href="/warehouse-booking" className="button small">Book More Space <ArrowUpRight size={15}/></Link>}
+        />
+        <PageGuideCard guideId={`seller.${section||'overview'}`}/>
         {children}
       </div>
     </div>

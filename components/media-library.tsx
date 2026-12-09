@@ -4,6 +4,7 @@ import {ArrowUpRight,Check,Crop,Folder,ImagePlus,Images,Search,UploadCloud} from
 import {siteImageSlots,type Visual} from '@/lib/visuals';
 import {ImageFrame} from './cinematic';
 import {post,Status,useJob} from './interactive';
+import {FieldHint,InfoTip} from './dashboard-clarity';
 type Focal={x:number;y:number};
 type Asset={
   key:string;title:string;alt:string;caption?:string;source?:string;folder?:string;tags?:string[];published:boolean;archived?:boolean;
@@ -62,14 +63,14 @@ export function MediaUploader({record,onSaved}:{record?:Asset;onSaved:(asset:Ass
       <input id={input} type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={e=>setFile(e.target.files?.[0]??null)}/>
     </label>
     {preview&&<div className="crop-editor">
-      <div className="crop-options"><span><Crop size={16}/> Crop focal point</span><div className="actions">{(['desktop','mobile'] as const).map(mode=><button key={mode} className="button secondary small" type="button" aria-pressed={mode===cropMode}
+      <div className="crop-options"><span><Crop size={16}/> Crop focal point <InfoTip tipKey="admin.media.focal"/></span><div className="actions">{(['desktop','mobile'] as const).map(mode=><button key={mode} className="button secondary small" type="button" aria-pressed={mode===cropMode}
         onClick={()=>setCropMode(mode)}>{mode==='desktop'?'Desktop':'Mobile'}</button>)}</div></div>
       <div className={'crop-preview '+cropMode} onPointerDown={setPoint}><img src={preview} alt={record?.alt??'Image awaiting alt text'} style={focalStyle(focal)}/><span style={{left:focal.x*100+'%',top:focal.y*100+'%'}} aria-hidden/></div>
       <div className="split"><label>Horizontal focus<input type="range" min="0" max="100" value={Math.round(focal.x*100)} onChange={e=>apply({...focal,x:Number(e.target.value)/100})}/></label>
       <label>Vertical focus<input type="range" min="0" max="100" value={Math.round(focal.y*100)} onChange={e=>apply({...focal,y:Number(e.target.value)/100})}/></label></div>
     </div>}
     <div className="split"><label>Title<input name="title" defaultValue={record?.title} required maxLength={150}/></label><label>Folder<input name="folder" defaultValue={record?.folder} maxLength={80}/></label></div>
-    <label>Alt text<input name="alt" defaultValue={record?.alt} maxLength={250} required placeholder="Describe what the image shows"/></label>
+    <label>Alt text<input name="alt" defaultValue={record?.alt} maxLength={250} required placeholder="Describe what the image shows"/><FieldHint hintKey="altText"/></label>
     <label>Caption<input name="caption" defaultValue={record?.caption} maxLength={400}/></label><label>Source URL<input name="source" type="url" defaultValue={record?.source} placeholder="https://"/></label><label>Tags, separated by commas<input name="tags" defaultValue={record?.tags?.join(', ')}/></label>
     <label className="inline-label"><input name="published" type="checkbox" defaultChecked={record?.published??false}/> Visible where assigned</label>
     {job.busy&&<div role="status"><progress aria-label="Upload progress" value={progress} max={100}/><span>{progress===100?' Optimizing WebP variants…':' Uploading '+progress+'%'}</span></div>}
