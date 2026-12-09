@@ -16,9 +16,16 @@ import {BookingRecord,Denied} from './dashboard';
 import {EmptyState,ImageFrame,ScrollReveal} from './cinematic';
 import {BookingJourneyStepper,FloorAreas,FloorCanvas,SpaceMapPicker,StorageLocationPreview} from './warehouse-map';
 import {SpaceCheckout,WarehouseCancel} from './space-checkout';
-import {AvailabilityOps,BookingSpaceActions} from './warehouse-ops';
+import {AvailabilityOps,BookingSpaceActions,AsnReceivingOps,GateVerificationPanel,AdminChannelSyncPanel} from './warehouse-ops';
+import {DockTimelineBoard} from './booking-calendar';
+import {GatePassCard} from './gate-pass';
+import {buildBookingGatePass} from '@/lib/gate-pass';
+import {listAsns,listDockAppointments} from '@/lib/logistics';
+import {getLogisticsOverview} from '@/lib/marketplace-sync';
 import {LayoutBuilder} from './layout-builder';
 import {WarehousePricingManager} from './warehouse-pricing';
+import {SpaceCalculator} from './space-calculator';
+import {LiveCapacityBar} from './live-capacity-bar';
 
 type Identity={id:string;name:string;email:string;role:string};
 type Query=Record<string,string|undefined>;
@@ -34,10 +41,12 @@ export async function WarehouseDirectory({facilities,booking=false,query={}}:{fa
     description="Choose a facility, check dates and see exactly which positions are available before you book."/>
     <section className="shell section">
       {booking&&<div style={{marginBottom:20}}><BookingJourneyStepper currentStep={1}/></div>}
+      {booking&&facilities.length>0&&<div style={{marginBottom:24}}><SpaceCalculator facilities={facilities.map(f=>({key:f.key,title:f.title}))}/></div>}
       {facilities.length?<div className="warehouse-directory">{facilities.map(facility=><article className="service-card layer-interactive" key={facility.key}>
         <div className="directory-photo"><ImageFrame image={assets.get(facility.media)??visuals.hero} sizes="(max-width: 650px) 100vw, 400px"/></div>
         <div><h3>{facility.title}</h3>{facility.preview&&<p className="warehouse-preview-label">Local interactive preview. No real storage or payment.</p>}<p>{facility.description??'Check storage options on the published floor plan.'}</p>
           {facility.openingHours&&<p className="muted">Hours: {facility.openingHours} IST</p>}
+          <LiveCapacityBar warehouse={facility.key} compact/>
           <div className="actions"><Link className="button small" href={bookingHref(facility.key,query)}>Select warehouse &amp; map <ArrowUpRight size={15}/></Link>
             {!booking&&<Link className="text-link" href={'/warehouses/'+facility.key}>Facility details</Link>}</div></div></article>)}</div>:
         <EmptyState title="No warehouse layouts are open yet" description="Send your storage requirements and the team can follow up." image={visuals.hero} action={<Link className="button secondary" href="/warehouse-booking?legacy=1">Book or send a storage enquiry</Link>}/>}
@@ -100,6 +109,7 @@ export async function WarehousePublic({path,query,current}:{path:string[];query:
         <BookingRecord row={booking} confirmationPage/>
         {mappedInfo&&!!booking.positionCodes?.length&&<StorageLocationPreview warehouse={booking.facility} title={booking.facilityName} layout={mappedInfo.design}
           selectedCodes={booking.positionCodes} occupancy={liveAvail?.snapshot.occupancy} dates={{start:booking.start,end:booking.end}}/>}
+        {confirmed&&(()=>{const gp=buildBookingGatePass(booking);return <div style={{marginTop:18}}><GatePassCard pass={{...gp.payload,token:gp.token}}/></div>;})()}
         <div className="actions">
           {confirmed&&booking.receipt&&<><a href={'/api/download/booking/'+booking.key} className="button">Download confirmation</a><a className="button secondary" href={'/api/download/invoice/'+booking.receipt}>Download commercial invoice</a></>}
           <Link href="/account/bookings" className="text-link">Your bookings <ArrowUpRight size={16}/></Link>
@@ -120,7 +130,7 @@ export async function WarehousePublic({path,query,current}:{path:string[];query:
   </section></>;
 }
 const operationalLinks=(warehouse:string)=>[
-  ['', 'Overview'],['layout','Layout editor'],['availability','Availability'],['bookings','Bookings and stock'],['pricing','Position pricing'],
+  ['', 'Overview'],['layout','Layout editor'],['availability','Availability'],['bookings','Bookings and stock'],['logistics','ASNs, Docks & Gate'],['pricing','Position pricing'],
 ].map(([path,label])=>[label,'/admin/warehouses/'+warehouse+(path?'/'+path:'')]);
 function WarehouseTabs({warehouse,view}:{warehouse:string;view:string}) {
   return <nav aria-label="Warehouse operations" className="warehouse-tabs">{operationalLinks(warehouse).map(([label,href])=><Link key={href} aria-current={href.endsWith('/'+(view||warehouse))?'page':undefined} href={href}>{label}</Link>)}</nav>;
@@ -254,6 +264,20 @@ export async function WarehouseAdmin({path,query,current,brand}:{path:string[];q
           <div className="table-wrap"><table><thead><tr><th>Booking</th><th>Customer</th><th>Positions</th><th>Receiving</th><th>Status</th></tr></thead><tbody>
             {rows.map(row=><tr key={row.key}><td><Link className="text-link" href={'/admin/warehouses/'+id+'/bookings?record='+row.key}>{row.key}</Link></td><td>{row.company}</td>
             <td>{row.positionCodes.join(', ')}</td><td>{row.appointmentDate} · {row.time} IST</td><td>{row.status.replaceAll('_',' ')}</td></tr>)}</tbody></table></div>}</section>;
+      }else if(view==='logistics'){
+        const [overview,asns,docks]=await Promise.all([
+          getLogisticsOverview({warehouse:id}),
+          listAsns({warehouse:id}),
+          listDockAppointments({warehouse:id}),
+        ]);
+        content=<div className="warehouse-admin-page">
+          <AsnReceivingOps warehouse={id} initialAsns={asns}/>
+          <DockTimelineBoard warehouses={[{key:id,title:facility.title}]} initialDocks={docks} defaultWarehouse={id}/>
+          <div className="two-col">
+            <GateVerificationPanel/>
+            <AdminChannelSyncPanel warehouse={id} restockAlerts={overview.restockAlerts} capacityAlerts={overview.capacityAlerts}/>
+          </div>
+        </div>;
       }else if(view)notFound();
       else {
         const snapshot=await mappedAvailability(id,todayValue(),next(),db,true);

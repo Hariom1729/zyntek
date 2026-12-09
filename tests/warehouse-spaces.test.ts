@@ -6,7 +6,10 @@ import {db,get} from '../lib/db';
 import {handle} from '../lib/api';
 import {openMappedCheckout,verifyCheckout} from '../lib/commerce';
 import {verifyRazorpayHmac} from '../lib/razorpay-server';
-import {asDate,emptyLayout,indiaDate,iso,newPosition,palletFillCount,projectLayoutUnitTo3D,resolveUnitHierarchy} from '../lib/space-shared';
+import {signGatePass,verifyGatePassToken} from '../lib/gate-pass';
+import {computeGstBreakdown,receiptPdf} from '../lib/receipt-pdf';
+import {computeRestockAndCapacityAlerts,parseMarketplaceCsv} from '../lib/marketplace-sync';
+import {asDate,calculateVolumetricSpace,emptyLayout,indiaDate,iso,newPosition,palletFillCount,projectLayoutUnitTo3D,recommendContiguousSlots,resolveUnitHierarchy} from '../lib/space-shared';
 
 const base=process.env.TEST_APP_URL??'http://localhost:3000';
 const key='spaces-'+randomBytes(5).toString('hex'),warehouse=key+'-facility',slot=key+'-receiving';
@@ -194,6 +197,7 @@ test('mapped warehouse allocation, real-time updates and verified payment lifecy
       assert.ok(sim.baseAmount>50000);
       assert.equal(sim.addonAmount,5000);
     });
+    let logisticsBookingKey='';
     await t.test('Razorpay warehouse order creation (+10m hold extension), HMAC verification and idempotent confirmation',async()=>{
       // Verify real HMAC-SHA256 cryptographic helper rejects tampered payloads and accepts valid ones
       const sampleOrder='order_rzp_hmac_check',samplePay='pay_rzp_hmac_check';
@@ -254,6 +258,97 @@ test('mapped warehouse allocation, real-time updates and verified payment lifecy
       const pdfRes=await api('download/invoice/'+verified.receipt,undefined,second.cookie);
       assert.equal(pdfRes.status,200);
       assert.equal(Buffer.from(await pdfRes.arrayBuffer()).toString('ascii',0,5),'%PDF-');
+      logisticsBookingKey=orderRes.bookingKey;
+    });
+
+    await t.test('ASNs atomically increment bay stock, dock appointments prevent overlaps, QR gate pass & marketplace sync work end-to-end',async()=>{
+      assert.ok(logisticsBookingKey,'Expected confirmed booking from previous step');
+
+      // 1. Dock appointment conflict prevention & check-in/out lifecycle
+      const dockDate=dates.start;
+      const firstDock=await expectStatus(await api('warehouses/'+warehouse+'/docks',{
+        dock:'Dock 1',date:dockDate,startTime:'10:00',durationMinutes:60,direction:'inbound',vehicleNumber:'JH01TEST11',company:'Rzp Logistics',
+      },second.cookie),200);
+      auditReferences.add(firstDock.key);
+      assert.equal(firstDock.endTime,'11:00');
+
+      // Overlapping 10:30-11:30 on Dock 1 must fail with 409
+      await expectStatus(await api('warehouses/'+warehouse+'/docks',{
+        dock:'Dock 1',date:dockDate,startTime:'10:30',durationMinutes:60,direction:'inbound',vehicleNumber:'JH01TEST22',company:'Overlap Carrier',
+      },second.cookie),409);
+
+      // Adjacent 11:00-12:00 on Dock 1 succeeds
+      const adjacentDock=await expectStatus(await api('warehouses/'+warehouse+'/docks',{
+        dock:'Dock 1',date:dockDate,startTime:'11:00',durationMinutes:60,direction:'outbound',vehicleNumber:'JH01TEST33',company:'Rzp Logistics',
+      },second.cookie),200);
+      auditReferences.add(adjacentDock.key);
+
+      // Staff check-in -> check-out
+      const checkedIn=await expectStatus(await api('warehouses/'+warehouse+'/docks/'+firstDock.key+'/status',{status:'CHECKED_IN'},admin.cookie),200);
+      assert.equal(checkedIn.status,'CHECKED_IN');
+      const checkedOut=await expectStatus(await api('warehouses/'+warehouse+'/docks/'+firstDock.key+'/status',{status:'CHECKED_OUT'},admin.cookie),200);
+      assert.equal(checkedOut.status,'CHECKED_OUT');
+
+      // 2. Inbound ASN creation + atomic WarehouseInventory increment with batch/expiry + double-receive guard
+      const asnCreated=await expectStatus(await api('warehouses/asns',{
+        warehouse,
+        bookingKey:logisticsBookingKey,
+        cartonCount:10,
+        vehicleNumber:'JH01TEST44',
+        expectedArrival:dates.start,
+        items:[{sku:'SKU-104',title:'Running Shoes',expectedQty:90,cartons:10,position:'A-03',batchCode:'BATCH-99',expiryDate:'2027-12-31'}],
+        dockSlot:{dock:'Dock 2',date:dates.start,startTime:'14:00',durationMinutes:60},
+      },second.cookie),200);
+      auditReferences.add(asnCreated.key);
+      if(asnCreated.dockKey)auditReferences.add(asnCreated.dockKey);
+      assert.equal(asnCreated.status,'SCHEDULED');
+      assert.ok(asnCreated.gatePass?.token.startsWith('ZGP1.'));
+
+      // Admin gate verification succeeds on live booking & ASN token
+      const gateVerifyBooking=await expectStatus(await api('warehouses/gate-pass/verify',{token:logisticsBookingKey},admin.cookie),200);
+      assert.equal(gateVerifyBooking.valid,true);
+      assert.equal(gateVerifyBooking.status,'authorized');
+      const gateVerifyAsn=await expectStatus(await api('warehouses/gate-pass/verify',{token:asnCreated.gatePass.token},admin.cookie),200);
+      assert.equal(gateVerifyAsn.valid,true);
+
+      // Staff receives ASN -> atomically upserts WarehouseInventory with batchCode & expiryDate
+      const receivedAsn=await expectStatus(await api('warehouses/'+warehouse+'/asns/'+asnCreated.key+'/receive',{
+        status:'RECEIVED',verifiedCartons:10,verifiedItems:[{sku:'SKU-104',receivedQty:90,position:'A-03',batchCode:'BATCH-99',expiryDate:'2027-12-31'}],
+      },admin.cookie),200);
+      assert.equal(receivedAsn.status,'RECEIVED');
+
+      // Double-receive guard rejects with 409
+      await expectStatus(await api('warehouses/'+warehouse+'/asns/'+asnCreated.key+'/receive',{status:'RECEIVED'},admin.cookie),409);
+
+      const invRow=await db.warehouseInventory.findUnique({where:{bookingKey_position_sku:{bookingKey:logisticsBookingKey,position:'A-03',sku:'SKU-104'}}});
+      assert.equal(invRow?.received,90);
+      assert.equal(invRow?.batchCode,'BATCH-99');
+      assert.equal(invRow?.expiryDate,'2027-12-31');
+
+      // 3. Marketplace CSV deduction + velocity & capacity expansion overview
+      const syncRes=await expectStatus(await api('warehouses/channel-sync',{
+        channel:'Flipkart',
+        warehouse,
+        csv:'sku,quantity,order_id,order_date\nSKU-104,80,FK-9001,'+indiaDate(),
+        source:'csv',
+      },second.cookie),200);
+      assert.equal(syncRes.totalDeducted,80);
+
+      const sellerOps=await expectStatus(await api('warehouses/seller-ops',undefined,second.cookie),200);
+      const skuRow=sellerOps.inventory.find((r:{sku:string})=>r.sku==='SKU-104');
+      assert.equal(skuRow?.available,10);
+      assert.ok(sellerOps.restockAlerts.some((a:{sku:string;topChannel:string})=>a.sku==='SKU-104'&&a.topChannel==='Flipkart'));
+
+      // Check outbound dispatch request for remaining units
+      const disp=await expectStatus(await api('warehouses/dispatches',{
+        warehouse,
+        bookingKey:logisticsBookingKey,
+        destinationType:'Amazon FBA',
+        courier:'Bluedart Surface',
+        items:[{sku:'SKU-104',position:'A-03',quantity:5}],
+      },second.cookie),200);
+      auditReferences.add(disp.key);
+      assert.equal(disp.destinationType,'Amazon FBA');
     });
   }finally{
     streamController.abort();globalThis.fetch=netFetch;
@@ -265,7 +360,7 @@ test('mapped warehouse allocation, real-time updates and verified payment lifecy
     const accounts=await db.user.findMany({where:{email:{in:[...created]}},select:{id:true}});
     const photos=await db.entry.findMany({where:{kind:'media',key:{in:[...auditReferences]}}});
     if(!process.env.S3_BUCKET)await Promise.all(photos.flatMap(photo=>{const revision=(photo.data as {revision?:string}).revision;return revision?['desktop','mobile','original'].map(variant=>unlink((process.env.ZYNTEK_MEDIA_DIR||'data/media')+'/'+revision+'.'+variant).catch(()=>{})):[];}));
-    await db.entry.deleteMany({where:{OR:[{key:{in:[...auditReferences]}},{ownerId:{in:accounts.map(row=>row.id)}},
+    await db.entry.deleteMany({where:{OR:[{key:{in:[...auditReferences]}},{ownerId:{in:accounts.map(row=>row.id)}},{data:{path:['warehouse'],equals:warehouse}},
       ...[...auditReferences].map(reference=>({data:{path:['reference'],equals:reference}}))]}});
     await db.user.deleteMany({where:{email:{in:[...created]}}});
     await db.$disconnect();
@@ -306,4 +401,120 @@ test('3D warehouse projection, hierarchy formatting and proportional pallet fill
   assert.equal(palletFillCount(3,12,6),2);
   assert.equal(palletFillCount(9,12,6),5);
   assert.equal(palletFillCount(15,12,6),6);
+});
+
+test('volumetric space calculator and contiguous bay recommender prioritize matching adjacent slots',()=>{
+  const cmCalc=calculateVolumetricSpace({length:60,width:40,height:40,unit:'cm',quantity:20,stackable:true});
+  assert.equal(cmCalc.totalVolumeM3,1.92);
+  assert.equal(cmCalc.bufferedVolumeM3,2.208);
+  assert.equal(cmCalc.palletsRequired,2);
+  assert.equal(cmCalc.recommendedBays,1);
+
+  const inCalc=calculateVolumetricSpace({length:23.62,width:15.75,height:15.75,unit:'in',quantity:20,stackable:false});
+  assert.ok(inCalc.palletsRequired>=cmCalc.palletsRequired);
+
+  const layout={
+    ...emptyLayout,
+    width:900,
+    height:600,
+    areas:[
+      {id:'za',kind:'zone' as const,label:'Zone A',color:'#dde2fd',x:20,y:20,w:400,h:500,rotation:0},
+      {id:'zb',kind:'zone' as const,label:'Zone B',color:'#e0e7ff',x:450,y:20,w:400,h:500,rotation:0},
+    ],
+    units:[
+      {...newPosition('A-01',50,60,'pallet'),zone:'Zone A',rack:'Rack 1',daily:200,monthly:5000},
+      {...newPosition('A-02',50,150,'pallet'),zone:'Zone A',rack:'Rack 1',daily:200,monthly:5000},
+      {...newPosition('B-01',480,60,'pallet'),zone:'Zone B',rack:'Rack 1',daily:200,monthly:5000},
+      {...newPosition('B-02',480,150,'pallet'),zone:'Zone B',rack:'Rack 1',daily:200,monthly:5000},
+    ],
+  };
+  const states={ 'A-01':'available' as const, 'A-02':'available' as const, 'B-01':'available' as const, 'B-02':'available' as const };
+  const pickedB=recommendContiguousSlots(layout,states,2,{preferredZone:'Zone B',billing:'daily'});
+  assert.deepEqual(pickedB.map(u=>u.code),['B-01','B-02']);
+});
+
+test('QR Gate Pass HMAC signing, GST CGST/SGST vs IGST split, CSV parsing and velocity/capacity alerts',async()=>{
+  const today=indiaDate();
+  const nextWeek=iso(new Date(asDate(today).getTime()+5*86400_000));
+  const payload={
+    id:'GP-ZB-TEST1',
+    type:'booking' as const,
+    ref:'ZB-TEST1',
+    warehouse:'ranchi-hub',
+    warehouseName:'Ranchi Hub',
+    holder:'Acme Sellers',
+    bays:['A-01','A-02'],
+    validFrom:today,
+    validUntil:nextWeek,
+  };
+  const token=signGatePass(payload);
+  const ok=verifyGatePassToken(token,today);
+  assert.equal(ok.ok,true);
+  assert.equal(ok.payload?.ref,'ZB-TEST1');
+
+  const tampered=token.slice(0,-4)+'abcd';
+  assert.equal(verifyGatePassToken(tampered,today).ok,false);
+
+  const intra=computeGstBreakdown(18000,'20AAICZ9412K1Z5','20BBBCS1234F1Z2');
+  assert.equal(intra.mode,'CGST_SGST');
+  assert.equal(intra.cgst,9000);
+  assert.equal(intra.sgst,9000);
+  assert.equal(intra.sacCode,'996729');
+
+  const inter=computeGstBreakdown(18000,'20AAICZ9412K1Z5','29BBBCS1234F1Z2');
+  assert.equal(inter.mode,'IGST');
+  assert.equal(inter.igst,18000);
+
+  const pdfBytes=await receiptPdf({
+    key:'pay_test_gst',
+    kind:'payment',
+    ownerId:null,
+    createdAt:'',
+    updatedAt:'',
+    receipt:'ZR-TEST1',
+    reference:'ZB-TEST1',
+    amount:118000,
+    paidAt:new Date().toISOString(),
+    invoice:{
+      number:'ZI-TEST1',
+      merchant:'ZYNTEK',
+      merchantGST:'20AAICZ9412K1Z5',
+      customer:'Acme Sellers',
+      customerGST:'29BBBCS1234F1Z2',
+      subtotal:100000,
+      tax:18000,
+      total:118000,
+      deposit:25000,
+      facilityName:'Ranchi Hub',
+      positionCodes:['A-01','A-02'],
+      lines:[{label:'Bay Storage',amount:100000}],
+    },
+  },'invoice');
+  assert.equal(Buffer.from(pdfBytes).toString('ascii',0,5),'%PDF-');
+
+  const parsed=parseMarketplaceCsv('sku,quantity,order_id\nSKU-201,12,ORD-1\n"SKU-202",8,ORD-2');
+  assert.deepEqual(parsed.map(r=>[r.sku,r.quantity]),[['SKU-201',12],['SKU-202',8]]);
+
+  const layout={
+    ...emptyLayout,
+    units:[{...newPosition('B-01',480,60,'pallet'),zone:'Zone B',rack:'Rack 1',capacity:100}],
+  };
+  const {restockAlerts,capacityAlerts}=computeRestockAndCapacityAlerts({
+    inventory:[{
+      id:'inv-1',warehouse:'ranchi-hub',bookingKey:'ZB-TEST1',position:'B-01',ownerId:'user-1',
+      sku:'SKU-104',title:'Winter Jacket',category:null,media:null,
+      received:188,returned:0,dispatched:100,damaged:0,reorder:10,batchCode:null,expiryDate:null,updatedAt:new Date(),
+    }],
+    ledger:[{
+      key:'SL-1',kind:'stock_ledger',warehouse:'ranchi-hub',sku:'SKU-104',direction:'outbound',channel:'Flipkart',
+      quantity:450,occurredAt:new Date().toISOString(),ownerId:'user-1',createdAt:'',updatedAt:'',status:'active',
+    }],
+    layoutsByWarehouse:new Map([['ranchi-hub',layout]]),
+    warehousesByKey:new Map([['ranchi-hub','Ranchi Hub']]),
+  });
+  assert.equal(restockAlerts.length,1);
+  assert.match(restockAlerts[0].message,/Flipkart velocity/);
+  assert.equal(capacityAlerts.length,1);
+  assert.equal(capacityAlerts[0].utilizationPct,88);
+  assert.match(capacityAlerts[0].deepLink,/\/warehouse-booking\/ranchi-hub\/map\?recommendZone=Zone%20B&recommendCount=1/);
 });

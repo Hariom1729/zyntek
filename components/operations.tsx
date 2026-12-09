@@ -2,20 +2,20 @@
 import {useEffect,useId,useState,type ReactNode} from 'react';
 import {Area,AreaChart,CartesianGrid,ResponsiveContainer,Tooltip,XAxis,YAxis} from 'recharts';
 import {motion,useReducedMotion} from 'framer-motion';
-import {ArrowDownRight,ArrowUpRight,BarChart3,Bell,CalendarDays,ChevronDown,Command,LayoutGrid,Menu,MessageCircle,Package,PanelLeftClose,Search,SlidersHorizontal,Users,Wallet,Warehouse,X} from 'lucide-react';
+import {ArrowDownRight,ArrowUpRight,BarChart3,Bell,CalendarDays,ChevronDown,Command,FileCheck2,LayoutGrid,Menu,MessageCircle,Package,PanelLeftClose,Search,SlidersHorizontal,UserCog,Users,Wallet,Warehouse,X} from 'lucide-react';
 import {AnimatedCounter,ImageFrame,ScrollReveal} from './cinematic';
 import type {Visual} from '@/lib/visuals';
 import type {getOverview} from '@/lib/overview';
 import {money,SignOut} from './interactive';
 import {ThemeToggle,useThemeMode} from './theme-toggle';
 type Overview=Awaited<ReturnType<typeof getOverview>>;
-const icons={overview:LayoutGrid,'control-center':SlidersHorizontal,analytics:BarChart3,customers:Users,products:Package,bookings:CalendarDays,payments:Wallet,warehouses:Warehouse};
+const icons={overview:LayoutGrid,verifications:FileCheck2,'control-center':SlidersHorizontal,analytics:BarChart3,customers:Users,users:UserCog,products:Package,bookings:CalendarDays,payments:Wallet,warehouses:Warehouse};
 const groups=[
-  ['Workspace',['overview','control-center','analytics','customers','leads','support','notifications']],
+  ['Workspace',['overview','verifications','control-center','analytics','customers','leads','support','notifications']],
   ['Operations',['warehouses','warehouse-layout-editor','calendar','bookings','orders','payments','refunds']],
   ['Catalogue',['services','products','categories','coupons','media']],
   ['Website',['testimonials','faqs','blog','chatbot','transcripts','content','seo','settings']],
-  ['Access',['team','roles','audit-logs']],
+  ['Access',['users','team','roles','audit-logs']],
 ] as const;
 export function OperationsShell({entries,area,title,brand,account,noticeCount,children}:{entries:string[][];area:string;title:string;brand:string;account:string;noticeCount:number;children:ReactNode}) {
   const [collapsed,setCollapsed]=useState(false),[mobile,setMobile]=useState(false),[search,setSearch]=useState(''),[searchOpen,setSearchOpen]=useState(false);

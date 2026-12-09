@@ -1,6 +1,7 @@
 'use client';
 
 import {useState} from 'react';
+import {motion} from 'framer-motion';
 import {Globe,History,Layers3,Package,Warehouse} from 'lucide-react';
 import type {ControlCenterData} from '@/lib/control-center';
 import {ProductsManager,ServicesManager} from './control-center-catalogue';
@@ -63,8 +64,10 @@ export function ControlCenter({initial,initialTab}:{initial:ControlCenterData;in
     <div className="cc-tabs" role="tablist" aria-label="Control Center sections">
       {TABS.map(item=>{
         const Icon=item.icon;
-        return <button key={item.id} type="button" role="tab" aria-selected={tab===item.id} onClick={()=>selectTab(item.id)}>
-          <Icon size={15} aria-hidden="true"/> {item.label}
+        const active=tab===item.id;
+        return <button key={item.id} type="button" role="tab" aria-selected={active} className="glide-tab" onClick={()=>selectTab(item.id)}>
+          {active&&<motion.span layoutId="cc-tab-pill" className="glide-pill" transition={{type:'spring',stiffness:420,damping:32}}/>}
+          <span className="glide-label"><Icon size={15} aria-hidden="true"/> {item.label}</span>
         </button>;
       })}
     </div>

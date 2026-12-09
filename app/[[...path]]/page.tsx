@@ -8,7 +8,8 @@ import {get,list,active,type Row} from '@/lib/db';
 import {Problem,user} from '@/lib/auth';
 import {groups,settings} from '@/lib/seed-data';
 import {amountINR,currentRate,dayInIndia,paymentMode} from '@/lib/commerce';
-import {Account,Dashboard,Denied} from '@/components/dashboard';
+import {homePathForRole,isAdminRole,isCustomerRole} from '@/lib/portal-shared';
+import {Account,Dashboard,SellerPortalPage} from '@/components/dashboard';
 import {EmptyState,ImageFrame,ImageGallery,ImageReveal,RelatedRail,ScrollReveal} from '@/components/cinematic';
 import {publicMedia,resolvedVisual} from '@/lib/media';
 import {cataloguePhotos,decorateCatalogue,dedupeServiceVisuals} from '@/lib/catalogue-media';
@@ -19,7 +20,7 @@ import {CatalogueServiceCard,ContactPage,FAQ,Home,PageIntro,ProductCard,ProductI
 export const dynamic='force-dynamic';
 type Args={params:Promise<{path?:string[]}>;searchParams:Promise<Record<string,string|string[]|undefined>>};
 const titles:Record<string,string>={
-  warehouses:'Warehouse Directory',services:'Ecommerce Services',products:'Product Catalogue','warehouse-booking':'Warehouse Slot Booking',contact:'Contact',about:'About',
+  warehouses:'Warehouse Directory',services:'Ecommerce Services',products:'Product Catalogue','warehouse-booking':'Warehouse Slot Booking',contact:'Contact',about:'About',seller:'Seller Hub',
   'how-it-works':'How It Works',faq:'Frequently Asked Questions',blog:'Resources',cart:'Your Cart',checkout:'Checkout',login:'Sign In',register:'Create an Account',
   'privacy-policy':'Privacy Policy',terms:'Terms and Conditions','refund-policy':'Refund Policy','shipping-policy':'Shipping Policy','cookie-policy':'Cookie Policy',
   'ecommerce-services-india':'Ecommerce Services in India','warehouse-services-ranchi':'Warehouse Services in Ranchi',
@@ -32,7 +33,7 @@ const aliases:Record<string,string>={
   'order-fulfillment':'/services/complete-order-fulfillment','return-management':'/services/return-management',
 };
 const legalPaths=['privacy-policy','terms','refund-policy','shipping-policy','cookie-policy'];
-const privatePaths=['account','admin','cart','checkout','login','register'];
+const privatePaths=['account','seller','admin','cart','checkout','login','register'];
 const entries:Record<string,string>={products:'product',services:'service',blog:'blog'};
 const base=()=>process.env.APP_URL??'http://localhost:3000';
 const url=(path:string)=>new URL(path,base()).href;
@@ -63,16 +64,29 @@ export default async function Page({params,searchParams}:Args) {
   if(aliases[section]&&!slug) permanentRedirect(aliases[section]);
   if(seo?.redirect&&seo.redirect!==pathname&&/^\/(?!\/)[^\\\s]+$/.test(seo.redirect)) permanentRedirect(seo.redirect);
   if(section==='admin'&&(slug==='warehouse-layout-editor'||slug==='warehouses'&&path.length>2)) {
+    if(!current)redirect('/login?next='+encodeURIComponent(pathname));
+    if(!isAdminRole(current.role))redirect(homePathForRole(current.role));
     try{return await WarehouseAdmin({path,query,current,brand:site.brand});}
     catch(error){if(error instanceof Problem&&error.status===404)notFound();throw error;}
   }
   if(section==='admin') {
     if(path.length>2)notFound();
-    return current&&current.role!=='customer'?<Dashboard current={current} area={slug==='booking-calendar'?'calendar':slug??'overview'} query={query} brand={site.brand}/>:<Denied admin/>;
+    if(!current)redirect('/login?next='+encodeURIComponent(pathname));
+    if(!isAdminRole(current.role))redirect(homePathForRole(current.role));
+    return <Dashboard current={current} area={slug==='booking-calendar'?'calendar':slug??'overview'} query={query} brand={site.brand}/>;
+  }
+  if(section==='seller') {
+    if(path.length>2)notFound();
+    if(!current)redirect('/login?next='+encodeURIComponent(pathname));
+    if(isCustomerRole(current.role))redirect('/account?upgrade=seller');
+    return <SellerPortalPage current={current} section={slug??''} brand={site.brand}/>;
   }
   if(path.length>2&&section!=='warehouse-booking')notFound();
   if(path.length>3)notFound();
-  if(section==='account') return current?<Account current={current} section={slug??''} receipt={query.receipt} confirmation={query.confirmation}/>:<Denied/>;
+  if(section==='account') {
+    if(!current)redirect('/login?next='+encodeURIComponent(pathname));
+    return <Account current={current} section={slug??''} receipt={query.receipt} confirmation={query.confirmation} upgrade={query.upgrade} brand={site.brand}/>;
+  }
   const [assistant,assets]=await Promise.all([get('chatbot','settings'),publicMedia()]);
   if(assistant)assistant.visual=resolvedVisual(assets,assistant.avatarMedia);
   const stockSlots:Record<string,string>={marketplace:'marketplace',growth:'growth',catalogue:'listing',warehouse:'racks',fulfillment:'fulfillment',resources:'growth'};
@@ -87,7 +101,7 @@ export default async function Page({params,searchParams}:Args) {
       const params=new URLSearchParams(Object.entries(query).filter(([key,value])=>['start','end','quantity','type','billing'].includes(key)&&value) as [string,string][]);
       redirect('/warehouse-booking/'+encodeURIComponent(query.facility)+'/map?'+params);
     }
-    try{return <PublicFrame site={site} signedIn={!!current} assistant={assistant} checkoutPage>{await WarehousePublic({path,query,current})}</PublicFrame>;}
+    try{return <PublicFrame site={site} signedIn={!!current} userRole={current?.role} assistant={assistant} checkoutPage>{await WarehousePublic({path,query,current})}</PublicFrame>;}
     catch(error){if(error instanceof Problem&&error.status===404)notFound();throw error;}
   }
   const company={'@type':['Organization','LocalBusiness'],'@id':url('/#business'),name:site.brand,url:url('/'),email:site.email,telephone:site.phone,address:{'@type':'PostalAddress',streetAddress:site.address,addressCountry:'IN'}};
@@ -227,10 +241,10 @@ export default async function Page({params,searchParams}:Args) {
       {section==='cookie-policy'?<CookieChoices/>:<Link className="text-link" href="/contact">Contact the team</Link>}</section></>;
   } else if(section==='cart'||section==='checkout') content=<><PageIntro title={section==='cart'?'Your cart':'Checkout'}/><section className="shell section"><Cart checkout={section==='checkout'} paymentReady={paymentMode().ready} signedIn={!!current} products={[...(await products()).map(({key,title,variants})=>({key,title,variants})),...(await services()).filter(s=>s.checkout&&s.priceType==='fixed').map(({key,title})=>({key,title,service:true}))]}/></section></>;
   else if(section==='login'||section==='register') {
-    if(current)redirect(current.role==='customer'?'/account':'/admin');
+    if(current)redirect(homePathForRole(current.role));
     content=<><PageIntro title={section==='login'?'Sign in':'Create an account'}/><section className="shell section"><AuthForm register={section==='register'} next={query.next}/></section></>;
   } else if(['ecommerce-services-india','warehouse-services-ranchi'].includes(section)) {
     content=<><PageIntro title={titles[section]} description={section==='warehouse-services-ranchi'?'Discuss warehouse storage and fulfillment with the Ranchi-based ZYNTEK team.':'Explore marketplace management, ecommerce growth and warehouse operations for Indian sellers.'}/><section className="shell section"><ul className="benefits">{site.benefits.map((item:string)=><li key={item}><Check size={17}/>{item}</li>)}</ul><div className="actions"><Link className="button" href="/services">Explore services</Link><Link className="button secondary" href="/contact">Contact ZYNTEK</Link></div></section></>;
   } else notFound();
-  return <PublicFrame site={site} signedIn={!!current} assistant={assistant} checkoutPage={['warehouse-booking','checkout'].includes(section)||section==='products'&&!!slug} blockEnquiry={section==='warehouse-booking'}><Schema items={schema}/>{content}</PublicFrame>;
+  return <PublicFrame site={site} signedIn={!!current} userRole={current?.role} assistant={assistant} checkoutPage={['warehouse-booking','checkout'].includes(section)||section==='products'&&!!slug} blockEnquiry={section==='warehouse-booking'}><Schema items={schema}/>{content}</PublicFrame>;
 }

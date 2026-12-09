@@ -1,6 +1,13 @@
 'use client';
 import {useState,type FormEvent} from 'react';
-import {ArrowUpRight,CalendarDays,Clock3,Package,Trash2,Warehouse} from 'lucide-react';
+import {AlertTriangle,ArrowUpRight,CalendarDays,CheckCircle2,Clock3,Package,QrCode,RefreshCw,ShieldAlert,ShieldCheck,Trash2,Truck,Upload,Warehouse} from 'lucide-react';
+import {
+  MARKETPLACE_CHANNELS,
+  type AsnRecord,
+  type CapacityAlert,
+  type MarketplaceChannel,
+  type RestockAlert,
+} from '@/lib/logistics-shared';
 import type {Area,Layout,Position,UnitState} from '@/lib/space-shared';
 import {indiaDate,inr,iso,asDate,statusLabel,typeLabel} from '@/lib/space-shared';
 import {FloorAreas,FloorCanvas,PositionLegend,useLiveSpaces} from './warehouse-map';
@@ -101,5 +108,200 @@ export function BookingSpaceActions({warehouse,booking,layout,slots,inventory,me
       {inventory.map(row=>{const available=row.received+row.returned-row.dispatched-row.damaged;const low=row.reorder>0&&available<=row.reorder;return <tr key={row.id}><td><span className="warehouse-inventory-name">{row.image&&<img src={row.image.src} alt={row.image.alt}/>}<span>{row.title}<small>{row.sku}{row.category?' · '+row.category:''}</small></span></span></td><td>{row.position}</td><td>{row.received}</td><td>{row.returned}</td><td>{row.dispatched}</td><td>{row.damaged}</td><td>{available}{low&&<span className="status" style={{marginLeft:6}}>Low</span>}</td>
         {active&&<td><button className="text-link" type="button" onClick={()=>setEditing(row)}>Edit totals</button></td>}</tr>;})}</tbody></table></div>}</section>
     {active&&<InventoryForm key={editing?.id??'new'} warehouse={warehouse} booking={booking} record={editing} media={media}/>}
+  </div>;
+}
+
+export function AsnReceivingOps({warehouse,initialAsns}:{warehouse:string;initialAsns:AsnRecord[]}) {
+  const [asns,setAsns]=useState<AsnRecord[]>(initialAsns);
+  const [activeKey,setActiveKey]=useState('');
+  const [verifiedCartons,setVerifiedCartons]=useState<number>(0);
+  const [verifiedQtys,setVerifiedQtys]=useState<Record<string,number>>({});
+  const [note,setNote]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [notice,setNotice]=useState('');
+  const [error,setError]=useState('');
+
+  async function updateStatus(asn:AsnRecord,status:'IN_TRANSIT'|'AT_DOCK'|'DISCREPANCY'|'RECEIVED',withItems=false) {
+    setBusy(true);setError('');setNotice('');
+    try{
+      const payload=withItems?{
+        status,
+        verifiedCartons:verifiedCartons||asn.cartonCount,
+        note:note||undefined,
+        verifiedItems:asn.items.map(it=>({
+          sku:it.sku,
+          receivedQty:verifiedQtys[it.sku]??it.expectedQty,
+          position:it.position,
+          batchCode:it.batchCode,
+          expiryDate:it.expiryDate,
+        })),
+      }:{status,note:note||undefined};
+      const updated=await post(`warehouses/${warehouse}/asns/${asn.key}/receive`,payload) as AsnRecord;
+      setAsns(cur=>cur.map(a=>a.key===updated.key?updated:a));
+      setActiveKey('');
+      setNotice(`ASN ${updated.key} updated to ${updated.status}${updated.status==='RECEIVED'?' and bay stock incremented atomically.':'.'}`);
+    }catch(err){
+      setError((err as Error).message);
+    }finally{
+      setBusy(false);
+    }
+  }
+
+  return <section className="panel">
+    <div className="ops-section-head"><div><span className="kicker">Inbound Dock Receiving</span><h3>Advance Shipping Notices ({asns.length})</h3></div></div>
+    {notice&&<p className="notice" role="status">{notice}</p>}
+    {error&&<p className="form-error" role="alert">{error}</p>}
+    {!asns.length?<p className="muted">No ASNs scheduled for this facility yet.</p>:
+    <div className="asn-list">{asns.map(asn=><article key={asn.key} className="asn-card">
+      <div className="asn-card-head">
+        <div>
+          <span className="kicker">{asn.key} · Booking {asn.bookingKey}</span>
+          <strong>{asn.company} · {asn.cartonCount} cartons · Arrival {asn.expectedArrival}</strong>
+          <p className="muted">{asn.items.map(i=>`${i.sku} × ${i.expectedQty} (${i.position})`).join(' · ')}{asn.dockWindow?` · ${asn.dockWindow}`:''}</p>
+        </div>
+        <div className="actions">
+          <span className={'status '+(asn.status==='RECEIVED'?'positive':'')}>{asn.status}</span>
+          {asn.status!=='RECEIVED'&&<>
+            <button type="button" className="button small secondary" disabled={busy} onClick={()=>void updateStatus(asn,'IN_TRANSIT')}>In Transit</button>
+            <button type="button" className="button small secondary" disabled={busy} onClick={()=>void updateStatus(asn,'AT_DOCK')}>At Dock</button>
+            <button type="button" className="button small secondary" disabled={busy} onClick={()=>void updateStatus(asn,'DISCREPANCY')}>Discrepancy</button>
+            <button type="button" className="button small" disabled={busy} onClick={()=>{
+              setActiveKey(cur=>cur===asn.key?'':asn.key);
+              setVerifiedCartons(asn.cartonCount);
+              setVerifiedQtys(Object.fromEntries(asn.items.map(i=>[i.sku,i.expectedQty])));
+            }}><Truck size={14}/> Verify &amp; Receive Stock</button>
+          </>}
+        </div>
+      </div>
+
+      {activeKey===asn.key&&asn.status!=='RECEIVED'&&<div className="asn-receive-drawer form">
+        <div className="calc-grid">
+          <label>Verified cartons<input type="number" min={0} value={verifiedCartons} onChange={e=>setVerifiedCartons(Math.max(0,Number(e.target.value)||0))}/></label>
+          <label>Receiving note<input value={note} onChange={e=>setNote(e.target.value)} placeholder="Condition / seal number"/></label>
+        </div>
+        <div className="asn-verify-items">
+          {asn.items.map(it=><label key={it.sku}>{it.sku} ({it.title}) → Bay {it.position}
+            <input type="number" min={0} value={verifiedQtys[it.sku]??it.expectedQty} onChange={e=>setVerifiedQtys(cur=>({...cur,[it.sku]:Math.max(0,Number(e.target.value)||0)}))}/>
+          </label>)}
+        </div>
+        <button type="button" className="button small" disabled={busy} onClick={()=>void updateStatus(asn,'RECEIVED',true)}>
+          <CheckCircle2 size={14}/> Confirm Receive &amp; Increment Bay Stock
+        </button>
+      </div>}
+    </article>)}</div>}
+  </section>;
+}
+
+type VerifyResponse={
+  valid:boolean;
+  status:'authorized'|'expired'|'cancelled'|'invalid';
+  reason:string;
+  liveStatus?:string;
+  pass?:{id:string;type:string;ref:string;warehouseName:string;holder:string;bays:string[];dockWindow?:string;vehicle?:string;validFrom:string;validUntil:string};
+};
+
+export function GateVerificationPanel() {
+  const [token,setToken]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [result,setResult]=useState<VerifyResponse|null>(null);
+  const [error,setError]=useState('');
+
+  async function verify(e:FormEvent) {
+    e.preventDefault();
+    if(!token.trim())return;
+    setBusy(true);setError('');
+    try{
+      const res=await post('warehouses/gate-pass/verify',{token:token.trim()}) as VerifyResponse;
+      setResult(res);
+    }catch(err){
+      setError((err as Error).message);
+      setResult(null);
+    }finally{
+      setBusy(false);
+    }
+  }
+
+  return <section className="panel form">
+    <span className="kicker"><QrCode size={13}/> Security Gate Verification</span>
+    <h3>Verify QR Gate Pass or Reference</h3>
+    <p className="muted">Paste a signed <code>ZGP1...</code> QR payload or enter a Booking / ASN / Dock reference ID (e.g. <code>ZB-...</code>, <code>ASN-...</code>, <code>DK-...</code>).</p>
+    <form className="gate-verify-form" onSubmit={verify}>
+      <input required value={token} onChange={e=>setToken(e.target.value)} placeholder="Scan ZGP1... pass token or type reference ID"/>
+      <button type="submit" className="button small" disabled={busy}>{busy?'Verifying…':'Verify Pass'}</button>
+    </form>
+    {error&&<p className="form-error" role="alert">{error}</p>}
+    {result&&<div className={'gate-verify-result is-'+result.status} role="status">
+      <div className="gate-verify-head">
+        {result.valid?<ShieldCheck size={18}/>:<ShieldAlert size={18}/>}
+        <strong>{result.status.toUpperCase()}</strong>
+        <span>{result.reason}</span>
+      </div>
+      {result.pass&&<dl className="gate-pass-meta">
+        <div><dt>Pass ID</dt><dd>{result.pass.id}</dd></div>
+        <div><dt>Warehouse</dt><dd>{result.pass.warehouseName}</dd></div>
+        <div><dt>Holder</dt><dd>{result.pass.holder}</dd></div>
+        <div><dt>Bays / Dock</dt><dd>{result.pass.bays.join(', ')||'—'}</dd></div>
+        <div><dt>Window</dt><dd>{result.pass.dockWindow||`${result.pass.validFrom} → ${result.pass.validUntil}`}</dd></div>
+        {result.liveStatus&&<div><dt>Live Status</dt><dd>{result.liveStatus}</dd></div>}
+      </dl>}
+    </div>}
+  </section>;
+}
+
+export function AdminChannelSyncPanel({
+  warehouse,
+  restockAlerts,
+  capacityAlerts,
+}:{
+  warehouse:string;
+  restockAlerts:RestockAlert[];
+  capacityAlerts:CapacityAlert[];
+}) {
+  const [channel,setChannel]=useState<MarketplaceChannel>('Flipkart');
+  const [csv,setCsv]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [msg,setMsg]=useState('');
+  const [err,setErr]=useState('');
+
+  async function runSync(e:FormEvent) {
+    e.preventDefault();
+    if(!csv.trim())return;
+    setBusy(true);setErr('');setMsg('');
+    try{
+      const res=await post('warehouses/channel-sync',{warehouse,channel,csv,source:'csv'});
+      setMsg(`Synced ${res.processedRows} ${channel} row(s) — deducted ${res.totalDeducted} unit(s).`);
+    }catch(error){
+      setErr((error as Error).message);
+    }finally{
+      setBusy(false);
+    }
+  }
+
+  return <div className="ops-channel-stack">
+    {(restockAlerts.length>0||capacityAlerts.length>0)&&<section className="alert-strip" aria-label="Warehouse restock and capacity alerts">
+      {restockAlerts.map(a=><article key={a.id} className={'alert-card panel is-'+a.severity}>
+        <div className="alert-card-head"><AlertTriangle size={15}/><strong>{a.sku} · {a.daysOfCover}d cover</strong></div>
+        <p>{a.message}</p>
+      </article>)}
+      {capacityAlerts.map(a=><article key={a.id} className="alert-card panel is-capacity">
+        <div className="alert-card-head"><Package size={15}/><strong>{a.zone} · {a.utilizationPct}% utilized</strong></div>
+        <p>{a.message}</p>
+      </article>)}
+    </section>}
+    <section className="panel form">
+      <span className="kicker"><RefreshCw size={13}/> Marketplace Sync</span>
+      <h3>Bulk Channel Deduction (CSV)</h3>
+      <form className="form" onSubmit={runSync}>
+        <label>Channel<select value={channel} onChange={e=>setChannel(e.target.value as MarketplaceChannel)}>
+          {MARKETPLACE_CHANNELS.map(c=><option key={c} value={c}>{c}</option>)}
+        </select></label>
+        <label>Order CSV (<code>sku,quantity,order_id</code>)
+          <textarea rows={3} value={csv} onChange={e=>setCsv(e.target.value)} placeholder={'sku,quantity,order_id\nSKU-104,4,ORD-1029'}/>
+        </label>
+        <button type="submit" className="button small" disabled={busy}><Upload size={14}/> {busy?'Syncing…':'Run Channel Deduction'}</button>
+      </form>
+      {msg&&<p className="notice">{msg}</p>}
+      {err&&<p className="form-error">{err}</p>}
+    </section>
   </div>;
 }

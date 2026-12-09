@@ -1,12 +1,12 @@
 export const areas=[
-  ['overview','Overview',''],['control-center','Website & Pricing',''],['analytics','Analytics','analytics'],['customers','Customers and Leads','customer'],['leads','Leads','lead'],
+  ['overview','Overview',''],['verifications','Verifications','customer'],['control-center','Website & Pricing',''],['analytics','Analytics','analytics'],['customers','Customers and Leads','customer'],['leads','Leads','lead'],
   ['services','Services','service'],['products','Products','product'],['categories','Categories','category'],
   ['warehouses','Warehouses','warehouse'],['warehouse-layout-editor','Warehouse layout editor','warehouse'],['calendar','Booking calendar','slot'],['bookings','Bookings','booking'],
   ['orders','Orders','order'],['payments','Payments','payment'],['refunds','Refunds','payment'],['coupons','Coupons','coupon'],['testimonials','Testimonials','testimonial'],
   ['faqs','FAQs','faq'],['blog','Resources','blog'],['chatbot','Chatbot settings','chatbot'],['transcripts','Chat transcripts','chatbot'],
   ['support','Support requests','ticket'],['notifications','Notifications','notification'],['media','Media library','media'],
   ['content','Legal content','legal'],['seo','SEO settings','seo'],['settings','Website settings','settings'],
-  ['team','Team members','team'],['roles','Roles and permissions','role'],['audit-logs','Audit logs','audit'],
+  ['users','Users & Roles','customer'],['team','Team members','team'],['roles','Roles and permissions','role'],['audit-logs','Audit logs','audit'],
 ];
 export const editable:Record<string,Record<string,unknown>>={
   service:{title:'',group:'marketplace-management',description:'',fullDescription:'',audience:'',requirements:'',benefits:[],process:[],faqs:[],gallery:[],priceType:'quote',price:0,checkout:false,tax:0,cta:'Request a quote',seoTitle:'',seoDescription:'',featured:false,published:true,sort:0},

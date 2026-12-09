@@ -4,8 +4,11 @@ import {useEffect,useId,useState,useRef,type FormEvent,type ReactNode} from 'rea
 import {AnimatePresence,motion,useReducedMotion} from 'framer-motion';
 import Link from 'next/link';
 import {usePathname} from 'next/navigation';
-import {AlertCircle,ArrowLeft,ArrowRight,ArrowUpRight,CalendarDays,Check,ChevronRight,Loader2,MapPin,Menu,ShoppingBag,Warehouse,X} from 'lucide-react';
+import {AlertCircle,ArrowLeft,ArrowRight,ArrowUpRight,Building2,CalendarDays,Check,ChevronRight,Loader2,MapPin,Menu,ShoppingBag,UserRound,Warehouse,X} from 'lucide-react';
+import {homePathForRole,isPathAllowedForRole} from '@/lib/portal-shared';
 import {trackCrmActivity} from './crm-popup';
+import {pushToast} from './toast-provider';
+import {LiveCapacityBar} from './live-capacity-bar';
 import {ThemeToggle} from './theme-toggle';
 type Data=Record<string,any>;
 export async function post(path:string,data:unknown) {
@@ -29,7 +32,10 @@ export function Status({job}:{job:ReturnType<typeof useJob>}) {
 export function NavLink({href,children,className}:{href:string;children:ReactNode;className?:string}) {
   const path=usePathname();
   const active=href==='/'?path==='/':path===href||path.startsWith(href+'/');
-  return <Link href={href} className={className} aria-current={active?'page':undefined}>{children}</Link>;
+  return <Link href={href} className={(className?className+' ':'')+'nav-pill-link'} aria-current={active?'page':undefined}>
+    {active&&<motion.span layoutId="header-nav-pill" className="glide-pill" transition={{type:'spring',stiffness:420,damping:32}}/>}
+    <span className="glide-label">{children}</span>
+  </Link>;
 }
 const formData=(event:FormEvent<HTMLFormElement>)=>Object.fromEntries(new FormData(event.currentTarget));
 export function StickyHeader({children}:{children:ReactNode}) {
@@ -211,6 +217,7 @@ export function StorageJump({facilities,today}:{facilities:{key:string;title:str
         <span>Quantity or positions needed</span>
         <input name="quantity" aria-invalid={invalid==='quantity'||undefined} aria-describedby={invalid==='quantity'?feedbackId:undefined} type="number" min="1" max="500" value={quantity} onChange={e=>{setQuantity(e.target.value);setResult(null);setError('');setInvalid(undefined);}} placeholder="e.g. 10" required/>
       </label>
+      {selectedFacility?.mapped!==false&&facility&&<LiveCapacityBar warehouse={facility} start={start} end={end}/>}
     </div>
 
     <div className="booking-quick-actions">
@@ -270,14 +277,38 @@ export function StorageJump({facilities,today}:{facilities:{key:string;title:str
 }
 export function AuthForm({register,next}:{register:boolean;next?:string}) {
   const job=useJob();
+  const [accountType,setAccountType]=useState<'customer'|'seller'>('customer');
   return <form className="panel form narrow" onSubmit={event=>{
-    event.preventDefault();const data=formData(event);
-    void job.run(async()=>{const result=await post(register?'register':'login',data);location.assign(next&&/^\/(?!\/)[^\\\s]*$/.test(next)?next:result.role==='customer'?'/account':'/admin');});
+    event.preventDefault();const data={...formData(event),...(register?{accountType}:{})};
+    void job.run(async()=>{
+      const result=await post(register?'register':'login',data);
+      const target=next&&isPathAllowedForRole(next,result.role)?next:(result.home||homePathForRole(result.role));
+      location.assign(target);
+    });
   }}><h3>{register?'Create your account':'Welcome back'}</h3>
+    {register&&<div className="auth-account-toggle" role="radiogroup" aria-label="Account type">
+      <button type="button" role="radio" aria-checked={accountType==='customer'}
+        className={'auth-type-btn'+(accountType==='customer'?' is-active':'')} onClick={()=>setAccountType('customer')}>
+        <UserRound size={16} aria-hidden="true"/>
+        <span><strong>Customer Account</strong><small>Shop products &amp; services</small></span>
+      </button>
+      <button type="button" role="radio" aria-checked={accountType==='seller'}
+        className={'auth-type-btn'+(accountType==='seller'?' is-active':'')} onClick={()=>setAccountType('seller')}>
+        <Building2 size={16} aria-hidden="true"/>
+        <span><strong>Seller / Brand Account</strong><small>Book warehouse space &amp; 3PL</small></span>
+      </button>
+    </div>}
     {register&&<label>Full name<input name="name" required autoComplete="name"/></label>}
+    {register&&accountType==='seller'&&<>
+      <label>Business / Brand name<input name="businessName" required maxLength={160} placeholder="e.g. Acme Brands Pvt Ltd"/></label>
+      <div className="split">
+        <label>GSTIN (optional)<input name="gstin" maxLength={15} placeholder="15-digit GSTIN"/></label>
+        <label>Preferred warehouse city<input name="warehouseCity" maxLength={80} placeholder="Ranchi / Bangalore"/></label>
+      </div>
+    </>}
     <label>Email<input name="email" type="email" autoComplete="email" required/></label><label>Password<input name="password" type="password" minLength={register?12:undefined} required autoComplete={register?'new-password':'current-password'}/></label>
     {register&&<p className="muted">Use at least 12 characters.</p>}
-    <button className="button" disabled={job.busy}>{job.busy?'Please wait…':register?'Create account':'Sign in'}<ArrowRight size={16}/></button>
+    <button className="button" disabled={job.busy}>{job.busy?'Please wait…':register?(accountType==='seller'?'Create seller account':'Create account'):'Sign in'}<ArrowRight size={16}/></button>
     <Status job={job}/><p><a className="text-link" href={(register?'/login':'/register')+(next?'?next='+encodeURIComponent(next):'')}>{register?'Already have an account? Sign in':'New here? Create an account'}</a></p></form>;
 }
 export function PrintReceipt() {
@@ -416,19 +447,21 @@ export function CartAdd({product,variants=[],minimum=1,service=false,basePrice,d
       const cart=getCart(),item=cart.find(row=>row.product===product&&!!row.service===service&&row.variant===(variant||undefined));
       if(item&&!service) item.quantity+=minimum;else if(!item) cart.push({product,variant:variant||undefined,service,quantity:minimum});
       localStorage.setItem('zyntekCart',JSON.stringify(cart));setAdded(true);
+      window.dispatchEvent(new CustomEvent('zyntek-cart-updated'));
+      pushToast({title:'Added to cart',description:activeVariant?.title?`Variant: ${activeVariant.title}`:undefined,tone:'success',action:{label:'View Cart →',href:'/cart'}});
     }}>{added?<Check size={15}/>:<ShoppingBag size={15}/>} {added?'Added to cart':'Add to cart'}</button>{added&&<span aria-live="polite"><a className="text-link" href="/cart">View cart</a></span>}</div>;
 }
 export function Cart({products,checkout,paymentReady,signedIn}:{products:Data[];checkout:boolean;paymentReady:boolean;signedIn:boolean}) {
   const [items,setItems]=useState<Item[]|null>(null),[quote,setQuote]=useState<Data|null>(null),[original,setOriginal]=useState<Data|null>(null),[state,setState]=useState(''),[hold,setHold]=useState<Data|null>(null);
   const job=useJob();
   useEffect(()=>{setItems(getCart());track('cart_open');},[]);
-  const update=(next:Item[])=>{setItems(next);setQuote(null);localStorage.setItem('zyntekCart',JSON.stringify(next));};
+  const update=(next:Item[],toastMsg?:string)=>{setItems(next);setQuote(null);localStorage.setItem('zyntekCart',JSON.stringify(next));window.dispatchEvent(new CustomEvent('zyntek-cart-updated'));if(toastMsg)pushToast({title:toastMsg});};
   if(!items) return <p className="empty" role="status">Loading cart…</p>;
   if(!items.length) return <p className="empty">Your cart is empty. <a className="text-link" href="/products">Browse products</a></p>;
   return <div className="two-col booking-layout"><div className="panel">
     {items.map((item,index)=>{const product=products.find(p=>p.key===item.product&&!!p.service===!!item.service);return <div className="cart-line" key={item.product+':'+item.variant}><div><strong>{product?.title??'Unavailable item'}</strong><p>{product?.variants?.find((v:Data)=>v.key===item.variant)?.title}</p></div>
     <label>Quantity<input type="number" min="1" readOnly={item.service} value={item.quantity} onChange={e=>update(items.map((row,i)=>i===index?{...row,quantity:Math.max(1,Number(e.target.value)||1)}:row))}/></label>
-    <button type="button" className="button secondary small" onClick={()=>update(items.filter((_,i)=>i!==index))}>Remove</button></div>;})}
+    <button type="button" className="button secondary small" onClick={()=>update(items.filter((_,i)=>i!==index),'Removed item from cart')}>Remove</button></div>;})}
     {!checkout&&<a href="/checkout" className="button">Continue to checkout <ArrowRight size={16}/></a>}</div>
     {checkout&&<form className="panel form" onChange={()=>setQuote(null)} onSubmit={event=>{event.preventDefault();const data={...formData(event),items};void job.run(async()=>{setQuote(await post('quote/order',data));setOriginal(data);});}}>
       <h3>Delivery and payment</h3>{items.some(item=>!item.service)&&<label>Delivery address<textarea required name="address" rows={3}/></label>}<label>Coupon<input name="coupon"/></label>

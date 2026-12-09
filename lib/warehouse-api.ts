@@ -1,9 +1,28 @@
 import {z} from 'zod';
-import {allowed,permit,Problem,requireUser,throttle} from './auth';
+import {allowed,permit,Problem,requireUser,throttle,user} from './auth';
 import {db,get,list} from './db';
+import {verifyGatePassLive} from './gate-pass';
+import {
+  bookDockAppointment,
+  createAsn,
+  createDispatchRequest,
+  listAsns,
+  listDispatchRequests,
+  listDockAppointments,
+  receiveOrUpdateAsn,
+  updateDockAppointmentStatus,
+} from './logistics';
+import {DOCK_DOORS,DOCK_TIME_SLOTS} from './logistics-shared';
+import {getLogisticsOverview,syncMarketplaceOrders} from './marketplace-sync';
 import {checkoutPayload,openMappedCheckout,openWarehouseRazorpayOrder,verifyWarehouseRazorpayPayment} from './commerce';
 import {adminLiveHolds,adminWarehousePricing,availability,blockSpaces,completeMappedBooking,createSpaceHold,mappedFacilities,mappedInventory,mutateMappedBooking,ownedSpaceHold,presentHold,publicSpaceLayout,releaseSpaceHold,removeSpaceBlock,saveSpaceDesign,saveWarehousePricing,saveWarehouseUnitOverrides,simulateWarehouseQuote,spaceBlocks,spaceEditor,spaceReview} from './warehouse-spaces';
-import {rangeSchema} from './space-shared';
+import {indiaDate,rangeSchema} from './space-shared';
+
+async function permitOps() {
+  const actor=await requireUser();
+  if(await allowed(actor.role,'warehouse')||await allowed(actor.role,'booking'))return actor;
+  throw new Problem('You do not have permission for this action.',403);
+}
 
 export async function warehouseStream(req:Request,warehouse:string,start:string,end:string,admin=false) {
   const first=await availability(warehouse,start,end,db,admin);
@@ -43,6 +62,16 @@ export async function warehouseStream(req:Request,warehouse:string,start:string,
 export async function warehouseGet(req:Request,parts:string[]) {
   const [warehouse,op]=parts;
   if(!warehouse)return await mappedFacilities();
+  if(warehouse==='seller-ops'){
+    const actor=await requireUser();
+    const [overview,asns,dispatches,docks]=await Promise.all([
+      getLogisticsOverview({ownerId:actor.id}),
+      listAsns({ownerId:actor.id}),
+      listDispatchRequests({ownerId:actor.id}),
+      listDockAppointments({ownerId:actor.id}),
+    ]);
+    return {...overview,asns,dispatches,docks};
+  }
   if(warehouse==='holds')return presentHold(await ownedSpaceHold(z.uuid().parse(op),(await requireUser()).id));
   if(op==='layout')return publicSpaceLayout(warehouse);
   const query=new URL(req.url).searchParams;
@@ -69,6 +98,29 @@ export async function warehouseGet(req:Request,parts:string[]) {
     await permit('warehouse');
     return spaceBlocks(warehouse);
   }
+  if(op==='docks'){
+    const date=z.iso.date().catch(indiaDate()).parse(query.get('date')??undefined);
+    const current=await user();
+    const staff=current?(await allowed(current.role,'warehouse')||await allowed(current.role,'booking')):false;
+    const appointments=await listDockAppointments({warehouse,date});
+    const sanitized=appointments.map(a=>staff||(current&&a.ownerId===current.id)?a:{
+      key:a.key,warehouse:a.warehouse,warehouseName:a.warehouseName,dock:a.dock,date:a.date,startTime:a.startTime,
+      endTime:a.endTime,durationMinutes:a.durationMinutes,direction:a.direction,status:a.status,vehicleNumber:'Reserved',company:'Booked',
+    });
+    const wh=await get('warehouse',warehouse);
+    const doors:string[]=Array.isArray(wh?.docks)&&wh.docks.length?wh.docks:[...DOCK_DOORS];
+    return {warehouse,date,doors,slots:DOCK_TIME_SLOTS,appointments:sanitized};
+  }
+  if(op==='ops-summary'){
+    await permitOps();
+    const [overview,asns,dispatches,docks]=await Promise.all([
+      getLogisticsOverview({warehouse}),
+      listAsns({warehouse}),
+      listDispatchRequests({warehouse}),
+      listDockAppointments({warehouse}),
+    ]);
+    return {...overview,asns,dispatches,docks};
+  }
   if(op==='booking') {
     const actor=await requireUser(),booking=await get('booking',parts[2]);
     if(!booking?.mapped||booking.facility!==warehouse||booking.ownerId!==actor.id)throw new Problem('Booking not found.',404);
@@ -78,6 +130,26 @@ export async function warehouseGet(req:Request,parts:string[]) {
 }
 export async function warehousePost(parts:string[],data:unknown) {
   const [warehouse,op,key,operation]=parts;
+  if(warehouse==='asns'&&!op){
+    const actor=await requireUser();
+    const isStaff=await allowed(actor.role,'warehouse')||await allowed(actor.role,'booking');
+    return createAsn({...actor,isStaff},data);
+  }
+  if(warehouse==='dispatches'&&!op){
+    const actor=await requireUser();
+    const isStaff=await allowed(actor.role,'warehouse')||await allowed(actor.role,'booking');
+    return createDispatchRequest({...actor,isStaff},data);
+  }
+  if(warehouse==='gate-pass'&&op==='verify'){
+    await permitOps();
+    const input=z.object({token:z.string().trim().min(1).max(4000)}).parse(data);
+    return verifyGatePassLive(input.token);
+  }
+  if(warehouse==='channel-sync'&&!op){
+    const actor=await requireUser();
+    const isStaff=await allowed(actor.role,'warehouse')||await allowed(actor.role,'booking');
+    return syncMarketplaceOrders({...actor,isStaff},data);
+  }
   if(warehouse==='bookings') {
     const actor=await requireUser();
     if(op==='razorpay-order') {
@@ -114,5 +186,20 @@ export async function warehousePost(parts:string[],data:unknown) {
     return operation==='complete'?completeMappedBooking(warehouse,key,actor):mutateMappedBooking(warehouse,key,actor,data,true);
   }
   if(op==='inventory')return mappedInventory(warehouse,await permit('booking'),data);
+  if(op==='asns'&&key&&operation==='receive'){
+    const actor=await permitOps();
+    return receiveOrUpdateAsn({...actor,isStaff:true},warehouse,key,data);
+  }
+  if(op==='docks'&&!key){
+    const actor=await requireUser();
+    const isStaff=await allowed(actor.role,'warehouse')||await allowed(actor.role,'booking');
+    const payload=typeof data==='object'&&data!==null?{...(data as Record<string,unknown>),warehouse}:{warehouse};
+    return bookDockAppointment({...actor,isStaff},payload);
+  }
+  if(op==='docks'&&key&&operation==='status'){
+    const actor=await requireUser();
+    const isStaff=await allowed(actor.role,'warehouse')||await allowed(actor.role,'booking');
+    return updateDockAppointmentStatus({...actor,isStaff},warehouse,key,data);
+  }
   throw new Problem('Warehouse endpoint not found.',404);
 }

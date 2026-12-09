@@ -402,3 +402,171 @@
   .cc-drawer-head{padding:14px}
   .cc-drawer-body{padding:14px}
 }
+
+/* ============================================================================
+   Admin Logistics: Daily Dock Timeline, ASN Receiving, Gate Pass Verifier
+   ============================================================================ */
+.dock-timeline-board{display:grid;gap:14px;padding:18px}
+.dock-lane-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.dock-lane{
+  display:grid;gap:10px;align-content:start;padding:12px;border-radius:12px;
+  border:1px solid var(--ops-border);background:var(--ops-bg)
+}
+.dock-lane-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:6px;border-bottom:1px solid var(--ops-border);font-variant-numeric:tabular-nums}
+.dock-slot-list{display:grid;gap:8px}
+.dock-appointment-card{
+  display:grid;gap:6px;padding:10px;border-radius:10px;border:1px solid var(--ops-border);
+  background:var(--ops-surface);font-variant-numeric:tabular-nums
+}
+.dock-appointment-card p{margin:0;font-size:.8rem}
+.dock-appt-meta{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:.82rem}
+
+.asn-receive-drawer{
+  margin-top:12px;padding-top:12px;border-top:1px solid var(--ops-border);display:grid;gap:10px
+}
+.asn-verify-items{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;font-variant-numeric:tabular-nums}
+.asn-verify-items label{display:grid;gap:4px;font-size:.8rem;font-weight:600}
+
+.gate-verify-form{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.gate-verify-form input{flex:1 1 260px}
+.gate-verify-result{
+  display:grid;gap:10px;padding:14px;border-radius:12px;border:1px solid var(--ops-border);background:var(--ops-bg)
+}
+.gate-verify-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.9rem}
+.gate-verify-result.is-authorized{border-color:#15803D}
+.gate-verify-result.is-invalid,.gate-verify-result.is-cancelled,.gate-verify-result.is-expired{border-color:#B91C1C}
+.ops-channel-stack{display:grid;gap:14px}
+
+[data-theme="dark"] .dock-lane{background:#0A0A0A;border-color:#292929}
+[data-theme="dark"] .dock-appointment-card,
+[data-theme="dark"] .gate-verify-result{background:#111111;border-color:#292929;color:#FFFFFF}
+[data-theme="dark"] .gate-verify-result.is-authorized{border-color:#FFFFFF}
+[data-theme="dark"] .gate-verify-result.is-invalid,
+[data-theme="dark"] .gate-verify-result.is-cancelled,
+[data-theme="dark"] .gate-verify-result.is-expired{border-color:#444444}
+[data-theme="dark"] .dock-timeline-board .button:not(.secondary),
+[data-theme="dark"] .gate-verify-form .button:not(.secondary),
+[data-theme="dark"] .asn-list .button:not(.secondary){
+  background:#FFFFFF;color:#000000;border-color:#FFFFFF
+}
+
+@media(max-width:1100px){
+  .dock-lane-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:680px){
+  .dock-lane-grid{grid-template-columns:1fr}
+}
+
+/* ============================================================================
+   Three-Portal Role-Separated Shells & Verification Workflows
+   ============================================================================ */
+.portal-shell{
+  display:grid;grid-template-columns:250px minmax(0,1fr);min-height:100vh;
+  background:var(--ops-bg,var(--layer-canvas));color:var(--ops-fg,var(--layer-text))
+}
+.portal-sidebar{
+  display:flex;flex-direction:column;justify-content:space-between;gap:16px;padding:18px 14px;
+  border-right:1px solid var(--ops-border,var(--layer-edge));background:var(--ops-surface,var(--layer-surface))
+}
+.portal-brand a{display:grid;gap:2px;text-decoration:none;color:inherit;padding:6px 8px}
+.portal-brand strong{font-size:1.1rem;letter-spacing:-.02em}
+.portal-brand span{font-size:.75rem;color:var(--ops-quiet,var(--layer-muted))}
+.portal-nav{display:grid;gap:4px}
+.portal-nav a{
+  display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:10px;text-decoration:none;
+  color:inherit;font-size:.87rem;font-weight:550;transition:background .15s ease
+}
+.portal-nav a:hover{background:var(--ops-bg,var(--layer-canvas))}
+.portal-nav a.is-active{background:var(--layer-action,#4F46E5);color:#FFFFFF;font-weight:650}
+.portal-sidebar-foot{display:grid;gap:10px;padding-top:12px;border-top:1px solid var(--ops-border,var(--layer-edge))}
+
+.portal-main{display:grid;grid-template-rows:auto 1fr;min-width:0}
+.portal-topbar{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  padding:12px 24px;border-bottom:1px solid var(--ops-border,var(--layer-edge));background:var(--ops-surface,var(--layer-surface))
+}
+.portal-topbar-meta,.portal-topbar-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.portal-role-badge{
+  display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font-size:.74rem;font-weight:700;
+  border:1px solid var(--ops-border,var(--layer-edge));background:var(--ops-bg,var(--layer-canvas))
+}
+.portal-content{padding:24px;display:grid;align-content:start;gap:18px;font-variant-numeric:tabular-nums;min-width:0}
+.portal-grid{display:grid;gap:16px;min-width:0}
+.portal-grid>*{min-width:0}
+.portal-grid .benefits{grid-template-columns:1fr}
+.portal-card-head{display:flex;align-items:center;gap:8px;justify-content:space-between;flex-wrap:wrap}
+.portal-card-head h2,.portal-card-head h3{margin:0;flex:1}
+.portal-address-list{display:grid;gap:6px;margin:0;padding-left:0;list-style:none;font-size:.86rem}
+
+.kyc-banner{padding:16px;border-left:4px solid var(--layer-action,#4F46E5)}
+.kyc-banner.is-rejected,.kyc-banner.is-suspended{border-left-color:#B91C1C}
+.kyc-banner-head{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.kyc-banner-head>div{flex:1 1 280px}
+.kyc-banner-head p{margin:4px 0 0;font-size:.86rem}
+.kyc-marketplaces{display:grid;gap:6px;font-size:.82rem;font-weight:600}
+.kyc-review-controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.kyc-review-controls input{flex:1 1 240px}
+
+.order-timeline{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.timeline-step{
+  padding:4px 10px;border-radius:999px;font-size:.75rem;font-weight:650;text-transform:capitalize;
+  border:1px solid var(--ops-border,var(--layer-edge));color:var(--ops-quiet,var(--layer-muted))
+}
+.timeline-step.is-done{border-color:var(--layer-action,#4F46E5);color:var(--layer-action,#4F46E5);background:var(--layer-tint,transparent)}
+.ticket-thread{display:grid;gap:8px;list-style:none;padding:0;margin:8px 0}
+.ticket-thread li{padding:10px 12px;border-radius:10px;background:var(--ops-bg,var(--layer-canvas));border:1px solid var(--ops-border,var(--layer-edge))}
+.ticket-thread li p{margin:4px 0 0}
+.ticket-reply-bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.ticket-reply-bar input{flex:1 1 220px}
+
+.header-portal-link{display:inline-flex;align-items:center;gap:6px}
+.header-role-badge{
+  padding:2px 7px;border-radius:999px;font-size:.7rem;font-weight:700;
+  border:1px solid var(--layer-edge);background:var(--layer-canvas)
+}
+.auth-account-toggle{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.auth-type-btn{
+  display:flex;align-items:flex-start;gap:9px;text-align:left;padding:10px 12px;border-radius:12px;cursor:pointer;
+  border:1px solid var(--layer-edge);background:var(--layer-canvas);color:var(--layer-text)
+}
+.auth-type-btn span{display:grid;gap:2px}
+.auth-type-btn strong{font-size:.84rem}
+.auth-type-btn small{font-size:.74rem;color:var(--layer-muted)}
+.auth-type-btn.is-active{border-color:var(--layer-action,#4F46E5);background:var(--layer-tint,rgba(79,70,229,.08))}
+
+/* Strict Monochrome Dark Mode Parity */
+[data-theme="dark"] .portal-shell{background:#050505;color:#FFFFFF}
+[data-theme="dark"] .portal-sidebar,[data-theme="dark"] .portal-topbar{background:#0A0A0A;border-color:#292929}
+[data-theme="dark"] .portal-nav a:hover{background:#181818}
+[data-theme="dark"] .portal-nav a.is-active,[data-theme="dark"] .auth-type-btn.is-active{
+  background:#FFFFFF;color:#000000;border-color:#FFFFFF
+}
+[data-theme="dark"] .auth-type-btn{background:#181818;border-color:#292929;color:#FFFFFF}
+[data-theme="dark"] .auth-type-btn small{color:#8A8A8A}
+[data-theme="dark"] .auth-type-btn.is-active small{color:#333333}
+[data-theme="dark"] .portal-role-badge,[data-theme="dark"] .header-role-badge,[data-theme="dark"] .ticket-thread li{
+  background:#181818;border-color:#292929;color:#FFFFFF
+}
+[data-theme="dark"] .kyc-banner,[data-theme="dark"] .kyc-banner.is-rejected,[data-theme="dark"] .kyc-banner.is-suspended{
+  border-left-color:#FFFFFF
+}
+[data-theme="dark"] .timeline-step{border-color:#292929;color:#8A8A8A}
+[data-theme="dark"] .timeline-step.is-done{border-color:#FFFFFF;color:#FFFFFF;background:#181818}
+[data-theme="dark"] .portal-shell .button:not(.secondary){background:#FFFFFF;color:#000000;border-color:#FFFFFF}
+[data-theme="dark"] .portal-shell .button:not(.secondary):hover{background:#D4D4D4;border-color:#D4D4D4}
+[data-theme="dark"] .portal-shell .status,[data-theme="dark"] .portal-shell .status.positive{
+  background:#181818;color:#FFFFFF;border-color:#444444
+}
+
+@media(max-width:900px){
+  .portal-shell{grid-template-columns:1fr}
+  .portal-sidebar{border-right:0;border-bottom:1px solid var(--ops-border,var(--layer-edge))}
+  .portal-nav{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
+  .portal-content{padding:16px}
+}
+@media(max-width:600px){
+  .auth-account-toggle{grid-template-columns:1fr}
+  .ops-topbar .ops-search{min-width:0;flex:1 1 0%;width:0}
+  .ops-topbar .ops-search input{min-width:0;width:100%}
+  .ops-top-actions{flex:none;gap:4px}
+}

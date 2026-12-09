@@ -5,6 +5,7 @@ import {answerLocale,assistantGreeting,assistantName,voiceLocales} from './assis
 import {cookies} from 'next/headers';
 import {enquiryChallenge} from './crm-challenge';
 import {warehouseGet,warehousePost} from './warehouse-api';
+import {syncMarketplaceOrders} from './marketplace-sync';
 import {failMappedPayment,nudgeSpaceHolds,remindEndingWarehouseBookings} from './warehouse-spaces';
 import {receiptPdf} from './receipt-pdf';
 import {archiveMedia,assignMedia,serveMedia,updateMediaGallery,uploadWarehouseFloorPlan,writeMedia} from './media';
@@ -15,7 +16,9 @@ import {join} from 'node:path';
 import {PutObjectCommand,GetObjectCommand,S3Client} from '@aws-sdk/client-s3';
 import {NextResponse} from 'next/server';
 import {db,get,list,save,transaction,active,type RecordData} from './db';
-import {permit,Problem,requireUser,signIn,signOut,throttle,user,equal} from './auth';
+import {permit,Problem,requireAdminSession,requireCustomerSession,requireSellerSession,requireUser,signIn,signOut,throttle,user,equal} from './auth';
+import {bookDockAppointment,createAsn,createDispatchRequest} from './logistics';
+import {applyForSellerAccount,createCustomerTicket,getAdminVerificationsData,getCustomerPortalData,getSellerHubData,listSegmentedUsers,reconcilePendingRecord,replyCustomerTicket,reviewSellerKyc,submitSellerKyc,verifyCustomerContact} from './portals';
 import {applyRefundUpdate,assertSignature,bookingInput,cartInput,checkoutPayload,confirmPayment,openCheckout,paymentMode,quoteBooking,quoteCart,quoteToken,reconcilePayment,ref,refundPayment,verifyCheckout} from './commerce';
 import {addMilestone,analytics,patchEntry,setRole,updateBooking,writeEntry} from './admin';
 import {bulkMutateCrm,deleteCrmCustomer,getCustomerDetail,getPopupSettings,hasCompletedProfile,hasSubmittedEnquiry,listCustomersAndLeads,mutateCrmCustomer,recordCrmActivity,savePopupSettings,submitPopupLead} from './crm';
@@ -334,10 +337,21 @@ export async function handle(req:Request,path:string[]) {
       }
       if(action==='media-file') return await serveMedia(item,key,new URL(req.url).searchParams.has('preview'));
       if(action==='account') {
-        const current=await requireUser();
+        const current=await requireCustomerSession();
+        if(item==='overview')return response(await getCustomerPortalData(current.id));
         const allowed=['booking','order','payment','lead','ticket','conversation','notification','document','milestone'];
         if(!allowed.includes(item)) throw new Problem('Unknown record type.',404);
         return response(key?await owned(item,key):await list(item,db,current.id));
+      }
+      if(action==='seller') {
+        const {user:sellerUser}=await requireSellerSession();
+        const hub=await getSellerHubData(sellerUser.id);
+        if(!item||item==='overview')return response(hub);
+        if(item==='warehouses')return response({sellerProfile:hub.sellerProfile,bookings:hub.bookings,kpis:hub.kpis});
+        if(item==='inventory')return response({sellerProfile:hub.sellerProfile,logistics:hub.logistics});
+        if(item==='inbound')return response({sellerProfile:hub.sellerProfile,asns:hub.logistics.asns,docks:hub.logistics.docks,bookings:hub.bookings});
+        if(item==='billing')return response({sellerProfile:hub.sellerProfile,payments:hub.payments,bookings:hub.bookings});
+        throw new Problem('Unknown seller section.',404);
       }
       if(action==='download'&&['booking','payment','invoice'].includes(item)&&key) {
         const current=await requireUser();
@@ -350,6 +364,14 @@ export async function handle(req:Request,path:string[]) {
         const record=await owned('document',item);
         const body=await readDoc(record.objectKey);
         return new Response(body,{headers:{'Content-Type':record.mime,'Content-Disposition':'attachment','Cache-Control':'private, no-store'}});
+      }
+      if(action==='admin'&&item==='verifications') {
+        await requireAdminSession('customer');
+        return response(await getAdminVerificationsData());
+      }
+      if(action==='admin'&&item==='users') {
+        await requireAdminSession('customer');
+        return response(await listSegmentedUsers());
       }
       if(action==='admin'&&item==='analytics') {
         await permit('analytics');
@@ -381,6 +403,15 @@ export async function handle(req:Request,path:string[]) {
       }
       if(['refund.processed','refund.failed','refund.created'].includes(event.event)&&refund) await applyRefundUpdate(refund);
       return response({ok:true});
+    }
+    if(action==='webhook'&&item==='marketplace') {
+      const raw=await rawBody(req,250000);
+      assertSignature(raw,req.headers.get('x-zyntek-webhook-signature')??'',process.env.MARKETPLACE_WEBHOOK_SECRET||process.env.RAZORPAY_WEBHOOK_SECRET);
+      const payload=JSON.parse(raw) as Record<string,unknown>;
+      return response(await syncMarketplaceOrders(
+        {id:'webhook',email:'marketplace-webhook@zyntek.in',isStaff:true},
+        {...payload,source:'webhook'},
+      ));
     }
     if(action==='jobs') return response(await jobs(req));
     origin(req);
@@ -436,10 +467,30 @@ export async function handle(req:Request,path:string[]) {
       throw new Problem('CRM endpoint not found.',404);
     }
     if(action==='login'||action==='register') {
-      const credentials=z.object({email:z.email().max(180),password:z.string().min(action==='register'?12:1).refine(v=>Buffer.byteLength(v)<=72),name:short.optional()}).parse(input);
+      const credentials=z.object({
+        email:z.email().max(180),
+        password:z.string().min(action==='register'?12:1).refine(v=>Buffer.byteLength(v)<=72),
+        name:short.optional(),
+        accountType:z.enum(['customer','seller']).optional(),
+        businessName:z.string().trim().max(160).optional(),
+        gstin:z.string().trim().max(20).optional(),
+        warehouseCity:z.string().trim().max(80).optional(),
+      }).parse(input);
       await throttle('login:'+clientAddress(req)+':'+credentials.email,8,900);
       if(action==='register'&&!credentials.name) throw new Problem('Enter your name.');
-      return response(await signIn(credentials.email,credentials.password,action==='register'?credentials.name:undefined));
+      return response(await signIn(
+        credentials.email,
+        credentials.password,
+        action==='register'
+          ?{
+            name:credentials.name!,
+            accountType:credentials.accountType??'customer',
+            businessName:credentials.businessName,
+            gstin:credentials.gstin,
+            warehouseCity:credentials.warehouseCity,
+          }
+          :undefined,
+      ));
     }
     if(action==='logout') {await signOut();return response({ok:true});}
     if(action==='lead'||action==='enquiries') {
@@ -512,7 +563,47 @@ export async function handle(req:Request,path:string[]) {
       await throttle('chat:'+clientAddress(req),35,300);
       return response(await chat(input));
     }
+    if(action==='account') {
+      const current=await requireCustomerSession();
+      if(item==='apply-seller')return response(await applyForSellerAccount(current,input));
+      if(item==='tickets'&&!key)return response(await createCustomerTicket(current,input),201);
+      if(item==='tickets'&&key&&path[3]==='reply')return response(await replyCustomerTicket(current,key,input));
+      if(item==='verify-contact')return response(await verifyCustomerContact(current,input));
+      throw new Problem('Unknown customer action.',404);
+    }
+    if(action==='seller') {
+      if(item==='kyc'){
+        const {user:sellerUser}=await requireSellerSession();
+        return response(await submitSellerKyc(sellerUser,input));
+      }
+      if(item==='asns'){
+        const {user:sellerUser}=await requireSellerSession({requireVerified:true});
+        return response(await createAsn(sellerUser,input),201);
+      }
+      if(item==='dispatches'){
+        const {user:sellerUser}=await requireSellerSession({requireVerified:true});
+        return response(await createDispatchRequest(sellerUser,input),201);
+      }
+      if(item==='docks'){
+        const {user:sellerUser}=await requireSellerSession({requireVerified:true});
+        return response(await bookDockAppointment(sellerUser,input),201);
+      }
+      throw new Problem('Unknown seller action.',404);
+    }
     if(action==='admin') {
+      if(item==='verifications'&&key==='seller'&&path[3]){
+        const actor=await requireAdminSession('customer');
+        return response(await reviewSellerKyc(actor,path[3],input));
+      }
+      if(item==='verifications'&&key==='reconcile'){
+        const actor=await requireAdminSession('payment');
+        return response(await reconcilePendingRecord(actor,input));
+      }
+      if(item==='users'&&key==='role'){
+        await requireAdminSession('team');
+        await setRole(z.email().parse(input.email),short.parse(input.role));
+        return response({ok:true});
+      }
       if(item==='booking'&&key) return response(await updateBooking(key,input));
       if(item==='milestone'&&key) return response(await addMilestone(key,input),201);
       if(item==='payment'&&key) {

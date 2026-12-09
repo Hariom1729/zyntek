@@ -276,3 +276,135 @@ export function calculateWarehousePreview(input:WarehousePreviewInput):Warehouse
   const depositAmount=round2(total*(depPct/100));
   return {days,billingLabel,baseAmount,addonAmount,handling,discountAmount,subtotal,taxAmount,total,depositAmount};
 }
+
+export type CartonPreset={
+  id:'fba-master'|'apparel-crate'|'footwear-box'|'heavy-pallet';
+  label:string;
+  summary:string;
+  length:number;
+  width:number;
+  height:number;
+  unit:'cm'|'in';
+  stackable:boolean;
+};
+
+export const CARTON_PRESETS:CartonPreset[]=[
+  {id:'fba-master',label:'Standard Amazon FBA Master Carton',summary:'60 × 40 × 40 cm · Stackable',length:60,width:40,height:40,unit:'cm',stackable:true},
+  {id:'apparel-crate',label:'Apparel Polybag Crate',summary:'50 × 35 × 30 cm · Stackable',length:50,width:35,height:30,unit:'cm',stackable:true},
+  {id:'footwear-box',label:'Footwear Box',summary:'34 × 24 × 14 cm · Stackable',length:34,width:24,height:14,unit:'cm',stackable:true},
+  {id:'heavy-pallet',label:'Heavy Palletized Goods',summary:'120 × 100 × 120 cm · Non-stackable',length:120,width:100,height:120,unit:'cm',stackable:false},
+];
+
+export type VolumetricInput={
+  length:number;
+  width:number;
+  height:number;
+  unit:'cm'|'in';
+  quantity:number;
+  stackable:boolean;
+};
+
+export type VolumetricResult={
+  unitVolumeM3:number;
+  totalVolumeM3:number;
+  totalVolumeFt3:number;
+  bufferedVolumeM3:number;
+  bufferedVolumeFt3:number;
+  palletsRequired:number;
+  recommendedBays:number;
+  estimatedSqFt:number;
+};
+
+/** Deterministic volumetric space calculator converting carton dimensions into m3, ft3, pallets (+15% buffer), and bays. */
+export function calculateVolumetricSpace(input:VolumetricInput):VolumetricResult {
+  const factor=input.unit==='in'?0.0254:0.01;
+  const l=Math.max(0,Number(input.length)||0)*factor;
+  const w=Math.max(0,Number(input.width)||0)*factor;
+  const h=Math.max(0,Number(input.height)||0)*factor;
+  const qty=Math.max(0,Math.floor(Number(input.quantity)||0));
+  if(!l||!w||!h||!qty){
+    return {unitVolumeM3:0,totalVolumeM3:0,totalVolumeFt3:0,bufferedVolumeM3:0,bufferedVolumeFt3:0,palletsRequired:0,recommendedBays:0,estimatedSqFt:0};
+  }
+  const round3=(v:number)=>Math.round(v*1000)/1000;
+  const unitVolumeM3=l*w*h;
+  const totalVolumeM3=unitVolumeM3*qty;
+  const totalVolumeFt3=totalVolumeM3*35.3146667;
+  const bufferedVolumeM3=totalVolumeM3*1.15;
+  const bufferedVolumeFt3=totalVolumeFt3*1.15;
+  const volumePallets=bufferedVolumeM3/1.44;
+  const footprintPallets=input.stackable?0:(l*w*qty*1.15)/1.2;
+  const palletsRequired=Math.max(1,Math.ceil(Math.max(volumePallets,footprintPallets)));
+  const estimatedSqFt=Math.ceil(palletsRequired*13);
+  const recommendedBays=Math.max(1,Math.ceil(palletsRequired/2));
+  return {
+    unitVolumeM3:round3(unitVolumeM3),
+    totalVolumeM3:round3(totalVolumeM3),
+    totalVolumeFt3:round3(totalVolumeFt3),
+    bufferedVolumeM3:round3(bufferedVolumeM3),
+    bufferedVolumeFt3:round3(bufferedVolumeFt3),
+    palletsRequired,
+    recommendedBays,
+    estimatedSqFt,
+  };
+}
+
+/** Prioritizes contiguous/adjacent vacant bays within the same zone & rack matching optional zone/type preferences. */
+export function recommendContiguousSlots(
+  layout:Layout,
+  states:Record<string,UnitState>,
+  count:number,
+  options:{preferredZone?:string;billing?:Selection['billing'];preferredType?:string}={},
+):Position[] {
+  const target=Math.max(1,Math.floor(count||1));
+  const billing=options.billing??'daily';
+  const prefZone=(options.preferredZone??'').trim().toLowerCase();
+  const availableUnits=layout.units.filter(unit=>{
+    const state=states[unit.code]??(unit.state==='open'?'available':unit.state);
+    if(state!=='available')return false;
+    if(options.preferredType&&unit.type!==options.preferredType)return false;
+    return true;
+  });
+  const billingMatched=billing==='daily'
+    ?availableUnits.filter(unit=>unit.daily!==null||!!layout.typeRules?.some(r=>r.type===unit.type&&r.daily!==null))
+    :availableUnits;
+  const candidates=billingMatched.length?billingMatched:availableUnits;
+  if(!candidates.length)return [];
+  const groups=new Map<string,{zone:string;rack:string;units:Position[]}>();
+  for(const unit of candidates){
+    const h=resolveUnitHierarchy(layout,unit);
+    const key=h.zone+'::'+h.rack;
+    const group=groups.get(key)??{zone:h.zone,rack:h.rack,units:[]};
+    group.units.push(unit);
+    groups.set(key,group);
+  }
+  const sortedGroups=[...groups.values()].map(g=>({
+    ...g,
+    units:[...g.units].sort((a,b)=>(a.y-b.y)||(a.x-b.x)||a.code.localeCompare(b.code)),
+    zoneMatch:prefZone?g.zone.toLowerCase().includes(prefZone):false,
+  })).sort((a,b)=>{
+    if(a.zoneMatch!==b.zoneMatch)return a.zoneMatch?-1:1;
+    const aFits=a.units.length>=target?1:0,bFits=b.units.length>=target?1:0;
+    if(aFits!==bFits)return bFits-aFits;
+    if(b.units.length!==a.units.length)return b.units.length-a.units.length;
+    return a.zone.localeCompare(b.zone)||a.rack.localeCompare(b.rack);
+  });
+
+  const chosen:Position[]=[];
+  const picked=new Set<string>();
+  const primary=sortedGroups[0];
+  if(primary){
+    for(const u of primary.units.slice(0,target)){chosen.push(u);picked.add(u.code);}
+    if(chosen.length<target){
+      const sameZone=candidates.filter(u=>!picked.has(u.code)&&resolveUnitHierarchy(layout,u).zone===primary.zone);
+      const anchor=chosen[0];
+      sameZone.sort((a,b)=>Math.hypot(a.x-anchor.x,a.y-anchor.y)-Math.hypot(b.x-anchor.x,b.y-anchor.y));
+      for(const u of sameZone){if(chosen.length>=target)break;chosen.push(u);picked.add(u.code);}
+    }
+  }
+  if(chosen.length<target&&chosen.length>0){
+    const anchor=chosen[0];
+    const rest=candidates.filter(u=>!picked.has(u.code)).sort((a,b)=>Math.hypot(a.x-anchor.x,a.y-anchor.y)-Math.hypot(b.x-anchor.x,b.y-anchor.y));
+    for(const u of rest){if(chosen.length>=target)break;chosen.push(u);picked.add(u.code);}
+  }
+  return chosen.slice(0,target);
+}

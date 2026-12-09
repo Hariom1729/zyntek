@@ -15,15 +15,26 @@ import {analytics} from '@/lib/admin';
 import {db,get,list,type Row} from '@/lib/db';
 import {amountINR,currentRate} from '@/lib/commerce';
 import {AdminEditor,AdminTable,Archive,BookingOps,MilestoneForm,ProductCsv,RefundForm,TeamForm} from './dashboard-client';
-import {BookingCalendar} from './booking-calendar';
+import {BookingCalendar,DockTimelineBoard} from './booking-calendar';
+import {AccountInventoryPortal} from './account-inventory';
+import {CustomerPortal} from './customer-portal';
+import {SellerPortal} from './seller-portal';
+import {AdminVerificationCenter} from './admin-verification';
+import {AdminUsersView} from './admin-users';
+import {GatePassCard} from './gate-pass';
+import {GateVerificationPanel} from './warehouse-ops';
+import {buildBookingGatePass} from '@/lib/gate-pass';
+import {listAsns,listDispatchRequests,listDockAppointments} from '@/lib/logistics';
+import {getLogisticsOverview} from '@/lib/marketplace-sync';
+import {getAdminVerificationsData,getCustomerPortalData,getSellerHubData,listSegmentedUsers} from '@/lib/portals';
 import {CustomerDetailView,CustomersAndLeadsDashboard} from './crm-admin';
 import {getCustomerDetail,getPopupSettings,listCustomersAndLeads} from '@/lib/crm';
 import {iso} from '@/lib/space-shared';
 import {PrintReceipt,ProfileForm,RetryPayment,SignOut,Upload} from './interactive';
 type Identity={id:string;name:string;email:string;role:string};
 type Query=Record<string,string|undefined>;
-const names=[['','Overview'],['bookings','Warehouse bookings'],['orders','Product orders'],['payments','Payments and receipts'],['profile','Profile'],['support','Support and enquiries'],['documents','Documents'],['chat','Assistant history'],['milestones','Completed work'],['notifications','Notifications']];
-const privateSections:Record<string,string[]>={bookings:['booking'],orders:['order'],payments:['payment'],support:['lead','ticket'],documents:['document'],chat:['conversation'],milestones:['milestone'],notifications:['notification']};
+const names=[['','Overview'],['orders','My Orders & Payments'],['services','Service Requests'],['support','Support Tickets'],['profile','Profile & Addresses'],['bookings','Warehouse bookings'],['payments','Payments and receipts'],['inventory','Inventory & Inbound'],['documents','Documents'],['chat','Assistant history'],['milestones','Completed work'],['notifications','Notifications']];
+const privateSections:Record<string,string[]>={bookings:['booking'],orders:['order'],payments:['payment'],services:['lead'],support:['lead','ticket'],documents:['document'],chat:['conversation'],milestones:['milestone'],notifications:['notification']};
 function StatusLabel({value}:{value?:string}) {
   return value?<span data-status={value} className={'status '+(['active','paid','confirmed','captured','published','completed'].includes(value)?'positive':'')}>{value.replaceAll('_',' ')}</span>:null;
 }
@@ -60,23 +71,41 @@ function AccountRecord({row}:{row:Row}) {
     {row.kind==='conversation'&&<details><summary>Conversation messages</summary>{row.messages?.map((event:Row,i:number)=><div key={i}><p><strong>You:</strong> {event.message}</p><p><strong>Assistant:</strong> {event.answer}</p></div>)}</details>}
     {row.status==='pending'&&row.kind==='order'&&row.providerOrder&&Date.parse(row.expiresAt)>Date.now()&&<RetryPayment reference={row.key}/>}</article>;
 }
-export async function Account({current,section,receipt,confirmation}:{current:Identity;section:string;receipt?:string;confirmation?:string}) {
+export async function SellerPortalPage({current,section,brand}:{current:Identity;section:string;brand:string}) {
+  const valid=['','verification','warehouses','inventory','inbound','billing'];
+  if(!valid.includes(section))notFound();
+  const data=await getSellerHubData(current.id);
+  return <SellerPortal initial={data} section={section} brand={brand}/>;
+}
+export async function Account({current,section,receipt,confirmation,upgrade,brand='ZYNTEK'}:{current:Identity;section:string;receipt?:string;confirmation?:string;upgrade?:string;brand?:string}) {
   if(section&&!names.some(([key])=>key===section))notFound();
-  const groups=section?privateSections[section]??[]:['booking','order','payment','notification','milestone'];
-  const rows=(await Promise.all(groups.map(kind=>list(kind,db,current.id)))).flat().toSorted((a,b)=>b.createdAt.localeCompare(a.createdAt));
+  if(section==='inventory') {
+    const [portalData,overview,asns,dispatches,docks]=await Promise.all([
+      getCustomerPortalData(current.id),
+      getLogisticsOverview({ownerId:current.id}),
+      listAsns({ownerId:current.id}),
+      listDispatchRequests({ownerId:current.id}),
+      listDockAppointments({ownerId:current.id}),
+    ]);
+    return <CustomerPortal initial={portalData} section="bookings" brand={brand}>
+      <AccountInventoryPortal initial={{...overview,asns,dispatches,docks}}/>
+    </CustomerPortal>;
+  }
+  const portalData=await getCustomerPortalData(current.id);
   if(section==='bookings'&&confirmation) {
-    const booking=rows.find(row=>row.key===confirmation&&row.receipt&&row.receivingAddress);
+    const booking=portalData.bookings.find(row=>row.key===confirmation&&row.receipt&&row.receivingAddress);
     if(!booking)notFound();
-    return <main className="shell section" id="main"><ScrollReveal className="receipt-sheet panel"><span className="kicker">Warehouse confirmation</span>
+    return <CustomerPortal initial={portalData} section="bookings" brand={brand}><ScrollReveal className="receipt-sheet panel"><span className="kicker">Warehouse confirmation</span>
       <h1>{booking.status==='cancelled'?'Booking cancelled':'Your booking is confirmed'}</h1><BookingRecord row={booking} confirmationPage/>
+      {booking.gatePass&&<div style={{marginTop:14}}><GatePassCard pass={booking.gatePass} compact/></div>}
       <div className="actions"><a className="button" href={'/api/download/booking/'+booking.key}>Download confirmation</a><PrintReceipt/><Link className="text-link" href="/account/bookings">All bookings</Link></div>
-    </ScrollReveal></main>;
+    </ScrollReveal></CustomerPortal>;
   }
   if(section==='payments'&&receipt) {
-    const payment=rows.find(row=>row.receipt===receipt);
+    const payment=portalData.payments.find(row=>row.receipt===receipt);
     if(!payment)notFound();
-    const invoice=payment.invoice;
-    return <main id="main" className="shell section"><article className="panel receipt-sheet">
+    const invoice=payment.invoice??{};
+    return <CustomerPortal initial={portalData} section="orders" brand={brand}><article className="panel receipt-sheet">
       <span className="kicker">{invoice.merchant??'ZYNTEK'}</span><h1>Payment receipt</h1><p>{invoice.merchantAddress}</p>
       {invoice.merchantGST&&<p>Supplier GSTIN: {invoice.merchantGST}</p>}<p>{invoice.customer}{invoice.customerGST&&' · GSTIN '+invoice.customerGST}</p>
       <dl className="facts"><div><dt>Receipt</dt><dd>{payment.receipt}</dd></div><div><dt>Booking or order</dt><dd>{payment.reference}</dd></div>
@@ -84,20 +113,18 @@ export async function Account({current,section,receipt,confirmation}:{current:Id
       <div><dt>Discount</dt><dd>{amountINR(invoice.discount)}</dd></div>{invoice.shipping!=null&&<div><dt>Shipping</dt><dd>{amountINR(invoice.shipping)}</dd></div>}
       <div><dt>Tax</dt><dd>{amountINR(invoice.tax)}</dd></div><div><dt>Order total</dt><dd>{amountINR(invoice.total)}</dd></div>
       <div><dt>Amount paid</dt><dd><strong>{amountINR(payment.amount)}</strong></dd></div>{payment.refunded>0&&<div><dt>Refunded</dt><dd>{amountINR(payment.refunded)}</dd></div>}</dl>
-      <div className="actions"><a className="button" href={'/api/download/payment/'+payment.receipt}>Download receipt</a><PrintReceipt/><Link className="text-link" href="/account/payments">All payments</Link></div></article></main>;
+      <div className="actions"><a className="button" href={'/api/download/payment/'+payment.receipt}>Download receipt</a><PrintReceipt/><Link className="text-link" href="/account/orders">All orders &amp; receipts</Link></div></article></CustomerPortal>;
   }
-  const stocked=section==='bookings'?await db.warehouseInventory.findMany({where:{ownerId:current.id},orderBy:{updatedAt:'desc'}}):[];
-  const profile=section==='profile'?await get('profile',current.id):null;
-  const avatar=profile?.avatarMedia?resolvedVisual(await publicMedia(),profile.avatarMedia):undefined;
-  return <main id="main" className="account-shell shell section"><aside className="account-nav"><span className="kicker">Your account</span><nav aria-label="Account navigation">{names.map(([key,label])=><Link className={section===key?'selected':''} aria-current={section===key?'page':undefined} key={key} href={'/account'+(key?'/'+key:'')}>{label}</Link>)}</nav></aside><div className="dashboard-content">
-    <div className="dash-title"><div><span className="kicker">{current.email}</span><h1>{section?names.find(([key])=>key===section)?.[1]:'Hello, '+current.name}</h1></div><SignOut/></div>
-    {section==='profile'?<><div className="account-photo"><ImageFrame image={avatar??visuals.assistant} sizes="68px"/></div><ProfileForm profile={{name:current.name,...profile}}/></>:<>{section==='documents'&&<div className="panel"><Upload privateFile label="Upload a supporting document"/></div>}
-    {!rows.length?<EmptyState title="There are no records here yet" description="Your bookings and documents will appear in the relevant section." image={visuals.hero} action={<Link className="text-link" href="/warehouse-booking">Explore warehouse booking</Link>}/>:
-      <div className="record-list">{(section?rows:rows.slice(0,8)).map(row=><div key={row.kind+row.key}><AccountRecord row={row}/>
-        {stocked.some(item=>item.bookingKey===row.key)&&<details className="panel customer-stock"><summary>Stored products by position</summary><div className="table-wrap"><table><thead><tr><th>SKU</th><th>Position</th><th>Inbound</th><th>Outbound</th><th>Returned</th><th>Damaged</th><th>Available</th></tr></thead><tbody>
-          {stocked.filter(item=>item.bookingKey===row.key).map(item=><tr key={item.id}><td>{item.sku}<small>{item.title}</small></td><td>{item.position}</td><td>{item.received}</td><td>{item.dispatched}</td><td>{item.returned}</td><td>{item.damaged}</td><td>{item.received+item.returned-item.dispatched-item.damaged}</td></tr>)}
-        </tbody></table></div></details>}</div>)}</div>}</>}
-  </div></main>;
+  if(['','orders','services','support','profile','bookings'].includes(section)) {
+    return <CustomerPortal initial={portalData} section={section} brand={brand} upgradeOpen={upgrade==='seller'}/>;
+  }
+  const groups=privateSections[section]??['booking','order','payment','notification','milestone'];
+  const rows=(await Promise.all(groups.map(kind=>list(kind,db,current.id)))).flat().toSorted((a,b)=>b.createdAt.localeCompare(a.createdAt));
+  return <CustomerPortal initial={portalData} section="" brand={brand}>
+    {section==='documents'&&<div className="panel"><Upload privateFile label="Upload a supporting document"/></div>}
+    {!rows.length?<EmptyState title="There are no records here yet" description="Your records will appear here once created." image={visuals.hero} action={<Link className="text-link" href="/products">Explore products</Link>}/>:
+      <div className="record-list">{rows.map(row=><AccountRecord key={row.kind+row.key} row={row}/>)}</div>}
+  </CustomerPortal>;
 }
 function Bars({title,items,currency=false}:{title:string;items:[string,number][];currency?:boolean}) {
   const maximum=Math.max(1,...items.map(item=>item[1]));
@@ -126,10 +153,12 @@ export async function Dashboard({current,area,query,brand}:{current:Identity;are
   const [,title,kind]=selected;
   let content:React.ReactNode;
   if(area==='overview')content=<OperationsOverview data={await getOverview(current.role,query)} exportLink={accessible.some(([id])=>id==='analytics')}/>;
+  else if(area==='verifications')content=<AdminVerificationCenter initial={await getAdminVerificationsData()} canFinance={await allowed(current.role,'payment')}/>;
+  else if(area==='users')content=<AdminUsersView initialUsers={await listSegmentedUsers()} canEditRoles={await allowed(current.role,'team')}/>;
   else if(area==='control-center')content=<ControlCenter initial={await getControlCenterData(current.role)} initialTab={query.tab}/>;
   else if(area==='analytics')content=<Analytics query={query}/>;
   else if(area==='media')content=<MediaAdmin role={current.role} initialKey={query.asset}/>;
-  else if(kind==='team')content=<TeamForm roles={[...Object.keys(roles),'customer']}/>;
+  else if(kind==='team')content=<TeamForm roles={[...Object.keys(roles),'seller','customer']}/>;
   else if(kind==='customer') {
     const output=await db.user.findMany({select:{id:true,name:true,email:true,role:true,createdAt:true},orderBy:{createdAt:'desc'}});
     const crmRecord=query.record?await db.crmCustomer.findUnique({where:{id:query.record},select:{id:true}}):null;
@@ -158,6 +187,7 @@ export async function Dashboard({current,area,query,brand}:{current:Identity;are
     const calendarData=area==='calendar'&&!row&&query.mode!=='new'?await Promise.all([
       allowed(current.role,'booking').then(ok=>ok?list('booking'):[]),
       db.storageAllocation.findMany({where:{kind:{in:['maintenance','reserved']}}}),
+      listDockAppointments(),
     ]):null;
     content=<>
       {query.saved&&<p className="form-success" role="status">Changes saved.</p>}
@@ -167,7 +197,7 @@ export async function Dashboard({current,area,query,brand}:{current:Identity;are
         {row&&kind==='product'&&<><Link className="button secondary" href={'/admin/products?record='+row.key+'&mode=preview'}>Preview</Link><Link className="button secondary" href={'/admin/products?record='+row.key+'&mode=copy'}>Duplicate</Link></>}
       </div>
       {kind==='warehouse'&&<div className="actions"><Link className="button secondary" href="/admin/warehouse-layout-editor">Warehouse layout editor</Link>{row&&<><Link className="button secondary" href={'/admin/warehouses/'+row.key}>Warehouse operations <ArrowUpRight size={16}/></Link><Link className="button secondary" href={'/admin/warehouses/'+row.key+'/pricing'}>Pricing engine <ArrowUpRight size={16}/></Link></>}</div>}
-      {calendarData&&<BookingCalendar warehouses={facilities.filter(f=>!f.archived).map(f=>({key:f.key,title:f.title}))}
+      {calendarData&&<><BookingCalendar warehouses={facilities.filter(f=>!f.archived).map(f=>({key:f.key,title:f.title}))}
         bookings={calendarData[0].map(b=>({key:b.key,facility:b.facility,facilityName:b.facilityName??b.facility,company:b.company??'Customer',start:b.start,end:b.end,appointmentDate:b.appointmentDate,time:b.time,status:b.status,positionCodes:b.positionCodes}))}
         slots={rows.filter(s=>!s.archived).map(s=>({key:s.key,facility:s.facility,date:s.date,time:s.time,capacity:s.capacity,published:s.published}))}
         blocks={Object.values(calendarData[1].reduce<Record<string,{key:string;warehouse:string;start:string;end:string;kind:string;positions:string[];note?:string}>>((acc,row)=>{
@@ -175,7 +205,9 @@ export async function Dashboard({current,area,query,brand}:{current:Identity;are
           if(!acc[k])acc[k]={key:k,warehouse:row.warehouse,start:iso(row.start),end:iso(row.end),kind:row.kind,positions:[row.position],note:row.note??undefined};
           else acc[k].positions.push(row.position);
           return acc;
-        },{}))}/>}
+        },{}))}/>
+        <DockTimelineBoard warehouses={facilities.filter(f=>!f.archived).map(f=>({key:f.key,title:f.title}))} initialDocks={calendarData[2]}/>
+        <GateVerificationPanel/></>}
       {area==='products'&&!editor&&<ProductCsv products={rows}/>}
       {kind==='booking'&&row&&<div className="two-col"><BookingRecord row={row} staff/>{row.mapped?<Link className="button secondary" href={'/admin/warehouses/'+row.facility+'/bookings?record='+row.key}>Manage mapped booking <ArrowUpRight size={16}/></Link>:<BookingOps reference={row.key} slots={(await list('slot')).filter(s=>s.facility===row.facility)}/>}</div>}
       {kind==='payment'&&row&&area!=='refunds'&&<div className="two-col"><AccountRecord row={row}/><RefundForm payment={row}/></div>}

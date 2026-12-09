@@ -2,6 +2,7 @@ import {cookies} from 'next/headers';
 import {compare,hash} from 'bcryptjs';
 import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
 import {db,get} from './db';
+import {homePathForRole,isAdminRole,isSellerRole} from './portal-shared';
 export const sessionName='zyntek_session';
 const sha=(value:string)=>createHash('sha256').update(value).digest('hex');
 export const roles:Record<string,string[]>={
@@ -18,13 +19,40 @@ export async function user() {
   if(!token||!/^[a-f0-9]{64}$/.test(token)) return null;
   const session=await db.session.findUnique({where:{tokenHash:sha(token)},include:{user:true}});
   if(!session||session.expiresAt<=new Date()) return null;
-  const {id,name,email,role}=session.user;
-  return {id,name,email,role};
+  const {id,name,email,role,emailVerifiedAt,phoneVerifiedAt}=session.user;
+  return {
+    id,
+    name,
+    email,
+    role,
+    emailVerifiedAt:emailVerifiedAt?emailVerifiedAt.toISOString():null,
+    phoneVerifiedAt:phoneVerifiedAt?phoneVerifiedAt.toISOString():null,
+  };
 }
 export async function requireUser() {
   const current=await user();
   if(!current) throw new Problem('Please sign in to continue.',401);
   return current;
+}
+export async function requireCustomerSession() {
+  return requireUser();
+}
+export async function requireSellerSession(options:{requireVerified?:boolean}={}) {
+  const actor=await requireUser();
+  if(!isSellerRole(actor.role)&&!isAdminRole(actor.role)) {
+    throw new Problem('Seller account access required.',403);
+  }
+  const sellerProfile=await db.sellerProfile.findUnique({where:{userId:actor.id}});
+  if(options.requireVerified&&!isAdminRole(actor.role)&&sellerProfile?.verificationStatus!=='VERIFIED') {
+    throw new Problem('Complete Seller KYC verification before using this operational feature.',403);
+  }
+  return {user:actor,sellerProfile};
+}
+export async function requireAdminSession(permission?:string) {
+  const actor=await requireUser();
+  if(!isAdminRole(actor.role)) throw new Problem('Admin access required.',403);
+  if(permission&&!await allowed(actor.role,permission)) throw new Problem('You do not have access to this area.',403);
+  return actor;
 }
 export async function allowed(role:string,scope:string) {
   if(role==='super-admin') return true;
@@ -37,14 +65,49 @@ export async function permit(scope:string) {
   if(!await allowed(actor.role,scope)) throw new Problem('You do not have access to this area.',403);
   return actor;
 }
-export async function signIn(email:string,password:string,registerName?:string) {
+export type RegisterOptions=string|{
+  name:string;
+  accountType?:'customer'|'seller';
+  businessName?:string;
+  gstin?:string;
+  warehouseCity?:string;
+};
+export async function signIn(email:string,password:string,registerInput?:RegisterOptions) {
   const address=email.toLowerCase();
   const existing=await db.user.findUnique({where:{email:address}});
-  if(registerName&&existing) throw new Problem('Account could not be created with this email.',409);
-  const account=registerName
-    ? await db.user.create({data:{email:address,name:registerName,passwordHash:await hash(password,12)}})
-    : existing;
-  if(!registerName && !await compare(password,account?.passwordHash??'$2b$12$AC5ZVOR9cTvS7lJ9KcvDt.PdfSlzGmV3ZMwmhsrVFksLDkPMlXX0u')) {
+  const reg=typeof registerInput==='string'
+    ?{name:registerInput,accountType:'customer' as const}
+    :registerInput;
+  if(reg?.name&&existing) throw new Problem('Account could not be created with this email.',409);
+  const account=reg?.name
+    ?await db.$transaction(async tx=>{
+      const passwordHash=await hash(password,12);
+      const role=reg.accountType==='seller'?'seller':'customer';
+      const createdUser=await tx.user.create({
+        data:{
+          email:address,
+          name:reg.name,
+          role,
+          passwordHash,
+          emailVerifiedAt:new Date(),
+        },
+      });
+      if(role==='seller') {
+        const cleanGstin=reg.gstin?.trim().toUpperCase()||null;
+        await tx.sellerProfile.create({
+          data:{
+            userId:createdUser.id,
+            businessName:reg.businessName?.trim()||reg.name,
+            gstin:cleanGstin,
+            warehouseCity:reg.warehouseCity?.trim()||null,
+            verificationStatus:cleanGstin?'PENDING_REVIEW':'UNVERIFIED',
+          },
+        });
+      }
+      return createdUser;
+    })
+    :existing;
+  if(!reg?.name && !await compare(password,account?.passwordHash??'$2b$12$AC5ZVOR9cTvS7lJ9KcvDt.PdfSlzGmV3ZMwmhsrVFksLDkPMlXX0u')) {
     throw new Problem('Check your email and password.',401);
   }
   if(!account) throw new Problem('Check your email and password.',401);
@@ -54,7 +117,7 @@ export async function signIn(email:string,password:string,registerName?:string) 
   const token=randomBytes(32).toString('hex'),expiresAt=new Date(Date.now()+7*86400_000);
   await db.session.create({data:{tokenHash:sha(token),userId:account.id,expiresAt}});
   jar.set(sessionName,token,{httpOnly:true,sameSite:'lax',secure:(process.env.APP_URL??'').startsWith('https:'),path:'/',expires:expiresAt});
-  return {role:account.role};
+  return {role:account.role,home:homePathForRole(account.role)};
 }
 export async function signOut() {
   const jar=await cookies(), token=jar.get(sessionName)?.value;

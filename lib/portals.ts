@@ -1,0 +1,617 @@
+import {randomUUID} from 'node:crypto';
+import type {SellerProfile} from '@prisma/client';
+import {z} from 'zod';
+import {Problem} from './auth';
+import {active,db,get,list,save,transaction,type Row} from './db';
+import {buildBookingGatePass} from './gate-pass';
+import {listAsns,listDispatchRequests,listDockAppointments} from './logistics';
+import {getLogisticsOverview} from './marketplace-sync';
+import {
+  BUSINESS_TYPES,
+  GSTIN_REGEX,
+  PAN_REGEX,
+  SELLER_MARKETPLACES,
+  isAdminRole,
+  isSellerRole,
+  type SellerDocumentMeta,
+  type SellerProfileDto,
+  type SellerVerificationStatus,
+} from './portal-shared';
+import {computeGstBreakdown} from './receipt-pdf';
+import {indiaDate} from './space-shared';
+
+const ref=(prefix:string)=>prefix+'-'+randomUUID().replaceAll('-','').slice(0,12).toUpperCase();
+type Actor={id:string;email:string;name?:string;role:string};
+
+export function serializeSellerProfile(row:SellerProfile|null):SellerProfileDto|null {
+  if(!row)return null;
+  const marketplaces=Array.isArray(row.marketplaces)?row.marketplaces.map(String):[];
+  const documents=Array.isArray(row.documents)?(row.documents as unknown as SellerDocumentMeta[]):[];
+  return {
+    id:row.id,
+    userId:row.userId,
+    businessName:row.businessName,
+    gstin:row.gstin,
+    pan:row.pan,
+    businessType:row.businessType,
+    registeredAddress:row.registeredAddress,
+    marketplaces,
+    warehouseCity:row.warehouseCity,
+    verificationStatus:row.verificationStatus as SellerVerificationStatus,
+    verificationNotes:row.verificationNotes,
+    verifiedByUserId:row.verifiedByUserId,
+    verifiedAt:row.verifiedAt?row.verifiedAt.toISOString():null,
+    documents,
+    createdAt:row.createdAt.toISOString(),
+    updatedAt:row.updatedAt.toISOString(),
+  };
+}
+
+export async function getCustomerPortalData(userId:string) {
+  const account=await db.user.findUnique({
+    where:{id:userId},
+    include:{sellerProfile:true},
+  });
+  if(!account)throw new Problem('Account not found.',404);
+  const [profile,orders,payments,leads,tickets,bookings,crmCustomer]=await Promise.all([
+    get('profile',userId),
+    list('order',db,userId),
+    list('payment',db,userId),
+    list('lead',db,userId),
+    list('ticket',db,userId),
+    list('booking',db,userId),
+    db.crmCustomer.findFirst({
+      where:{OR:[{userId},{email:account.email.toLowerCase()}]},
+      include:{addresses:true},
+    }),
+  ]);
+  const paymentByRef=new Map(payments.map(p=>[p.reference,p]));
+  const enrichedOrders=orders.map((o:Row)=>{
+    const pay=paymentByRef.get(o.key);
+    return {
+      key:o.key,
+      status:String(o.status??'placed'),
+      total:o.total!=null?Number(o.total):undefined,
+      amount:o.amount!=null?Number(o.amount):undefined,
+      createdAt:o.createdAt,
+      paidAt:o.paidAt?String(o.paidAt):undefined,
+      paymentId:(pay?.razorpayPaymentId??o.razorpayPaymentId) as string|undefined,
+      receipt:(pay?.receipt??o.receipt) as string|undefined,
+      paymentVerified:Boolean(pay?.status==='captured'||o.paidAt),
+      invoiceNumber:pay?.invoice?.number as string|undefined,
+      items:Array.isArray(o.items)?o.items:undefined,
+    };
+  });
+  const enrichedPayments=payments.map((p:Row)=>({
+    key:p.key,
+    receipt:String(p.receipt??p.key),
+    reference:String(p.reference??''),
+    amount:Number(p.amount??0),
+    refunded:Number(p.refunded??0),
+    status:String(p.status??'captured'),
+    paidAt:String(p.paidAt??p.createdAt),
+    invoice:(p.invoice??{}) as Record<string,any>,
+  }));
+  const enrichedLeads=leads.map((l:Row)=>({
+    key:l.key,
+    status:String(l.status??'new'),
+    service:l.service?String(l.service):undefined,
+    message:l.message?String(l.message):undefined,
+    contact:l.contact?String(l.contact):undefined,
+    createdAt:l.createdAt,
+  }));
+  const enrichedTickets=tickets.map((t:Row)=>({
+    key:t.key,
+    title:String(t.title??'Support request'),
+    status:String(t.status??'open'),
+    description:t.description?String(t.description):undefined,
+    reply:t.reply?String(t.reply):undefined,
+    reference:t.reference?String(t.reference):undefined,
+    createdAt:t.createdAt,
+    thread:Array.isArray(t.thread)?t.thread:undefined,
+  }));
+  const enrichedBookings=bookings.map((b:Row)=>{
+    const confirmed=b.mapped&&['confirmed','rescheduled','active'].includes(b.status);
+    const gp=confirmed?buildBookingGatePass(b):null;
+    return {
+      ...b,
+      key:b.key,
+      kind:b.kind,
+      ownerId:b.ownerId,
+      createdAt:b.createdAt,
+      updatedAt:b.updatedAt,
+      facilityName:b.facilityName?String(b.facilityName):undefined,
+      status:String(b.status??'pending'),
+      start:String(b.start??''),
+      end:String(b.end??''),
+      quantity:b.quantity!=null?Number(b.quantity):0,
+      received:b.received!=null?Number(b.received):0,
+      balance:b.balance!=null?Number(b.balance):0,
+      total:b.total!=null?Number(b.total):undefined,
+      amount:b.amount!=null?Number(b.amount):undefined,
+      receipt:b.receipt?String(b.receipt):undefined,
+      receivingAddress:b.receivingAddress?String(b.receivingAddress):undefined,
+      positionCodes:Array.isArray(b.positionCodes)?b.positionCodes.map(String):undefined,
+      razorpayPaymentId:b.razorpayPaymentId?String(b.razorpayPaymentId):undefined,
+      mapped:Boolean(b.mapped),
+      gatePass:gp?{...gp.payload,token:gp.token}:undefined,
+    };
+  });
+
+  return {
+    user:{
+      id:account.id,
+      name:account.name,
+      email:account.email,
+      role:account.role,
+      emailVerifiedAt:account.emailVerifiedAt?account.emailVerifiedAt.toISOString():null,
+      phoneVerifiedAt:account.phoneVerifiedAt?account.phoneVerifiedAt.toISOString():null,
+    },
+    profile,
+    addresses:(crmCustomer?.addresses??[]).map(a=>({
+      id:a.id,
+      address:a.address,
+      city:a.city,
+      state:a.state,
+      pincode:a.pincode,
+      isPrimary:a.isPrimary,
+    })),
+    orders:enrichedOrders,
+    payments:enrichedPayments,
+    leads:enrichedLeads,
+    tickets:enrichedTickets,
+    bookings:enrichedBookings,
+    sellerProfile:serializeSellerProfile(account.sellerProfile),
+  };
+}
+
+const ticketCreateSchema=z.object({
+  title:z.string().trim().min(3).max(160),
+  description:z.string().trim().min(5).max(2000),
+  reference:z.string().trim().max(80).optional(),
+});
+
+export async function createCustomerTicket(actor:Actor,raw:unknown) {
+  const input=ticketCreateSchema.parse(raw);
+  const key=ref('ZT');
+  return save(db,'ticket',key,{
+    title:input.title,
+    description:input.description,
+    reference:input.reference,
+    status:'open',
+    thread:[{author:actor.name||actor.email,role:actor.role,text:input.description,at:new Date().toISOString()}],
+  },actor.id);
+}
+
+export async function replyCustomerTicket(actor:Actor,key:string,raw:unknown) {
+  const input=z.object({message:z.string().trim().min(2).max(1500)}).parse(raw);
+  const ticket=await get('ticket',key);
+  if(!ticket||(!isAdminRole(actor.role)&&ticket.ownerId!==actor.id))throw new Problem('Support ticket not found.',404);
+  const thread=Array.isArray(ticket.thread)?ticket.thread:[];
+  const at=new Date().toISOString();
+  return save(db,'ticket',key,{
+    ...ticket,
+    thread:[...thread,{author:actor.name||actor.email,role:actor.role,text:input.message,at}],
+  },ticket.ownerId);
+}
+
+export async function verifyCustomerContact(actor:Actor,raw:unknown) {
+  const {field}=z.object({field:z.enum(['email','phone'])}).parse(raw);
+  const now=new Date();
+  const updated=await db.user.update({
+    where:{id:actor.id},
+    data:field==='email'?{emailVerifiedAt:now}:{phoneVerifiedAt:now},
+  });
+  return {
+    emailVerifiedAt:updated.emailVerifiedAt?updated.emailVerifiedAt.toISOString():null,
+    phoneVerifiedAt:updated.phoneVerifiedAt?updated.phoneVerifiedAt.toISOString():null,
+  };
+}
+
+export const sellerKycSchema=z.object({
+  businessName:z.string().trim().min(2).max(160),
+  gstin:z.string().trim().toUpperCase().optional().transform(v=>v||undefined).refine(v=>!v||GSTIN_REGEX.test(v),'Enter a valid 15-character Indian GSTIN.'),
+  pan:z.string().trim().toUpperCase().optional().transform(v=>v||undefined).refine(v=>!v||PAN_REGEX.test(v),'Enter a valid 10-character PAN.'),
+  businessType:z.enum(BUSINESS_TYPES).default('Proprietorship'),
+  registeredAddress:z.string().trim().min(5).max(500).optional(),
+  marketplaces:z.array(z.enum(SELLER_MARKETPLACES)).max(10).default([]),
+  warehouseCity:z.string().trim().max(80).optional(),
+  documents:z.array(z.object({
+    key:z.string().trim().min(1).max(120),
+    name:z.string().trim().min(1).max(200),
+    url:z.string().trim().min(1).max(400),
+    uploadedAt:z.string().trim().max(60),
+  })).max(10).optional(),
+});
+
+async function upsertSellerCrmLink(user:{id:string;email:string;name:string},kyc:{businessName:string;gstin?:string;registeredAddress?:string;customerType:string}) {
+  const existing=await db.crmCustomer.findFirst({where:{OR:[{userId:user.id},{email:user.email.toLowerCase()}]}});
+  if(existing){
+    await db.crmCustomer.update({
+      where:{id:existing.id},
+      data:{
+        userId:user.id,
+        company:kyc.businessName,
+        ...(kyc.gstin?{gst:kyc.gstin}:{}),
+        customerType:kyc.customerType,
+      },
+    });
+  }else{
+    await db.crmCustomer.create({
+      data:{
+        userId:user.id,
+        name:user.name,
+        email:user.email.toLowerCase(),
+        phone:'pending-'+user.id.slice(0,8),
+        company:kyc.businessName,
+        gst:kyc.gstin??null,
+        customerType:kyc.customerType,
+        leadStatus:'qualified',
+      },
+    }).catch(()=>{});
+  }
+}
+
+export async function applyForSellerAccount(actor:Actor,raw:unknown) {
+  const input=sellerKycSchema.parse(raw);
+  return transaction(async client=>{
+    const account=await client.user.findUnique({where:{id:actor.id}});
+    if(!account)throw new Problem('Account not found.',404);
+    const nextRole=isAdminRole(account.role)?account.role:'seller';
+    if(nextRole!==account.role){
+      await client.user.update({where:{id:actor.id},data:{role:nextRole}});
+    }
+    const existingProfile=await client.sellerProfile.findUnique({where:{userId:actor.id}});
+    const profile=await client.sellerProfile.upsert({
+      where:{userId:actor.id},
+      create:{
+        userId:actor.id,
+        businessName:input.businessName,
+        gstin:input.gstin??null,
+        pan:input.pan??null,
+        businessType:input.businessType,
+        registeredAddress:input.registeredAddress??null,
+        marketplaces:input.marketplaces,
+        warehouseCity:input.warehouseCity??null,
+        verificationStatus:'PENDING_REVIEW',
+        documents:input.documents??[],
+      },
+      update:{
+        businessName:input.businessName,
+        gstin:input.gstin??existingProfile?.gstin??null,
+        pan:input.pan??existingProfile?.pan??null,
+        businessType:input.businessType,
+        registeredAddress:input.registeredAddress??existingProfile?.registeredAddress??null,
+        marketplaces:input.marketplaces,
+        warehouseCity:input.warehouseCity??existingProfile?.warehouseCity??null,
+        verificationStatus:existingProfile?.verificationStatus==='VERIFIED'?'VERIFIED':'PENDING_REVIEW',
+        verificationNotes:existingProfile?.verificationStatus==='VERIFIED'?existingProfile.verificationNotes:null,
+        ...(input.documents?{documents:input.documents}:{}),
+      },
+    });
+    await save(client,'audit',ref('ZA'),{
+      actor:actor.email,
+      actorId:actor.id,
+      action:'seller onboarding applied',
+      target:'seller_profile',
+      reference:actor.id,
+      businessName:input.businessName,
+    },actor.id);
+    await upsertSellerCrmLink({id:account.id,email:account.email,name:account.name},{businessName:input.businessName,gstin:input.gstin,customerType:'seller'});
+    return {role:nextRole,home:'/seller',sellerProfile:serializeSellerProfile(profile)};
+  });
+}
+
+export async function submitSellerKyc(actor:Actor,raw:unknown) {
+  const input=sellerKycSchema.parse(raw);
+  const account=await db.user.findUnique({where:{id:actor.id}});
+  if(!account)throw new Problem('Account not found.',404);
+  if(!isSellerRole(account.role)&&!isAdminRole(account.role)){
+    throw new Problem('Seller account role required.',403);
+  }
+  const existing=await db.sellerProfile.findUnique({where:{userId:actor.id}});
+  const docs=input.documents??(Array.isArray(existing?.documents)?existing.documents:[]);
+  const updated=await db.sellerProfile.upsert({
+    where:{userId:actor.id},
+    create:{
+      userId:actor.id,
+      businessName:input.businessName,
+      gstin:input.gstin??null,
+      pan:input.pan??null,
+      businessType:input.businessType,
+      registeredAddress:input.registeredAddress??null,
+      marketplaces:input.marketplaces,
+      warehouseCity:input.warehouseCity??null,
+      verificationStatus:'PENDING_REVIEW',
+      documents:docs as object,
+    },
+    update:{
+      businessName:input.businessName,
+      gstin:input.gstin??null,
+      pan:input.pan??null,
+      businessType:input.businessType,
+      registeredAddress:input.registeredAddress??null,
+      marketplaces:input.marketplaces,
+      warehouseCity:input.warehouseCity??null,
+      verificationStatus:'PENDING_REVIEW',
+      verificationNotes:null,
+      documents:docs as object,
+    },
+  });
+  await save(db,'audit',ref('ZA'),{
+    actor:actor.email,
+    actorId:actor.id,
+    action:'seller kyc submitted',
+    target:'seller_profile',
+    reference:actor.id,
+    businessName:input.businessName,
+    gstin:input.gstin,
+  },actor.id);
+  await upsertSellerCrmLink({id:account.id,email:account.email,name:account.name},{businessName:input.businessName,gstin:input.gstin,customerType:'seller'});
+  return serializeSellerProfile(updated);
+}
+
+export async function getSellerHubData(userId:string) {
+  const [account,sellerProfile,overview,asns,dispatches,docks,bookings,payments]=await Promise.all([
+    db.user.findUnique({where:{id:userId},select:{id:true,name:true,email:true,role:true,emailVerifiedAt:true,phoneVerifiedAt:true}}),
+    db.sellerProfile.findUnique({where:{userId}}),
+    getLogisticsOverview({ownerId:userId}),
+    listAsns({ownerId:userId}),
+    listDispatchRequests({ownerId:userId}),
+    listDockAppointments({ownerId:userId}),
+    list('booking',db,userId),
+    list('payment',db,userId),
+  ]);
+  if(!account)throw new Problem('Seller account not found.',404);
+
+  const today=indiaDate();
+  const mappedBookings=bookings
+    .filter(b=>b.mapped)
+    .map(b=>{
+      const confirmed=['confirmed','rescheduled','active'].includes(b.status);
+      const gp=confirmed?buildBookingGatePass(b):null;
+      const bays=Array.isArray(b.positionCodes)?b.positionCodes:[];
+      const stored=overview.inventory.filter(i=>i.bookingKey===b.key).reduce((s,i)=>s+i.available,0);
+      const cap=Math.max(1,overview.inventory.filter(i=>i.bookingKey===b.key).reduce((s,i)=>s+i.capacityUnits,0)||(bays.length*100));
+      return {
+        key:b.key,
+        warehouse:b.facility,
+        warehouseName:b.facilityName??b.facility,
+        start:b.start,
+        end:b.end,
+        status:b.status,
+        positionCodes:bays,
+        appointmentDate:b.appointmentDate,
+        time:b.time,
+        total:Number(b.total??0),
+        amount:Number(b.amount??0),
+        deposit:Math.max(0,Number(b.total??0)-Number(b.amount??0)),
+        receipt:b.receipt,
+        razorpayPaymentId:b.razorpayPaymentId,
+        storedUnits:stored,
+        capacityPct:Math.min(100,Math.round((stored/cap)*100)),
+        gatePass:gp?{...gp.payload,token:gp.token}:undefined,
+      };
+    });
+
+  const activeBookings=mappedBookings.filter(b=>['confirmed','rescheduled','active'].includes(b.status)&&b.end>=today);
+  const activeBays=activeBookings.reduce((s,b)=>s+b.positionCodes.length,0);
+  const totalStoredUnits=overview.inventory.reduce((s,i)=>s+i.available,0);
+  const pendingAsns=asns.filter(a=>a.status!=='RECEIVED').length;
+  const openDispatches=dispatches.filter(d=>d.status!=='DISPATCHED').length;
+  const nextDueBooking=activeBookings.sort((a,b)=>a.end.localeCompare(b.end))[0];
+  const enrichedPayments=payments.map(p=>({
+    key:p.key,
+    receipt:p.receipt,
+    reference:p.reference,
+    amount:Number(p.amount??0),
+    refunded:Number(p.refunded??0),
+    status:p.status,
+    paidAt:p.paidAt,
+    razorpayPaymentId:p.razorpayPaymentId??p.key,
+    invoice:p.invoice,
+    gstBreakdown:computeGstBreakdown(Number(p.invoice?.tax??0),p.invoice?.merchantGST,p.invoice?.customerGST),
+  }));
+  const totalPaidPaise=enrichedPayments.reduce((s,p)=>s+p.amount-(p.refunded??0),0);
+
+  return {
+    user:{
+      id:account.id,
+      name:account.name,
+      email:account.email,
+      role:account.role,
+    },
+    sellerProfile:serializeSellerProfile(sellerProfile),
+    kpis:{
+      activeBays,
+      totalStoredUnits,
+      pendingAsns,
+      openDispatches,
+      nextDueDate:nextDueBooking?.end??null,
+      totalPaidPaise,
+    },
+    bookings:mappedBookings,
+    logistics:{...overview,asns,dispatches,docks},
+    payments:enrichedPayments,
+  };
+}
+
+export async function getAdminVerificationsData() {
+  const [profiles,asns,bookings,orders,payments,warehouses]=await Promise.all([
+    db.sellerProfile.findMany({
+      include:{user:{select:{id:true,name:true,email:true,role:true,createdAt:true}}},
+      orderBy:{updatedAt:'desc'},
+    }),
+    listAsns(),
+    list('booking'),
+    list('order'),
+    list('payment'),
+    list('warehouse'),
+  ]);
+  return {
+    sellerProfiles:profiles.map(p=>({
+      ...serializeSellerProfile(p)!,
+      userName:p.user.name,
+      userEmail:p.user.email,
+      userRole:p.user.role,
+      userCreatedAt:p.user.createdAt.toISOString(),
+    })),
+    asns,
+    warehouses:warehouses.filter(active).map(w=>({key:w.key,title:w.title})),
+    payments:payments.slice(0,40).map(p=>({
+      key:p.key,
+      receipt:p.receipt,
+      reference:p.reference,
+      amount:Number(p.amount??0),
+      status:p.status,
+      paidAt:p.paidAt,
+      razorpayPaymentId:p.razorpayPaymentId??p.key,
+      customer:p.invoice?.customer??'—',
+    })),
+    pendingRecords:[
+      ...bookings.filter(b=>['pending','payment_started','resolution'].includes(b.status)).map(b=>({
+        kind:'booking' as const,key:b.key,status:b.status,customer:b.company||b.name||'Customer',amount:Number(b.total??0),facility:b.facilityName??b.facility,createdAt:b.createdAt,
+      })),
+      ...orders.filter(o=>['pending','payment_started','resolution'].includes(o.status)).map(o=>({
+        kind:'order' as const,key:o.key,status:o.status,customer:o.company||o.name||'Customer',amount:Number(o.total??0),facility:'E-Commerce Store',createdAt:o.createdAt,
+      })),
+    ].sort((a,b)=>String(b.createdAt??'').localeCompare(String(a.createdAt??''))).slice(0,30),
+  };
+}
+
+export async function reviewSellerKyc(adminActor:Actor,sellerUserId:string,raw:unknown) {
+  const input=z.object({
+    action:z.enum(['APPROVE','REJECT','SUSPEND']),
+    notes:z.string().trim().max(1000).optional(),
+  }).parse(raw);
+  if((input.action==='REJECT'||input.action==='SUSPEND')&&!input.notes?.trim()){
+    throw new Problem('Provide review notes explaining why changes are requested or suspended.');
+  }
+  return transaction(async client=>{
+    const existing=await client.sellerProfile.findUnique({where:{userId:sellerUserId},include:{user:true}});
+    if(!existing)throw new Problem('Seller profile not found.',404);
+    const nextStatus:SellerVerificationStatus=
+      input.action==='APPROVE'?'VERIFIED':input.action==='REJECT'?'REJECTED':'SUSPENDED';
+    const updated=await client.sellerProfile.update({
+      where:{userId:sellerUserId},
+      data:{
+        verificationStatus:nextStatus,
+        verificationNotes:input.notes?.trim()||null,
+        verifiedByUserId:adminActor.id,
+        verifiedAt:input.action==='APPROVE'?new Date():existing.verifiedAt,
+      },
+    });
+    if(!isSellerRole(existing.user.role)&&!isAdminRole(existing.user.role)&&input.action==='APPROVE'){
+      await client.user.update({where:{id:sellerUserId},data:{role:'seller'}});
+    }
+    const crm=await client.crmCustomer.findFirst({where:{OR:[{userId:sellerUserId},{email:existing.user.email.toLowerCase()}]}});
+    if(crm){
+      await client.crmCustomer.update({
+        where:{id:crm.id},
+        data:{customerType:input.action==='APPROVE'?'verified_seller':'seller'},
+      });
+      await client.crmNote.create({
+        data:{
+          customerId:crm.id,
+          kind:'kyc_review',
+          text:`Seller KYC ${nextStatus}${input.notes?': '+input.notes:''}`,
+          authorEmail:adminActor.email,
+        },
+      });
+    }
+    await save(client,'notification',ref('ZN'),{
+      title:`Seller KYC ${nextStatus}`,
+      reference:existing.id,
+      message:input.action==='APPROVE'
+        ?'Your business KYC has been approved. Live ASN scheduling, loading dock booking, and outbound dispatch are unlocked.'
+        :`Your seller verification was marked ${nextStatus}: ${input.notes}`,
+      status:'pending',
+    },sellerUserId);
+    await save(client,'audit',ref('ZA'),{
+      actor:adminActor.email,
+      actorId:adminActor.id,
+      action:'seller kyc '+input.action.toLowerCase(),
+      target:'seller_profile',
+      reference:sellerUserId,
+      before:existing.verificationStatus,
+      after:nextStatus,
+      notes:input.notes,
+    },adminActor.id);
+    return serializeSellerProfile(updated);
+  });
+}
+
+export async function reconcilePendingRecord(adminActor:Actor,raw:unknown) {
+  const input=z.object({
+    kind:z.enum(['booking','order']),
+    key:z.string().trim().min(1).max(80),
+    status:z.enum(['confirmed','paid','cancelled']),
+    paymentRef:z.string().trim().max(100).optional(),
+    note:z.string().trim().min(3).max(400),
+  }).parse(raw);
+  return transaction(async client=>{
+    const record=await get(input.kind,input.key,client);
+    if(!record)throw new Problem(`${input.kind} record not found.`,404);
+    const prev=record.status;
+    const at=new Date().toISOString();
+    const updated=await save(client,input.kind,input.key,{
+      ...record,
+      status:input.status,
+      ...(input.paymentRef?{razorpayPaymentId:input.paymentRef}:{}),
+      note:input.note,
+      history:[...(record.history??[]),{type:`Admin reconciled (${input.status})`,at,note:input.note}],
+    },record.ownerId);
+    await save(client,'audit',ref('ZA'),{
+      actor:adminActor.email,
+      actorId:adminActor.id,
+      action:`reconcile ${input.kind}`,
+      target:input.kind,
+      reference:input.key,
+      before:prev,
+      after:input.status,
+      note:input.note,
+    },adminActor.id);
+    return updated;
+  });
+}
+
+export async function listSegmentedUsers() {
+  const [users,profiles,crmCustomers,bookings,orders]=await Promise.all([
+    db.user.findMany({orderBy:{createdAt:'desc'},select:{id:true,name:true,email:true,role:true,emailVerifiedAt:true,phoneVerifiedAt:true,createdAt:true}}),
+    db.sellerProfile.findMany(),
+    db.crmCustomer.findMany({select:{id:true,userId:true,email:true}}),
+    list('booking'),
+    list('order'),
+  ]);
+  const profileByUser=new Map(profiles.map(p=>[p.userId,p]));
+  const crmByUser=new Map<string,string>();
+  for(const c of crmCustomers){
+    if(c.userId)crmByUser.set(c.userId,c.id);
+    crmByUser.set(c.email.toLowerCase(),c.id);
+  }
+  const bookingCount=new Map<string,number>();
+  for(const b of bookings)if(b.ownerId)bookingCount.set(b.ownerId,(bookingCount.get(b.ownerId)??0)+1);
+  const orderCount=new Map<string,number>();
+  for(const o of orders)if(o.ownerId)orderCount.set(o.ownerId,(orderCount.get(o.ownerId)??0)+1);
+
+  return users.map(u=>{
+    const prof=profileByUser.get(u.id)??null;
+    const portalKind:'customer'|'seller'|'admin'=isAdminRole(u.role)?'admin':isSellerRole(u.role)?'seller':'customer';
+    return {
+      id:u.id,
+      name:u.name,
+      email:u.email,
+      role:u.role,
+      portalKind,
+      emailVerified:Boolean(u.emailVerifiedAt),
+      phoneVerified:Boolean(u.phoneVerifiedAt),
+      createdAt:u.createdAt.toISOString(),
+      businessName:prof?.businessName??null,
+      gstin:prof?.gstin??null,
+      verificationStatus:(prof?.verificationStatus??null) as SellerVerificationStatus|null,
+      crmCustomerId:crmByUser.get(u.id)??crmByUser.get(u.email.toLowerCase())??null,
+      bookingsCount:bookingCount.get(u.id)??0,
+      ordersCount:orderCount.get(u.id)??0,
+    };
+  });
+}

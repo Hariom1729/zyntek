@@ -1,4 +1,5 @@
 import type {Metadata} from 'next';
+import {AppProviders} from '@/components/app-providers';
 import './globals.css';
 import './cinematic.css';
 import './operations.css';
@@ -12,6 +13,6 @@ const themeBootstrap=`try{var s=localStorage.getItem('zyntekTheme')||localStorag
 export default function RootLayout({children}:{children:React.ReactNode}) {
   return <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
     <head><script dangerouslySetInnerHTML={{__html:themeBootstrap}}/></head>
-    <body><a className="skip" href="#main">Skip to content</a>{children}</body>
+    <body><a className="skip" href="#main">Skip to content</a><AppProviders>{children}</AppProviders></body>
   </html>;
 }

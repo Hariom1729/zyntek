@@ -154,7 +154,7 @@ export function normalizePhone(raw:string) {
 
 export function isPopupExcludedPath(pathname:string) {
   if(!pathname)return true;
-  if(/^\/(?:login|register|cart|admin|account)(?:\/|$)/.test(pathname))return true;
+  if(/^\/(?:login|register|cart|admin|account|seller)(?:\/|$)/.test(pathname))return true;
   if(/(?:^|\/)(?:checkout|payment|confirmation)(?:\/|$)/.test(pathname))return true;
   if(/^\/(?:warehouse-booking|warehouses)\/[^/]+\/map(?:\/|$)/.test(pathname))return true;
   return false;

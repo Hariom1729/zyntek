@@ -11,22 +11,32 @@ import {active,sorted,type Row} from '@/lib/db';
 import {groups} from '@/lib/seed-data';
 import {currentRate,amountINR} from '@/lib/commerce';
 import {indiaDate} from '@/lib/space-shared';
+import {portalHeaderInfo} from '@/lib/portal-shared';
+import {CustomerLeadPopup} from './crm-popup';
 import {CartAdd,ContactForm,Consent,MobileNav,NavLink,StickyHeader,StorageJump} from './interactive';
 import {ServicesCarousel} from './services-carousel';
 import {SectionNavigation,SiteScroll} from './site-scroll';
 import {ThemeToggle} from './theme-toggle';
+import {CommandPalette} from './command-palette';
+import {CartPreviewTrigger} from './cart-drawer';
+import {FulfillmentWalkthrough} from './fulfillment-walkthrough';
+import {BillingCycleShowcase} from './billing-toggle';
 import {HomepageSlideshow} from './homepage-slideshow';
 import {HERO_3D_SLIDES,OPERATIONS_SLIDES,homepageHeroSlides} from '@/lib/hero-media';
 export function Brand({site}:{site:Row}) {
   return <Link className="brand" href="/" aria-label={site.brand+' home'}>{site.logo?<img src={site.logo} alt="" width="38" height="38"/>:<span className="brand-mark"><Layers3 size={20} strokeWidth={2.5}/></span>}<strong>{site.brand}<i>.</i></strong></Link>;
 }
 const navigation=[['Home','/'],['Warehouse Booking','/warehouse-booking'],['Products','/products'],['About','/about'],['Contact','/contact']];
-export function Header({site,signedIn}:{site:Row;signedIn:boolean}) {
+export function Header({site,signedIn,userRole}:{site:Row;signedIn:boolean;userRole?:string}) {
   const drawer=[navigation[0],['Services','/services'],...navigation.slice(1)];
+  const portal=signedIn?portalHeaderInfo(userRole):null;
   return <StickyHeader><div className="shell header-row"><Brand site={site}/><nav aria-label="Main navigation" className="desktop-nav">
     <NavLink href="/">Home</NavLink><div className="services-menu"><NavLink href="/services">Services <ChevronDown size={13}/></NavLink><div className="menu-panel">{groups.map(g=><Link key={g.key} href={'/'+g.key}><strong>{g.title}</strong><span>{g.description}</span></Link>)}<Link href="/services">Browse all services <ArrowRight size={15}/></Link></div></div>
     {navigation.slice(1).map(([label,href])=><NavLink key={href} href={href}>{label}</NavLink>)}</nav>
-    <div className="header-actions"><ThemeToggle className="desktop-theme-toggle"/><Link className="login-link" href={signedIn?'/account':'/login'}>{signedIn?'Account':'Login'}</Link><Link className="button small header-cta" href="/warehouse-booking">Book a Slot</Link><MobileNav items={[...drawer,[signedIn?'Account':'Login',signedIn?'/account':'/login'],['Book a Slot','/warehouse-booking']]}/></div>
+    <div className="header-actions"><CommandPalette userRole={userRole}/><CartPreviewTrigger/><ThemeToggle className="desktop-theme-toggle"/>
+      {portal?<Link className="login-link header-portal-link" href={portal.href}>{portal.label}<span className="header-role-badge">{portal.badge}</span></Link>:<Link className="login-link" href="/login">Login</Link>}
+      <Link className="button small header-cta" href="/warehouse-booking">Book a Slot</Link>
+      <MobileNav items={[...drawer,[portal?`${portal.label} (${portal.badge})`:'Login',portal?portal.href:'/login'],['Book a Slot','/warehouse-booking']]}/></div>
   </div></StickyHeader>;
 }
 export function Footer({site}:{site:Row}) {
@@ -47,14 +57,14 @@ function listDemoAudioFiles():string[] {
     return [];
   }
 }
-export function PublicFrame({site,signedIn,assistant,children,checkoutPage}:{site:Row;signedIn:boolean;assistant:Row|null;children:React.ReactNode;checkoutPage?:boolean;blockEnquiry?:boolean}) {
+export function PublicFrame({site,signedIn,userRole,assistant,children,checkoutPage,blockEnquiry}:{site:Row;signedIn:boolean;userRole?:string;assistant:Row|null;children:React.ReactNode;checkoutPage?:boolean;blockEnquiry?:boolean}) {
   const demoAudioFiles=listDemoAudioFiles();
-  return <><Header site={site} signedIn={signedIn}/><main id="main"><PageTransition>{children}</PageTransition></main><Footer site={site}/>
+  return <><Header site={site} signedIn={signedIn} userRole={userRole}/><main id="main"><PageTransition>{children}</PageTransition></main><Footer site={site}/>
     <SiteScroll/>
     <ChatbotWidget inline={checkoutPage} config={{name:assistantName(assistant?.name),suggestions:assistant?.suggestions??[],
       chatGreeting:assistant?.welcome==='Hello! Ask me about marketplace services, products or warehouse storage.'?undefined:assistant?.welcome,
       voice:assistant?.voice!==false,voiceReady:speechConfigured(),whatsapp:site.whatsapp,demoAudioFiles,
-      layoutPreview:process.env.ZYNTEK_VOICE_LAYOUT_PREVIEW==='1'&&/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(process.env.APP_URL??'')}}/><Consent/></>;
+      layoutPreview:process.env.ZYNTEK_VOICE_LAYOUT_PREVIEW==='1'&&/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(process.env.APP_URL??'')}}/><CustomerLeadPopup signedIn={signedIn} brand={site.brand} logo={site.logo} email={site.email} suppressed={blockEnquiry||checkoutPage}/><Consent/></>;
 }
 const serviceIcons=[Store,TrendingUp,Warehouse];
 export function ServiceCard({item,image,eager=false}:{item:{
@@ -191,6 +201,7 @@ export function Home({site,services,products,faqs,testimonials,warehouses}:{site
       <ServicesCarousel count={secondaryServices.length}>
         {secondaryServices.map(item=><CatalogueServiceCard key={item.key} item={item} eager/>)}
       </ServicesCarousel>
+      <BillingCycleShowcase context="services"/>
     </section>
     <section className="operations-showcase section" id="inside-zyntek" aria-labelledby="inside-zyntek-title">
       <div className="shell">
@@ -226,6 +237,7 @@ export function Home({site,services,products,faqs,testimonials,warehouses}:{site
         </ScrollReveal>
         <StorageJump facilities={warehouses.map(({key,title,mapped})=>({key,title,mapped}))} today={indiaDate()}/>
       </div>
+      <div className="shell" style={{marginTop:22}}><BillingCycleShowcase context="storage"/></div>
     </section>
     {site.showPlatforms!==false&&<section className="platform-band" aria-label="Supported ecommerce marketplaces">
       <div className="shell platforms">
@@ -239,7 +251,7 @@ export function Home({site,services,products,faqs,testimonials,warehouses}:{site
       </div>
     </section>}
     {!!featured.length&&<section className="shell section" id="products"><ScrollReveal className="section-head"><div><span className="kicker">Catalogue</span><h2>Featured products</h2></div><Link className="button secondary small" href="/products">Browse products <ArrowUpRight size={16}/></Link></ScrollReveal><div className="service-grid">{featured.map((item,index)=><ScrollReveal key={item.key} delay={index*.06}><ProductCard item={item}/></ScrollReveal>)}</div></section>}
-    <section className="shell section" id="how-it-works"><ScrollReveal className="section-head"><div><span className="kicker">How it works</span><h2>From enquiry to dispatch.</h2></div></ScrollReveal><div className="two-col warehouse-story"><div className="story-image workflow-visual"><ImageFrame image={workflowVisual} sizes="(max-width: 760px) 94vw, 48vw"/></div><Workflow steps={workflow}/></div></section>
+    <FulfillmentWalkthrough/>
     {!!testimonials.length&&<section className="shell section"><ScrollReveal className="section-head"><div><span className="kicker">Testimonials</span><h2>Customer stories</h2></div></ScrollReveal><RelatedRail label="Customer stories" className="testimonial-rail">{testimonials.map(row=><article key={row.key} className="service-card">
       {(row.visual||row.image)&&<div className="testimonial-photo"><ImageFrame image={row.visual??{src:row.image,alt:row.title}} sizes="64px"/></div>}
       <span className="testimonial-rating" aria-label={row.rating+' out of 5 stars'}>{'★'.repeat(row.rating)}</span><blockquote>{row.quote}</blockquote><strong>{row.title}</strong><small>{row.company} · {row.industry}</small>{row.video&&<a className="text-link" href={row.video}>Watch testimonial</a>}</article>)}</RelatedRail></section>}

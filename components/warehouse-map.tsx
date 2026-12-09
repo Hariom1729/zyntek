@@ -1,10 +1,15 @@
 'use client';
 import dynamic from 'next/dynamic';
 import {useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
+import {AnimatePresence,motion,useReducedMotion} from 'framer-motion';
 import {ArrowRight,Box,Check,ChevronUp,Circle,Clock3,Grid3X3,LocateFixed,Lock,MapPin,Minus,Plus,Search,ShieldAlert,Warehouse,X} from 'lucide-react';
-import {asDate,cubicFeet,indiaDate,inr,iso,resolveUnitHierarchy,squareFeet,statusLabel,storageTypes,typeLabel,type Layout,type Position,type PositionInventory,type Selection,type SpaceSnapshot,type StorageRequirements,type UnitState} from '@/lib/space-shared';
+import {asDate,cubicFeet,indiaDate,inr,iso,recommendContiguousSlots,resolveUnitHierarchy,squareFeet,statusLabel,storageTypes,typeLabel,type Layout,type Position,type PositionInventory,type Selection,type SpaceSnapshot,type StorageRequirements,type UnitState,type VolumetricResult} from '@/lib/space-shared';
 import {canInitializeWarehouseWebGL,canLoadWarehouseScene} from '@/lib/warehouse-hero-policy';
 import {post} from './interactive';
+import {SpaceCalculator} from './space-calculator';
+import {SkeletonMapStage} from './skeletons';
+import {MobileSheet} from './mobile-sheet';
+import {pushToast} from './toast-provider';
 import type {Visual} from '@/lib/visuals';
 import type {SpaceQuoteResult} from '@/lib/warehouse-spaces';
 
@@ -233,9 +238,11 @@ export function SpaceMapPicker({warehouse,title,layout,version,assets,initial,si
     if(prefer3D===false)setViewMode('2d');
   },[prefer3D]);
   const [error,setError]=useState(''),[busy,setBusy]=useState(false),[expanded,setExpanded]=useState(false);
+  const [recommendNotice,setRecommendNotice]=useState('');
   const [review,setReview]=useState<Pick<SpaceQuoteResult,'total'|'baseAmount'|'addonAmount'|'surchargeAmount'|'tax'|'size'>>();
   const [reviewError,setReviewError]=useState('');
-  const dialog=useRef<HTMLDialogElement>(null);
+  const reduce=useReducedMotion();
+  const autoRecommendedRef=useRef(false);
   const live=useLiveSpaces(warehouse,preview?'':selection.start,preview?'':selection.end);
   const states=live.snapshot?.states??{};
   const occupancy=live.snapshot?.occupancy;
@@ -266,13 +273,52 @@ export function SpaceMapPicker({warehouse,title,layout,version,assets,initial,si
   async function syncSelection(nextSelection:Selection) {
     if(frameVersion!==version){setError('The floor plan has changed. Reload before choosing positions.');return;}
     if(preview){setSelection(nextSelection);return;}
-    if(!signedIn){setSelection(nextSelection);if(nextSelection.codes.length)setError('Sign in to hold your positions. The selected dates will be kept.');return;}
+    if(!signedIn){
+      setSelection(nextSelection);
+      if(nextSelection.codes.length){
+        setError('Sign in to hold your positions. The selected dates will be kept.');
+        pushToast({
+          title:`${nextSelection.codes.length} position${nextSelection.codes.length===1?'':'s'} selected`,
+          description:'Sign in to lock your 10-minute warehouse hold.',
+          action:{label:'Sign in →',href:'/login?next='+encodeURIComponent(resume)},
+        });
+      }
+      return;
+    }
     if(!nextSelection.codes.length&&!hold){setSelection(nextSelection);return;}
+    const previousSelection=selection;
+    const previousActive=activeCode;
+    const previousHold=hold;
+    setSelection(nextSelection);
     setBusy(true);setError('');
     try {
+      if(!nextSelection.codes.length&&hold){
+        await post('warehouses/holds/'+hold.id+'/release',{});
+        setHold(null);setReview(undefined);setActiveCode('');
+        await live.refresh();
+        pushToast({title:'Selection cleared',description:'Held bays have been released.'});
+        return;
+      }
       const result=await post('warehouses/'+warehouse+'/hold',{selection:nextSelection,hold:hold?.id});
-      setHold(result);setSelection(nextSelection);await live.refresh();
-    }catch(error){setError((error as Error).message);void live.refresh().catch(()=>{});}
+      setHold(result);
+      await live.refresh();
+      if(nextSelection.codes.length){
+        pushToast({
+          title:`${nextSelection.codes.slice(-1)[0]} held for 10:00`,
+          description:`${nextSelection.codes.length} bay${nextSelection.codes.length===1?'':'s'} reserved while you review pricing.`,
+          tone:'success',
+          action:result?.id?{label:'Checkout →',href:'/warehouse-booking/checkout?hold='+result.id}:undefined,
+        });
+      }
+    }catch(error){
+      const msg=(error as Error).message;
+      setSelection(previousSelection);
+      setActiveCode(previousActive);
+      setHold(previousHold);
+      setError(msg);
+      pushToast({title:'Could not update bay hold',description:msg,tone:'error'});
+      void live.refresh().catch(()=>{});
+    }
     finally{setBusy(false);}
   }
 
@@ -313,6 +359,62 @@ export function SpaceMapPicker({warehouse,title,layout,version,assets,initial,si
       setSelection(nextSel);
     }
   }
+
+  async function applyRecommendedSlots(bayCount:number,options?:{preferredZone?:string;pallets?:number;cuft?:number;sqft?:number;quantity?:number}) {
+    const chosen=recommendContiguousSlots(layout,effectiveStates,bayCount,{
+      preferredZone:options?.preferredZone,
+      billing:selection.billing,
+      preferredType:filterType||undefined,
+    });
+    if(!chosen.length){
+      setRecommendNotice('No matching available positions found for these dates or filters.');
+      return;
+    }
+    const codes=chosen.map(u=>u.code);
+    const firstZone=resolveUnitHierarchy(layout,chosen[0]).zone;
+    setActiveCode(codes[0]);
+    setFocused3D(codes[0]);
+    setRecommendNotice(`Pre-selected ${codes.length} contiguous bay${codes.length===1?'':'s'} in ${firstZone} (${codes.join(', ')}).`);
+    const nextSel:Selection={
+      ...selection,
+      codes,
+      count:options?.quantity??selection.count,
+      requirements:{
+        ...(selection.requirements??emptyReq),
+        ...(options?.pallets!==undefined?{pallets:options.pallets}:{}),
+        ...(options?.cuft!==undefined?{cuft:options.cuft}:{}),
+        ...(options?.sqft!==undefined?{sqft:options.sqft}:{}),
+      },
+    };
+    await syncSelection(nextSel);
+  }
+
+  function handleCalculatorRecommend(result:VolumetricResult,quantity:number) {
+    void applyRecommendedSlots(result.recommendedBays,{
+      preferredZone:typeof query.recommendZone==='string'?query.recommendZone:undefined,
+      pallets:result.palletsRequired,
+      cuft:Math.ceil(result.bufferedVolumeFt3),
+      sqft:result.estimatedSqFt,
+      quantity,
+    });
+  }
+
+  useEffect(()=>{
+    if(autoRecommendedRef.current)return;
+    const rawCount=Number(query.recommendCount);
+    const zone=typeof query.recommendZone==='string'?query.recommendZone:undefined;
+    if((!Number.isFinite(rawCount)||rawCount<=0)&&!zone)return;
+    if(!preview&&live.pending)return;
+    if(initial?.selection?.codes?.length)return;
+    autoRecommendedRef.current=true;
+    const count=Number.isFinite(rawCount)&&rawCount>0?Math.min(24,Math.floor(rawCount)):2;
+    const pallets=Number(query.pallets);
+    void applyRecommendedSlots(count,{
+      preferredZone:zone,
+      pallets:Number.isFinite(pallets)&&pallets>0?Math.floor(pallets):undefined,
+      quantity:Number.isInteger(initialQuantity)&&initialQuantity>0?initialQuantity:undefined,
+    });
+  },[live.pending,preview,query.recommendCount,query.recommendZone,query.pallets]);
 
   const clearExpired=()=>{setHold(null);setActiveCode('');setSelection(state=>({...state,codes:[]}));setError('Your ten-minute hold ended. Select positions again.');void live.refresh().catch(()=>{});};
   const resumeParams=new URLSearchParams({start:selection.start,end:selection.end});
@@ -377,15 +479,19 @@ export function SpaceMapPicker({warehouse,title,layout,version,assets,initial,si
         </div>
       </details>
     </div>}
+    {!preview&&<SpaceCalculator onRecommend={handleCalculatorRecommend} initialQuantity={Number.isInteger(initialQuantity)&&initialQuantity>0?initialQuantity:20}/>}
+    {recommendNotice&&<p className="notice" role="status">{recommendNotice}</p>}
     <div className="space-map-layout">
       <section className="space-map-card panel">
         <div className="space-map-stage-bar">
           <div className="view-mode-switch" role="group" aria-label="Warehouse view mode">
             <button type="button" aria-pressed={viewMode==='3d'} onClick={()=>setViewMode('3d')}>
-              <Box size={15} aria-hidden="true"/> 3D Warehouse View
+              {viewMode==='3d'&&<motion.span layoutId="map-view-pill" className="glide-pill" transition={{type:'spring',stiffness:420,damping:32}}/>}
+              <span className="glide-label"><Box size={15} aria-hidden="true"/> 3D Warehouse View</span>
             </button>
             <button type="button" aria-pressed={viewMode==='2d'} onClick={()=>setViewMode('2d')}>
-              <Grid3X3 size={15} aria-hidden="true"/> 2D Floor Map
+              {viewMode==='2d'&&<motion.span layoutId="map-view-pill" className="glide-pill" transition={{type:'spring',stiffness:420,damping:32}}/>}
+              <span className="glide-label"><Grid3X3 size={15} aria-hidden="true"/> 2D Floor Map</span>
             </button>
           </div>
           {prefer3D===false&&viewMode==='2d'&&<span className="muted" style={{fontSize:'.76rem'}}>Reduced-motion mode defaulted to 2D · Click 3D anytime</span>}
@@ -398,7 +504,7 @@ export function SpaceMapPicker({warehouse,title,layout,version,assets,initial,si
         <PositionLegend/>
         {frameVersion!==version&&<p className="notice">A new floor plan was published. <button type="button" className="text-link" onClick={()=>location.reload()}>Reload map</button></p>}
         {!preview&&(!selection.start||!selection.end||selection.end<=selection.start)?<p className="notice">Choose a start and end date.</p>:
-          <>{live.pending&&!preview&&<div className="floor-skeleton" role="status">Checking date-specific availability…</div>}
+          <>{live.pending&&!preview&&<SkeletonMapStage/>}
             {viewMode==='3d'?
               <WarehouseBooking3D warehouse={warehouse} title={title} layout={layout} states={effectiveStates} occupancy={occupancy}
                 selectedCodes={selected} visibleCodes={visibleCodes} focusedCode={focused3D} dates={{start:selection.start,end:selection.end}}
@@ -425,12 +531,40 @@ export function SpaceMapPicker({warehouse,title,layout,version,assets,initial,si
       <div className="space-mobile-count"><strong>{selected.length} selected</strong>{total!=null&&<span>{inr(total)}</span>}</div>
       <div className="actions">
         <button type="button" className={'button small '+(availableOnly?'':'secondary')} onClick={()=>setAvailableOnly(v=>!v)}>Available only</button>
-        <button type="button" className="button small" onClick={()=>{setExpanded(true);dialog.current?.showModal();}}>View selected units <ChevronUp size={16}/></button>
+        <button type="button" className="button small" onClick={()=>setExpanded(true)}>Inspect units <ChevronUp size={16}/></button>
       </div>
     </div>
-    <dialog ref={dialog} className="space-sheet" aria-label="Selected warehouse positions" onClose={()=>setExpanded(false)}>
-      <button type="button" className="sheet-close icon-btn" aria-label="Close selected positions" onClick={()=>dialog.current?.close()}><X size={18}/></button>
-      {expanded&&details}
-    </dialog>
+
+    <AnimatePresence>
+      {!preview&&selected.length>0&&<motion.aside className="selection-dock" aria-label="Active warehouse slot selection"
+        initial={reduce?false:{opacity:0,y:24}}
+        animate={{opacity:1,y:0}}
+        exit={reduce?{opacity:0}:{opacity:0,y:24}}
+        transition={{duration:reduce?.04:.22}}>
+        <div className="selection-dock-chips">
+          {selected.slice(0,4).map(code=>{
+            const u=layout.units.find(x=>x.code===code);
+            const zone=u?resolveUnitHierarchy(layout,u).zone:'Bay';
+            return <span key={code} className="dock-bay-chip">{zone} · {code}</span>;
+          })}
+          {selected.length>4&&<span className="dock-bay-chip">+{selected.length-4} more</span>}
+        </div>
+        <div className="selection-dock-meta">
+          {review&&<span className="selection-dock-total">{inr(review.total)} <small>incl. GST</small></span>}
+          {hold&&<HoldCountdown expiresAt={hold.expiresAt} onExpire={clearExpired}/>}
+        </div>
+        <div className="selection-dock-actions">
+          <button type="button" className="button small secondary" disabled={busy} onClick={()=>void setUnits([])}>Clear</button>
+          <button type="button" className="button small secondary selection-dock-inspect" onClick={()=>setExpanded(true)}>Details</button>
+          {signedIn?(hold&&review?.size.sufficient?<a className="button small" href={'/warehouse-booking/checkout?hold='+hold.id}>Continue to Checkout <ArrowRight size={14}/></a>:
+            <span className="muted" style={{fontSize:'.76rem'}}>{busy?'Locking hold…':'Ready'}</span>):
+            <a className="button small" href={'/login?next='+encodeURIComponent(resume)}>Sign in to hold <ArrowRight size={14}/></a>}
+        </div>
+      </motion.aside>}
+    </AnimatePresence>
+
+    <MobileSheet open={expanded} onClose={()=>setExpanded(false)} title="Selected warehouse positions">
+      {details}
+    </MobileSheet>
   </div>;
 }

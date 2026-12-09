@@ -6,6 +6,7 @@ import type {ControlCenterData,MediaOption} from '@/lib/control-center';
 import {rupees} from '@/lib/space-shared';
 import {AdminDrawer} from './admin-drawer';
 import {post,Status,useJob} from './interactive';
+import {pushToast} from './toast-provider';
 
 type AnyRow=Record<string,any>;
 
@@ -87,22 +88,31 @@ export function ServicesManager({
   async function saveInline(row:AnyRow) {
     const patch=drafts[row.key];
     if(!patch||!canEdit)return;
+    const previousRows=rows;
+    const previousDrafts=drafts;
+    const optimisticPatch={
+      ...(patch.priceType!==undefined?{priceType:patch.priceType}:{}),
+      ...(patch.price!==undefined?{price:Number(patch.price)||0}:{}),
+      ...(patch.sort!==undefined?{sort:Math.max(0,Math.round(Number(patch.sort)||0))}:{}),
+      ...(patch.published!==undefined?{published:Boolean(patch.published)}:{}),
+    };
+    setRows(list=>list.map(item=>item.key===row.key?{...item,...optimisticPatch}:item));
+    setDrafts(prev=>{const next={...prev};delete next[row.key];return next;});
+    setSavedKey(row.key);
     await job.run(async()=>{
-      const updated=await post('admin/service',{
-        key:row.key,
-        patch:true,
-        data:{
-          ...(patch.priceType!==undefined?{priceType:patch.priceType}:{}),
-          ...(patch.price!==undefined?{price:Number(patch.price)||0}:{}),
-          ...(patch.sort!==undefined?{sort:Math.max(0,Math.round(Number(patch.sort)||0))}:{}),
-          ...(patch.published!==undefined?{published:Boolean(patch.published)}:{}),
-        },
-      });
-      setRows(list=>list.map(item=>item.key===row.key?{...item,...updated}:item));
-      setDrafts(prev=>{const next={...prev};delete next[row.key];return next;});
-      setSavedKey(row.key);
-      onMutated();
-      return `Saved ${row.title}.`;
+      try{
+        const updated=await post('admin/service',{key:row.key,patch:true,data:optimisticPatch});
+        setRows(list=>list.map(item=>item.key===row.key?{...item,...updated}:item));
+        onMutated();
+        pushToast({title:`Updated ${row.title}`,tone:'success',action:{label:'View Live ↗',href:`/services/${row.key}`}});
+        return `Saved ${row.title}.`;
+      }catch(error){
+        setRows(previousRows);
+        setDrafts(previousDrafts);
+        setSavedKey('');
+        pushToast({title:`Could not save ${row.title}`,description:(error as Error).message,tone:'error'});
+        throw error;
+      }
     });
   }
 
@@ -432,22 +442,31 @@ export function ProductsManager({
   async function saveInline(raw:AnyRow) {
     const patch=drafts[raw.key];
     if(!patch||!canEdit)return;
+    const previousRows=rows;
+    const previousDrafts=drafts;
+    const optimisticPatch={
+      ...(patch.price!==undefined?{price:Number(patch.price)||0}:{}),
+      ...(patch.salePrice!==undefined?{salePrice:patch.salePrice===''||patch.salePrice===null?null:Number(patch.salePrice)}:{}),
+      ...(patch.stock!==undefined?{stock:Math.max(0,Math.round(Number(patch.stock)||0))}:{}),
+      ...(patch.published!==undefined?{published:Boolean(patch.published)}:{}),
+    };
+    setRows(list=>list.map(item=>item.key===raw.key?{...item,...optimisticPatch}:item));
+    setDrafts(prev=>{const next={...prev};delete next[raw.key];return next;});
+    setSavedKey(raw.key);
     await job.run(async()=>{
-      const updated=await post('admin/product',{
-        key:raw.key,
-        patch:true,
-        data:{
-          ...(patch.price!==undefined?{price:Number(patch.price)||0}:{}),
-          ...(patch.salePrice!==undefined?{salePrice:patch.salePrice===''||patch.salePrice===null?null:Number(patch.salePrice)}:{}),
-          ...(patch.stock!==undefined?{stock:Math.max(0,Math.round(Number(patch.stock)||0))}:{}),
-          ...(patch.published!==undefined?{published:Boolean(patch.published)}:{}),
-        },
-      });
-      setRows(list=>list.map(item=>item.key===raw.key?{...item,...updated}:item));
-      setDrafts(prev=>{const next={...prev};delete next[raw.key];return next;});
-      setSavedKey(raw.key);
-      onMutated();
-      return `Updated ${raw.title}.`;
+      try{
+        const updated=await post('admin/product',{key:raw.key,patch:true,data:optimisticPatch});
+        setRows(list=>list.map(item=>item.key===raw.key?{...item,...updated}:item));
+        onMutated();
+        pushToast({title:`Updated ${raw.title}`,tone:'success',action:{label:'View Live ↗',href:`/products/${raw.key}`}});
+        return `Updated ${raw.title}.`;
+      }catch(error){
+        setRows(previousRows);
+        setDrafts(previousDrafts);
+        setSavedKey('');
+        pushToast({title:`Could not update ${raw.title}`,description:(error as Error).message,tone:'error'});
+        throw error;
+      }
     });
   }
 

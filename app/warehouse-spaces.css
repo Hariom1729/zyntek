@@ -303,3 +303,178 @@
   background:#FFFFFF;color:#000000;border-color:#FFFFFF
 }
 [data-theme="dark"] .space-checkout-form .button:not(.secondary):hover{background:#D4D4D4;border-color:#D4D4D4}
+
+/* ============================================================================
+   Phase 1-5: Volumetric Calculator, Gate Pass & Seller Operations Portal
+   ============================================================================ */
+.space-calc-card{
+  display:grid;gap:14px;padding:18px;border:1px solid var(--layer-edge);border-radius:16px;
+  background:var(--layer-surface);box-shadow:var(--shadow-sm)
+}
+.space-calc-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.space-calc-title{display:flex;align-items:center;gap:12px}
+.space-calc-title h2{margin:2px 0 0;font-size:1.08rem}
+.space-calc-summary-pill{
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:.84rem;
+  font-variant-numeric:tabular-nums
+}
+.space-calc-body{display:grid;gap:14px;padding-top:12px;border-top:1px solid var(--layer-edge)}
+.calc-presets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.calc-preset-chip{
+  display:flex;align-items:flex-start;gap:9px;text-align:left;padding:10px 12px;border-radius:12px;cursor:pointer;
+  border:1px solid var(--layer-edge);background:var(--layer-canvas);color:var(--layer-text);
+  transition:border-color .15s ease,background .15s ease
+}
+.calc-preset-chip span{display:grid;gap:2px}
+.calc-preset-chip strong{font-size:.82rem;line-height:1.25}
+.calc-preset-chip small{font-size:.73rem;color:var(--layer-muted);font-variant-numeric:tabular-nums}
+.calc-preset-chip.is-active{border-color:var(--layer-action);background:var(--layer-tint)}
+.calc-grid{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;align-items:end
+}
+.calc-grid label{display:grid;gap:5px;font-size:.82rem;font-weight:600;font-variant-numeric:tabular-nums}
+.calc-stack-toggle{min-height:42px;display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--layer-edge);border-radius:10px;background:var(--layer-canvas)}
+.calc-metrics{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;font-variant-numeric:tabular-nums
+}
+.calc-metrics>div{
+  display:grid;gap:3px;padding:12px 14px;border-radius:12px;border:1px solid var(--layer-edge);background:var(--layer-canvas)
+}
+.calc-metrics strong{font-size:1.18rem;line-height:1.2}
+.calc-metrics small{font-size:.75rem;color:var(--layer-muted)}
+.calc-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.calc-actions p{margin:0;font-size:.84rem}
+
+/* Digital QR Gate Pass */
+.gate-pass-card{
+  display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;padding:18px;
+  border:1px solid var(--layer-edge);border-radius:16px;background:var(--layer-surface)
+}
+.gate-pass-card.is-compact{padding:14px;gap:14px}
+.gate-pass-qr-col{display:grid;justify-items:center;align-content:start;gap:8px}
+.gate-pass-qr-wrap{
+  display:inline-flex;padding:10px;border-radius:12px;background:#FFFFFF;border:1px solid var(--layer-edge);
+  line-height:0
+}
+.gate-pass-hmac-badge{
+  display:inline-flex;align-items:center;gap:5px;font-size:.72rem;font-weight:700;color:var(--layer-muted)
+}
+.gate-pass-details{display:grid;gap:12px;align-content:start}
+.gate-pass-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.gate-pass-head h3{margin:2px 0 0;font-size:1.08rem;font-variant-numeric:tabular-nums}
+.gate-pass-meta{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:0;
+  font-variant-numeric:tabular-nums
+}
+.gate-pass-meta dt{font-size:.73rem;text-transform:uppercase;letter-spacing:.04em;color:var(--layer-muted)}
+.gate-pass-meta dd{margin:2px 0 0;font-size:.86rem;font-weight:600}
+.gate-pass-driver-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.gate-pass-driver-fields label{display:grid;gap:4px;font-size:.78rem;font-weight:600}
+
+/* Seller Inventory & Inbound Portal */
+.seller-ops-shell{display:grid;gap:16px}
+.alert-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.alert-card{display:grid;gap:8px;padding:14px;border-radius:14px;border:1px solid var(--layer-edge);background:var(--layer-surface)}
+.alert-card-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.9rem;font-variant-numeric:tabular-nums}
+.alert-card-head .kicker{margin-left:auto}
+.alert-card p{margin:0;font-size:.84rem;color:var(--layer-muted)}
+.alert-card.is-critical{border-color:#B91C1C}
+.alert-card.is-warning{border-color:#D97706}
+.alert-card.is-capacity{border-color:var(--layer-action)}
+
+.seller-ops-tabs{display:flex;gap:8px;flex-wrap:wrap}
+.seller-ops-tabs button{
+  display:inline-flex;align-items:center;gap:7px;padding:9px 14px;border-radius:11px;cursor:pointer;font-size:.86rem;font-weight:650;
+  border:1px solid var(--layer-edge);background:var(--layer-surface);color:var(--layer-text);font-variant-numeric:tabular-nums
+}
+.seller-ops-tabs button.is-active{background:var(--layer-action);color:#FFFFFF;border-color:var(--layer-action)}
+.seller-ops-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.seller-ops-toolbar .ops-search{position:relative;display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 240px;max-width:440px}
+.seller-ops-toolbar .ops-search svg{position:absolute;left:11px;color:var(--layer-muted);pointer-events:none}
+.seller-ops-toolbar .ops-search input{padding-left:34px}
+.tabular-cell{font-variant-numeric:tabular-nums}
+
+.asn-manifest-section{display:grid;gap:8px;padding:12px;border:1px solid var(--layer-edge);border-radius:12px;background:var(--layer-canvas)}
+.asn-manifest-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.asn-manifest-row{display:grid;grid-template-columns:1fr 1.4fr 90px 105px 110px 140px auto;gap:8px;align-items:center}
+.asn-list{display:grid;gap:10px}
+.asn-card{padding:14px;border:1px solid var(--layer-edge);border-radius:12px;background:var(--layer-canvas)}
+.asn-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.asn-card-head strong{display:block;font-size:.94rem;font-variant-numeric:tabular-nums}
+.asn-card-head p{margin:4px 0 0;font-size:.82rem}
+
+.ops-modal-backdrop{
+  position:fixed;inset:0;z-index:80;display:grid;place-items:center;padding:16px;
+  background:rgba(15,23,42,.55);backdrop-filter:blur(4px)
+}
+.ops-modal-card{width:min(680px,100%);max-height:90vh;overflow:auto;padding:20px}
+.ops-modal-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+
+/* Strict Monochrome Dark Mode Overrides */
+[data-theme="dark"] .space-calc-card,
+[data-theme="dark"] .gate-pass-card,
+[data-theme="dark"] .alert-card,
+[data-theme="dark"] .asn-card{
+  background:#111111;border-color:#292929;color:#FFFFFF
+}
+[data-theme="dark"] .calc-preset-chip,
+[data-theme="dark"] .calc-metrics>div,
+[data-theme="dark"] .calc-stack-toggle,
+[data-theme="dark"] .asn-manifest-section,
+[data-theme="dark"] .seller-ops-tabs button{
+  background:#181818;border-color:#292929;color:#FFFFFF
+}
+[data-theme="dark"] .calc-preset-chip.is-active,
+[data-theme="dark"] .seller-ops-tabs button.is-active{
+  background:#FFFFFF;color:#000000;border-color:#FFFFFF
+}
+[data-theme="dark"] .calc-preset-chip.is-active small{color:#333333}
+[data-theme="dark"] .calc-preset-chip small,
+[data-theme="dark"] .calc-metrics small,
+[data-theme="dark"] .gate-pass-meta dt,
+[data-theme="dark"] .alert-card p,
+[data-theme="dark"] .gate-pass-hmac-badge{color:#8A8A8A}
+[data-theme="dark"] .alert-card.is-critical,
+[data-theme="dark"] .alert-card.is-warning,
+[data-theme="dark"] .alert-card.is-capacity{border-color:#444444}
+[data-theme="dark"] .space-calc-card .button:not(.secondary),
+[data-theme="dark"] .seller-ops-shell .button:not(.secondary){
+  background:#FFFFFF;color:#000000;border-color:#FFFFFF
+}
+[data-theme="dark"] .space-calc-card .button:not(.secondary):hover,
+[data-theme="dark"] .seller-ops-shell .button:not(.secondary):hover{
+  background:#D4D4D4;border-color:#D4D4D4
+}
+[data-theme="dark"] .gate-pass-qr-wrap{background:#FFFFFF;border-color:#444444}
+
+@media(max-width:980px){
+  .calc-presets{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .calc-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .asn-manifest-row{grid-template-columns:1fr 1fr}
+}
+@media(max-width:680px){
+  .calc-presets,.calc-metrics,.gate-pass-card,.gate-pass-driver-fields{grid-template-columns:1fr}
+  .gate-pass-qr-col{justify-items:start}
+}
+
+/* Auth & Header Role Switcher Parity */
+.header-portal-link{display:inline-flex;align-items:center;gap:6px}
+.header-role-badge{
+  padding:2px 7px;border-radius:999px;font-size:.7rem;font-weight:700;
+  border:1px solid var(--layer-edge);background:var(--layer-canvas)
+}
+.auth-account-toggle{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.auth-type-btn{
+  display:flex;align-items:flex-start;gap:9px;text-align:left;padding:10px 12px;border-radius:12px;cursor:pointer;
+  border:1px solid var(--layer-edge);background:var(--layer-canvas);color:var(--layer-text)
+}
+.auth-type-btn span{display:grid;gap:2px}
+.auth-type-btn strong{font-size:.84rem}
+.auth-type-btn small{font-size:.74rem;color:var(--layer-muted)}
+.auth-type-btn.is-active{border-color:var(--layer-action,#4F46E5);background:var(--layer-tint,rgba(79,70,229,.08))}
+[data-theme="dark"] .auth-type-btn{background:#181818;border-color:#292929;color:#FFFFFF}
+[data-theme="dark"] .auth-type-btn.is-active{background:#FFFFFF;color:#000000;border-color:#FFFFFF}
+[data-theme="dark"] .auth-type-btn small{color:#8A8A8A}
+[data-theme="dark"] .auth-type-btn.is-active small{color:#333333}
+[data-theme="dark"] .header-role-badge{background:#181818;border-color:#292929;color:#FFFFFF}
+@media(max-width:600px){.auth-account-toggle{grid-template-columns:1fr}}

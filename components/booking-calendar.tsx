@@ -1,8 +1,10 @@
 'use client';
 import {useMemo,useState} from 'react';
 import Link from 'next/link';
-import {CalendarDays,ChevronLeft,ChevronRight} from 'lucide-react';
+import {CalendarDays,ChevronLeft,ChevronRight,LogIn,LogOut,RefreshCw,Truck} from 'lucide-react';
+import {DOCK_DOORS,type DockAppointmentRecord} from '@/lib/logistics-shared';
 import {indiaDate} from '@/lib/space-shared';
+import {post} from './interactive';
 
 type CalendarBooking={key:string;facility:string;facilityName:string;company:string;start:string;end:string;appointmentDate?:string;time?:string;status:string;positionCodes?:string[]};
 type CalendarSlot={key:string;facility:string;date:string;time:string;capacity:number;published?:boolean};
@@ -91,4 +93,85 @@ export function BookingCalendar({warehouses,bookings,slots,blocks}:{warehouses:{
       </section>
     </div>
   </div>;
+}
+
+export function DockTimelineBoard({
+  warehouses,
+  initialDocks,
+  defaultWarehouse,
+}:{
+  warehouses:Array<{key:string;title:string}>;
+  initialDocks:DockAppointmentRecord[];
+  defaultWarehouse?:string;
+}) {
+  const [warehouse,setWarehouse]=useState(defaultWarehouse||warehouses[0]?.key||'');
+  const [date,setDate]=useState(indiaDate());
+  const [docks,setDocks]=useState<DockAppointmentRecord[]>(initialDocks);
+  const [busy,setBusy]=useState('');
+  const [error,setError]=useState('');
+
+  async function reload(nextWh=warehouse,nextDate=date) {
+    if(!nextWh)return;
+    setError('');
+    try{
+      const res=await fetch(`/api/warehouses/${encodeURIComponent(nextWh)}/docks?date=${encodeURIComponent(nextDate)}`,{cache:'no-store'});
+      if(res.ok){
+        const data=await res.json() as {appointments:DockAppointmentRecord[]};
+        setDocks(data.appointments);
+      }
+    }catch(err){
+      setError((err as Error).message);
+    }
+  }
+
+  async function setDockStatus(appt:DockAppointmentRecord,status:'CHECKED_IN'|'CHECKED_OUT'|'CANCELLED') {
+    setBusy(appt.key);setError('');
+    try{
+      const updated=await post(`warehouses/${appt.warehouse}/docks/${appt.key}/status`,{status}) as DockAppointmentRecord;
+      setDocks(cur=>cur.map(d=>d.key===updated.key?updated:d));
+    }catch(err){
+      setError((err as Error).message);
+    }finally{
+      setBusy('');
+    }
+  }
+
+  const dayRows=useMemo(()=>docks.filter(d=>(!warehouse||d.warehouse===warehouse)&&d.date===date),[docks,warehouse,date]);
+
+  return <section className="dock-timeline-board panel" aria-label="Daily Loading Dock Timeline">
+    <div className="layout-toolbar">
+      <div>
+        <span className="kicker"><Truck size={13}/> Dock Door Scheduler (08:00–20:00 IST)</span>
+        <h3>Daily Dock Timeline View</h3>
+      </div>
+      <div className="actions" style={{flexWrap:'wrap',gap:8}}>
+        {warehouses.length>1&&<select aria-label="Dock warehouse" value={warehouse} onChange={e=>{const next=e.target.value;setWarehouse(next);void reload(next,date);}} style={{width:'auto',minWidth:180}}>
+          {warehouses.map(w=><option key={w.key} value={w.key}>{w.title}</option>)}
+        </select>}
+        <input type="date" aria-label="Dock schedule date" value={date} onChange={e=>{const next=e.target.value;setDate(next);void reload(warehouse,next);}} style={{width:'auto'}}/>
+        <button type="button" className="button small secondary" onClick={()=>void reload()}><RefreshCw size={14}/> Refresh</button>
+      </div>
+    </div>
+    {error&&<p className="form-error" role="alert">{error}</p>}
+    <div className="dock-lane-grid">
+      {DOCK_DOORS.map(door=>{
+        const items=dayRows.filter(d=>d.dock===door).sort((a,b)=>a.startTime.localeCompare(b.startTime));
+        return <div key={door} className="dock-lane">
+          <div className="dock-lane-head"><strong>{door}</strong><span className="muted">{items.length} slot{items.length===1?'':'s'}</span></div>
+          {!items.length?<p className="muted" style={{fontSize:'.8rem'}}>Open all day (08:00–20:00)</p>:
+          <div className="dock-slot-list">{items.map(appt=><article key={appt.key} className={'dock-appointment-card is-'+appt.status.toLowerCase()}>
+            <div className="dock-appt-meta">
+              <strong>{appt.startTime}–{appt.endTime}</strong>
+              <span className="status">{appt.direction} · {appt.status}</span>
+            </div>
+            <p>{appt.company} · <code>{appt.vehicleNumber}</code>{appt.reference?` · ${appt.reference}`:''}</p>
+            <div className="actions">
+              {appt.status==='SCHEDULED'&&<button type="button" className="button small" disabled={busy===appt.key} onClick={()=>void setDockStatus(appt,'CHECKED_IN')}><LogIn size={13}/> Check In</button>}
+              {appt.status==='CHECKED_IN'&&<button type="button" className="button small secondary" disabled={busy===appt.key} onClick={()=>void setDockStatus(appt,'CHECKED_OUT')}><LogOut size={13}/> Check Out</button>}
+            </div>
+          </article>)}</div>}
+        </div>;
+      })}
+    </div>
+  </section>;
 }

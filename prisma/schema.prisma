@@ -7,13 +7,38 @@ datasource db {
 }
 
 model User {
-  id           String    @id @default(uuid())
-  email        String    @unique
-  passwordHash String
-  name         String
-  role         String    @default("customer")
-  createdAt    DateTime  @default(now())
-  sessions     Session[]
+  id              String         @id @default(uuid())
+  email           String         @unique
+  passwordHash    String
+  name            String
+  role            String         @default("customer")
+  emailVerifiedAt DateTime?
+  phoneVerifiedAt DateTime?
+  createdAt       DateTime       @default(now())
+  sessions        Session[]
+  sellerProfile   SellerProfile?
+}
+
+model SellerProfile {
+  id                 String    @id @default(uuid())
+  userId             String    @unique
+  businessName       String
+  gstin              String?
+  pan                String?
+  businessType       String    @default("Proprietorship")
+  registeredAddress  String?
+  marketplaces       Json      @default("[]")
+  warehouseCity      String?
+  verificationStatus String    @default("UNVERIFIED")
+  verificationNotes  String?
+  verifiedByUserId   String?
+  verifiedAt         DateTime?
+  documents          Json      @default("[]")
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([verificationStatus, updatedAt])
 }
 
 model Session {
@@ -128,6 +153,8 @@ model WarehouseInventory {
   dispatched Int      @default(0)
   damaged    Int      @default(0)
   reorder    Int      @default(0)
+  batchCode  String?
+  expiryDate String?
   updatedAt  DateTime @updatedAt
   @@unique([bookingKey, position, sku])
   @@index([warehouse, ownerId])

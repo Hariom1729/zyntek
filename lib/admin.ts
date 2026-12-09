@@ -193,7 +193,7 @@ export async function updateBooking(reference:string,input:RecordData) {
 }
 export async function setRole(email:string,role:string) {
   const actor=await permit('team');
-  if(!roles[role]&&role!=='customer'||email===actor.email) throw new Problem('Choose a valid role for a different user.');
+  if(!roles[role]&&!['customer','seller'].includes(role)||email===actor.email) throw new Problem('Choose a valid role for a different user.');
   return transaction(async client=>{
     const account=await client.user.findUnique({where:{email}});
     if(!account) throw new Problem('Account not found.',404);

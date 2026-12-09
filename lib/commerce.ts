@@ -375,7 +375,8 @@ export async function confirmPayment(payment:RecordData,eventId?:string) {
         arrival:status==='confirmed'?facility?.arrival:undefined,history:[...(record.history??[]),{type:status==='resolution'?'Payment needs review':'Payment confirmed',at,note:payment.id}]},record.ownerId);
     }
     const seller=await get('settings','website',client);
-    const invoice={number:record.mapped?receipt.replace('ZR-','ZI-'):undefined,lines:record.lines,subtotal:record.subtotal,discount:record.discount,tax:record.tax,shipping:record.shipping,total:record.total,
+    const invoice={number:record.mapped?receipt.replace('ZR-','ZI-'):undefined,lines:record.lines,subtotal:record.subtotal,discount:record.discount,tax:record.tax,shipping:record.shipping,
+      deposit:record.deposit,total:record.total,facilityName:record.facilityName,positionCodes:record.positionCodes,start:record.start,end:record.end,razorpayPaymentId:payment.id,
       merchant:seller?.brand,merchantAddress:seller?.address,merchantGST:seller?.gst,customer:record.company,customerGST:record.gst};
     const entry=await save(client,'payment',payment.id,{reference,receipt,eventId,razorpayPaymentId:payment.id,razorpayOrderId:payment.order_id,method:payment.method??'razorpay',amount:payment.amount,status:'captured',currency:'INR',paidAt:at,
       invoice,refunded:0},record.ownerId);
