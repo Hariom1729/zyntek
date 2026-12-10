@@ -47,6 +47,7 @@ export const ADMIN_SIDEBAR_SUBLABELS: Record<string, string> = {
   transcripts: 'Saved Zeni conversations',
   support: 'Customer helpdesk tickets',
   notifications: 'Email & WhatsApp queue',
+  system: 'Health checks, cron jobs & outbox',
   media: 'Photos & focal point crops',
   content: 'Privacy, terms & policies',
   seo: 'Page titles & redirects',
@@ -493,6 +494,16 @@ export const SECTION_GUIDES: Record<string, SectionGuideDefinition> = {
       'Verify alert delivery health across communication channels',
     ],
     whyUse: 'Confirms operational alerts are being queued and dispatched as expected.',
+  },
+  'admin.system': {
+    title: 'System Health & Transactional Outbox',
+    subtitle: 'Monitor PostgreSQL latency, third-party integration readiness, background maintenance jobs, and Email/WhatsApp delivery logs.',
+    steps: [
+      'Check live system status, database response time, and configured integration flags',
+      'Trigger maintenance jobs manually to sweep expired holds, send renewal reminders, and retry notifications',
+      'Filter transactional notification logs and click any row to inspect rendered HTML or retry failed alerts',
+    ],
+    whyUse: 'Gives operations teams instant observability and safe 1-click recovery without SSH or server logs.',
   },
   'admin.media': {
     title: 'Media Library & Focal Cropping',

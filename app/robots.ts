@@ -1,4 +1,13 @@
 import type {MetadataRoute} from 'next';
+import {ROBOTS_DISALLOW_PATHS,resolveAbsoluteUrl} from '@/lib/seo-helpers';
+
 export default function robots():MetadataRoute.Robots {
-  return {rules:{userAgent:'*',allow:'/',disallow:['/admin','/account','/api','/checkout','/cart','/login','/register']},sitemap:new URL('/sitemap.xml',process.env.APP_URL??'http://localhost:3000').href};
+  return {
+    rules:{
+      userAgent:'*',
+      allow:'/',
+      disallow:[...ROBOTS_DISALLOW_PATHS],
+    },
+    sitemap:resolveAbsoluteUrl('/sitemap.xml'),
+  };
 }

@@ -6,6 +6,7 @@ import {active,db,get,list,save,transaction,type Row} from './db';
 import {buildBookingGatePass} from './gate-pass';
 import {listAsns,listDispatchRequests,listDockAppointments} from './logistics';
 import {getLogisticsOverview} from './marketplace-sync';
+import {notifySellerKycReviewed} from './notifications';
 import {
   BUSINESS_TYPES,
   GSTIN_REGEX,
@@ -496,7 +497,7 @@ export async function reviewSellerKyc(adminActor:Actor,sellerUserId:string,raw:u
   if((input.action==='REJECT'||input.action==='SUSPEND')&&!input.notes?.trim()){
     throw new Problem('Provide review notes explaining why changes are requested or suspended.');
   }
-  return transaction(async client=>{
+  const outcome=await transaction(async client=>{
     const existing=await client.sellerProfile.findUnique({where:{userId:sellerUserId},include:{user:true}});
     if(!existing)throw new Problem('Seller profile not found.',404);
     const nextStatus:SellerVerificationStatus=
@@ -546,8 +547,20 @@ export async function reviewSellerKyc(adminActor:Actor,sellerUserId:string,raw:u
       after:nextStatus,
       notes:input.notes,
     },adminActor.id);
-    return serializeSellerProfile(updated);
+    return {
+      profile:serializeSellerProfile(updated),
+      notify:{
+        userId:sellerUserId,
+        email:existing.user.email,
+        businessName:updated.businessName,
+        status:nextStatus as 'VERIFIED'|'REJECTED'|'SUSPENDED',
+        notes:input.notes?.trim()||null,
+        stamp:updated.updatedAt.toISOString(),
+      },
+    };
   });
+  void notifySellerKycReviewed(outcome.notify);
+  return outcome.profile;
 }
 
 export async function reconcilePendingRecord(adminActor:Actor,raw:unknown) {

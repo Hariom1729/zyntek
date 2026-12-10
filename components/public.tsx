@@ -30,16 +30,19 @@ import {ThemeToggle} from './theme-toggle';
 import {LocaleToggle,T} from './locale-context';
 import {CommandPalette} from './command-palette';
 import {CartPreviewTrigger} from './cart-drawer';
-import {FulfillmentWalkthrough} from './fulfillment-walkthrough';
+import {
+  LazyFulfillmentConfigurator,
+  LazyFulfillmentWalkthrough,
+  LazyHubNetworkMap,
+  LazyImpactWall,
+  LazyMarketplaceGrader,
+  LazyPalletPreviewer,
+  LazySavingsCalculator,
+} from './lazy-storefront';
+import type {CrossSellProduct} from './pallet-previewer';
 import {BillingCycleShowcase} from './billing-toggle';
 import {HomepageSlideshow} from './homepage-slideshow';
 import {HERO_3D_SLIDES,OPERATIONS_SLIDES,homepageHeroSlides} from '@/lib/hero-media';
-import {HubNetworkMap} from './hub-network-map';
-import {SavingsCalculator} from './savings-calculator';
-import {FulfillmentConfigurator} from './fulfillment-configurator';
-import {ImpactWall} from './impact-wall';
-import {MarketplaceGrader} from './marketplace-grader';
-import {PalletPreviewer,type CrossSellProduct} from './pallet-previewer';
 import {ProductQuickViewHost,ProductQuickViewTrigger} from './quick-view-drawer';
 import {CompareToggleButton,CompareTrayHost} from './compare-tray';
 import type {StorefrontCompareItem} from '@/lib/storefront-tools';
@@ -278,13 +281,13 @@ export function Home({site,services,products,faqs,testimonials,warehouses}:{site
         </div>
       </ScrollScaleFrame>
       <div className="shell" style={{marginTop:22}}><BillingCycleShowcase context="storage"/></div>
-      <div className="shell" style={{marginTop:36}}><HubNetworkMap facilities={warehouses.map(({key,title,mapped,address,openingHours})=>({key,title,mapped,address,openingHours}))} compact/></div>
+      <div className="shell" style={{marginTop:36}}><LazyHubNetworkMap facilities={warehouses.map(({key,title,mapped,address,openingHours})=>({key,title,mapped,address,openingHours}))} compact/></div>
     </section>
     {site.showPlatforms!==false&&<PlatformMarquee platforms={site.platforms}/>}
     {!!featured.length&&<section className="shell section" id="products"><RevealSection className="section-head"><div><span className="kicker"><T k="home.productsKicker"/></span><MaskedHeadline as="h2"><T k="home.productsHeading"/></MaskedHeadline></div><Link className="button secondary small" href="/products"><T k="home.browseProducts"/> <ArrowUpRight size={16}/></Link></RevealSection><SpotlightCardGroup className="service-grid">{featured.map(item=><ProductCard key={item.key} item={item}/>)}</SpotlightCardGroup></section>}
-    <FulfillmentWalkthrough/>
-    <div className="shell section"><SavingsCalculator compact/></div>
-    <div className="shell section"><ImpactWall limit={6}/></div>
+    <LazyFulfillmentWalkthrough/>
+    <div className="shell section"><LazySavingsCalculator compact/></div>
+    <div className="shell section"><LazyImpactWall limit={6}/></div>
     {!!testimonials.length&&<section className="shell section"><RevealSection className="section-head"><div><span className="kicker">Testimonials</span><MaskedHeadline as="h2">Customer stories</MaskedHeadline></div></RevealSection><RelatedRail label="Customer stories" className="testimonial-rail">{testimonials.map(row=><SpotlightCard key={row.key} className="service-card" tilt={false}>
       {(row.visual||row.image)&&<div className="testimonial-photo"><ImageFrame image={row.visual??{src:row.image,alt:row.title}} sizes="64px"/></div>}
       <span className="testimonial-rating" aria-label={row.rating+' out of 5 stars'}>{'★'.repeat(row.rating)}</span><blockquote>{row.quote}</blockquote><strong>{row.title}</strong><small>{row.company} · {row.industry}</small>{row.video&&<a className="text-link animated-link" href={row.video}>Watch testimonial</a>}</SpotlightCard>)}</RelatedRail></section>}
@@ -300,10 +303,10 @@ export function ServiceIndex({services,group,query,packagingProducts=[]}:{servic
   return <><PageIntro label="Services" title={group?.title??'Services for online sellers'} description={group?.description??'Find marketplace, growth, and fulfillment support for your business.'}/><section className="shell section">
     <form className="filter-bar"><label><span>Search services</span><input name="q" defaultValue={query} placeholder="Search by service name"/></label><button className="button"><Search size={17}/> Search</button></form>
     {!rows.length?<EmptyState title="No services match your search" description="Try a marketplace name or a service such as storage." image={visuals.marketplace}/>:<SpotlightCardGroup className="service-grid">{rows.map(item=><CatalogueServiceCard key={item.key} item={item}/>)}</SpotlightCardGroup>}
-    {(group?.key==='marketplace-management'||group?.key==='growth-services')&&<div style={{marginTop:48}}><MarketplaceGrader title={group?.key==='growth-services'?'Score your Ads, Listing & Dispatch Growth Readiness':'Grade your Marketplace Account Health'}/></div>}
-    {group?.key==='fulfillment'&&<div style={{marginTop:48}}><PalletPreviewer crossSellProducts={packagingProducts}/></div>}
-    {(group?.key==='fulfillment'||!group)&&<div style={{marginTop:48}}><FulfillmentConfigurator/></div>}
-    {!group&&<div style={{marginTop:48}}><SavingsCalculator/></div>}
+    {(group?.key==='marketplace-management'||group?.key==='growth-services')&&<div style={{marginTop:48}}><LazyMarketplaceGrader title={group?.key==='growth-services'?'Score your Ads, Listing & Dispatch Growth Readiness':'Grade your Marketplace Account Health'}/></div>}
+    {group?.key==='fulfillment'&&<div style={{marginTop:48}}><LazyPalletPreviewer crossSellProducts={packagingProducts}/></div>}
+    {(group?.key==='fulfillment'||!group)&&<div style={{marginTop:48}}><LazyFulfillmentConfigurator/></div>}
+    {!group&&<div style={{marginTop:48}}><LazySavingsCalculator/></div>}
   </section></>;
 }
 export function ContactPage({site,services,selection,description}:{site:Row;services:Row[];selection?:string;description?:string}) {

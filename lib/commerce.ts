@@ -1,4 +1,5 @@
 import {acceptMappedCapture,failMappedPayment,onMappedRefund,ownedSpaceHold,prepareSpacePayment} from './warehouse-spaces';
+import {notifyBookingConfirmed,notifyOrderConfirmed} from './notifications';
 import {assertRazorpayHmac,createRazorpayOrderApi,getRazorpayConfig,razorpayApiRequest,signLocalSandboxPayment,verifyLocalSandboxPayment} from './razorpay-server';
 import {revalidateStorefront} from './revalidate';
 import {randomUUID} from 'node:crypto';
@@ -337,9 +338,9 @@ export async function verifyCheckout(owner:string,order:string,payment:string,si
   return confirmPayment(remote);
 }
 export async function confirmPayment(payment:RecordData,eventId?:string) {
-  return transaction(async client=>{
+  const outcome=await transaction(async client=>{
     const previous=await get('payment',payment.id,client);
-    if(previous) return previous;
+    if(previous) return {entry:previous,notify:null as null|{kind:string;record:Row;status:string}};
     const link=await get('provider-order',payment.order_id,client);
     if(!link) throw new Problem('Payment order not found.',404);
     const {reference}=link,kind=link.dataKind??link.targetKind??link.type??(reference.startsWith('ZB-')?'booking':'order');
@@ -368,9 +369,10 @@ export async function confirmPayment(payment:RecordData,eventId?:string) {
       await save(client,'ticket',ref('ZT'),{title:'Payment requires resolution',reference,description:note,status:'open'},record.ownerId);
     }
     const at=new Date().toISOString(), receipt=ref('ZR');
+    let latestRecord=record;
     if(!['confirmed','active','paid','completed','cancelled'].includes(record.status)) {
       const facility=kind==='booking'?await get('warehouse',record.facility,client):null;
-      await save(client,kind,reference,{...record,status,note,receipt,paidAt:at,razorpayPaymentId:payment.id,razorpayOrderId:payment.order_id,paymentMethod:payment.method??'razorpay',
+      latestRecord=await save(client,kind,reference,{...record,status,note,receipt,paidAt:at,razorpayPaymentId:payment.id,razorpayOrderId:payment.order_id,paymentMethod:payment.method??'razorpay',
         receivingAddress:status==='confirmed'?facility?.address:undefined,
         arrival:status==='confirmed'?facility?.arrival:undefined,history:[...(record.history??[]),{type:status==='resolution'?'Payment needs review':'Payment confirmed',at,note:payment.id}]},record.ownerId);
     }
@@ -383,8 +385,14 @@ export async function confirmPayment(payment:RecordData,eventId?:string) {
     await save(client,'notification',receipt,{reference,title:status==='resolution'?'Payment needs review':'Payment confirmed',message:note||'Your confirmation and receipt are available in your account.',phone:record.whatsappConsent?record.phone:undefined,status:'pending'},record.ownerId);
     if(record.ownerId)void trackUserEventServer(record.ownerId,'payment_completed',{reference,amount:payment.amount,receipt,razorpayPaymentId:payment.id});
     if(kind==='booking')revalidateStorefront('warehouse',record.facility);
-    return entry;
+    return {entry,notify:{kind,record:latestRecord,status}};
   });
+  if(outcome.notify?.kind==='booking'&&outcome.notify.status==='confirmed') {
+    void notifyBookingConfirmed(outcome.notify.record,payment);
+  } else if(outcome.notify?.kind==='order'&&outcome.notify.status==='paid') {
+    void notifyOrderConfirmed(outcome.notify.record,payment);
+  }
+  return outcome.entry;
 }
 export async function applyRefundUpdate(remote:RecordData) {
   return transaction(async client=>{

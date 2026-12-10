@@ -2,6 +2,7 @@ import {cookies} from 'next/headers';
 import {compare,hash} from 'bcryptjs';
 import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
 import {db,get} from './db';
+import {isCloudProduction} from './env';
 import {homePathForRole,isAdminRole,isSellerRole} from './portal-shared';
 export const sessionName='zyntek_session';
 const sha=(value:string)=>createHash('sha256').update(value).digest('hex');
@@ -151,7 +152,7 @@ export async function signIn(email:string,password:string,registerInput?:Registe
       expiresAt,
     },
   });
-  jar.set(sessionName,token,{httpOnly:true,sameSite:'lax',secure:(process.env.APP_URL??'').startsWith('https:'),path:'/',expires:expiresAt});
+  jar.set(sessionName,token,{httpOnly:true,sameSite:'lax',secure:isCloudProduction()||(process.env.APP_URL??'').startsWith('https:'),path:'/',expires:expiresAt});
   return {role:account.role,home:homePathForRole(account.role),activeWorkspaceId:firstMembership?.workspaceId??null};
 }
 export async function signOut() {

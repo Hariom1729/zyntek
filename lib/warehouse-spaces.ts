@@ -50,18 +50,45 @@ function audit(client:Store,actor:Actor,event:string,warehouse:string,data:Recor
 async function notify(client:Store,owner:string,title:string,reference:string,message:string,phone?:string) {
   return save(client,'notification',ref('ZN'),{title,reference,message,phone,status:'pending'},owner);
 }
-export async function expireSpaceHolds(client:Store=db):Promise<void> {
-  if(client===db)return transaction(tx=>expireSpaceHolds(tx));
+const availabilityListeners=new Map<string,Set<()=>void>>();
+export function onWarehouseAvailabilityChange(warehouse:string,listener:()=>void) {
+  let set=availabilityListeners.get(warehouse);
+  if(!set){set=new Set();availabilityListeners.set(warehouse,set);}
+  set.add(listener);
+  return ()=>{
+    set?.delete(listener);
+    if(set&&set.size===0)availabilityListeners.delete(warehouse);
+  };
+}
+export function emitWarehouseAvailabilityChange(warehouse:string) {
+  const set=availabilityListeners.get(warehouse);
+  if(!set)return;
+  for(const cb of [...set]) {
+    try{cb();}catch{}
+  }
+}
+
+export async function expireSpaceHolds(client:Store=db):Promise<{expiredCount:number;releasedAllocations:number;warehousesAffected:string[]}> {
+  if(client===db){
+    const res=await transaction(tx=>expireSpaceHolds(tx));
+    for(const wh of res.warehousesAffected)emitWarehouseAvailabilityChange(wh);
+    return res;
+  }
   const now=new Date();
   const expiring=await client.warehouseSpaceHold.findMany({where:{state:{in:liveStates},expiresAt:{lte:now}}});
-  if(!expiring.length)return;
+  if(!expiring.length)return {expiredCount:0,releasedAllocations:0,warehousesAffected:[]};
   const ids=expiring.map(row=>row.id);
-  await client.storageAllocation.deleteMany({where:{kind:'hold',holdId:{in:ids}}});
+  const deleted=await client.storageAllocation.deleteMany({where:{kind:'hold',holdId:{in:ids}}});
   await client.warehouseSpaceHold.updateMany({where:{id:{in:ids}},data:{state:'expired'}});
   for(const hold of expiring)if(hold.bookingKey){
     const booking=await get('booking',hold.bookingKey,client);
     if(booking?.status==='payment_started')await save(client,'booking',booking.key,{...booking,status:'expired'},booking.ownerId);
   }
+  return {
+    expiredCount:expiring.length,
+    releasedAllocations:deleted.count,
+    warehousesAffected:[...new Set(expiring.map(h=>h.warehouse))],
+  };
 }
 export async function nudgeSpaceHolds() {
   return transaction(async client=>{

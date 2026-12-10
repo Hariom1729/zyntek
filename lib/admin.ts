@@ -2,6 +2,7 @@ import {z} from 'zod';
 import {db,get,list,save,transaction,type RecordData} from './db';
 import {permit,Problem,roles} from './auth';
 import {ref,currentRate,quoteBooking,bookingInput,dayInIndia} from './commerce';
+import {notifyOrderDispatched} from './notifications';
 import {revalidateStorefront} from './revalidate';
 const text=z.string().trim().max(10000);
 const short=z.string().trim().max(220);
@@ -95,7 +96,7 @@ export async function writeEntry(kind:string,rawKey:string,input:unknown,archive
   if(!schema||!/^[/a-zA-Z0-9_-]{1,120}$/.test(recordKey)) throw new Problem('Invalid record.');
   if(kind==='role'&&(!roles[recordKey]||recordKey==='super-admin')) throw new Problem('This role cannot be edited.');
   const cleaned=archive?{}:schema.parse(input);
-  const saved=await transaction(async client=>{
+  const outcome=await transaction(async client=>{
     const before=await get(kind,recordKey,client);
     if((archive||['lead','ticket','order'].includes(kind))&&!before) throw new Problem('Record not found.',404);
     if(kind==='slot'&&!archive&&!(await get('warehouse',cleaned.facility,client))) throw new Problem('Warehouse not found.');
@@ -106,10 +107,11 @@ export async function writeEntry(kind:string,rawKey:string,input:unknown,archive
     const diff=archive?{summary:`Archived ${kind} ${recordKey}`,changes:[{field:'archived',before:false,after:true}]}:buildAuditDiff(kind,before,result);
     const price=kind==='product'?{before:before&&{regular:before.price,sale:before.salePrice,scheduled:before.scheduledPrice,active:currentRate(before),variants:before.variants},after:{regular:result.price,sale:result.salePrice,scheduled:result.scheduledPrice,active:currentRate(result),variants:result.variants}}:undefined;
     await save(client,'audit',ref('ZA'),{actor:actor.email,action:archive?'archive':before?'update':'create',target:kind,reference:recordKey,price,summary:diff.summary,changes:diff.changes});
-    return result;
+    return {saved:result,orderDispatched:kind==='order'&&before?.status!==result.status&&['shipped','completed'].includes(String(result.status))};
   });
   revalidateStorefront(kind,recordKey);
-  return saved;
+  if(outcome.orderDispatched)void notifyOrderDispatched(outcome.saved);
+  return outcome.saved;
 }
 
 export async function patchEntry(kind:string,rawKey:string,partialInput:unknown) {
@@ -119,7 +121,7 @@ export async function patchEntry(kind:string,rawKey:string,partialInput:unknown)
   if(!schema||!/^[/a-zA-Z0-9_-]{1,120}$/.test(recordKey)) throw new Problem('Invalid record.');
   if(kind==='role'&&(!roles[recordKey]||recordKey==='super-admin')) throw new Problem('This role cannot be edited.');
   if(!partialInput||typeof partialInput!=='object'||Array.isArray(partialInput)) throw new Problem('Invalid update payload.');
-  const result=await transaction(async client=>{
+  const outcome=await transaction(async client=>{
     const before=await get(kind,recordKey,client);
     if(!before) throw new Problem('Record not found.',404);
     const strip=(obj:RecordData)=>{
@@ -134,10 +136,11 @@ export async function patchEntry(kind:string,rawKey:string,partialInput:unknown)
     const diff=buildAuditDiff(kind,before,saved);
     const price=kind==='product'?{before:{regular:before.price,sale:before.salePrice,scheduled:before.scheduledPrice,active:currentRate(before),variants:before.variants},after:{regular:saved.price,sale:saved.salePrice,scheduled:saved.scheduledPrice,active:currentRate(saved),variants:saved.variants}}:undefined;
     await save(client,'audit',ref('ZA'),{actor:actor.email,action:'update',target:kind,reference:recordKey,price,summary:diff.summary,changes:diff.changes});
-    return saved;
+    return {saved,orderDispatched:kind==='order'&&before.status!==saved.status&&['shipped','completed'].includes(String(saved.status))};
   });
   revalidateStorefront(kind,recordKey);
-  return result;
+  if(outcome.orderDispatched)void notifyOrderDispatched(outcome.saved);
+  return outcome.saved;
 }
 export async function updateBooking(reference:string,input:RecordData) {
   const actor=await permit('booking');

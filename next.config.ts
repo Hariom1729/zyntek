@@ -1,14 +1,46 @@
 import type { NextConfig } from 'next';
+
+const isProd = process.env.NODE_ENV === 'production';
+
+const cspDirectives = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${isProd ? '' : " 'unsafe-eval'"} https://checkout.razorpay.com`,
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "connect-src 'self' https://api.razorpay.com https://checkout.razorpay.com https://lumberjack.razorpay.com https://*.ingest.sentry.io https://*.speech.microsoft.com wss://*.speech.microsoft.com",
+  "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com",
+  "media-src 'self' data: blob:",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self' https://api.razorpay.com",
+  "frame-ancestors 'none'",
+];
+
 const config: NextConfig = {
+  compress: true,
   poweredByHeader: false,
   devIndicators: false,
+  images: {
+    formats: ['image/avif', 'image/webp'],
+  },
   async headers() {
-    return [{source:'/:path*',headers:[
-      {key:'X-Content-Type-Options',value:'nosniff'},
-      {key:'X-Frame-Options',value:'DENY'},
-      {key:'Referrer-Policy',value:'strict-origin-when-cross-origin'},
-      {key:'Permissions-Policy',value:'camera=(), geolocation=(), microphone=(self)'},
-    ]}];
-  }
+    const securityHeaders = [
+      { key: 'X-Content-Type-Options', value: 'nosniff' },
+      { key: 'X-Frame-Options', value: 'DENY' },
+      { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+      {
+        key: 'Permissions-Policy',
+        value: 'camera=(), geolocation=(), microphone=(self), payment=(self "https://checkout.razorpay.com")',
+      },
+      { key: 'Content-Security-Policy', value: cspDirectives.join('; ') },
+      ...(isProd
+        ? [{ key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' }]
+        : []),
+    ];
+    return [{ source: '/:path*', headers: securityHeaders }];
+  },
 };
+
 export default config;

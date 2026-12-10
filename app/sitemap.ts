@@ -1,12 +1,33 @@
 import type {MetadataRoute} from 'next';
 import {active,list} from '@/lib/db';
+import {mappedFacilities} from '@/lib/warehouse-spaces';
+import {PUBLIC_STATIC_SITEMAP_PATHS,resolveAbsoluteUrl} from '@/lib/seo-helpers';
+
 export const dynamic='force-dynamic';
+
 export default async function sitemap():Promise<MetadataRoute.Sitemap> {
-  const [services,products,posts,seo]=await Promise.all(['service','product','blog','seo'].map(kind=>list(kind)));
-  const blocked=new Set(seo.filter(row=>row.noindex||row.redirect).map(row=>row.key));
-  const path=(section:string,key:string)=>'/'+section+'/'+key;
-  return ['/', '/services','/marketplace-management','/growth-services','/fulfillment','/warehouse-booking','/warehouses','/products','/about','/how-it-works','/faq','/contact','/blog',
-    '/ecommerce-services-india','/warehouse-services-ranchi',
-    ...services.filter(active).map(row=>path('services',row.key)),...products.filter(active).map(row=>path('products',row.key)),...posts.filter(active).map(row=>path('blog',row.key))]
-    .filter(path=>!blocked.has(path)).map(path=>({url:new URL(path,process.env.APP_URL??'http://localhost:3000').href}));
+  let dynamicPaths:string[]=[];
+  let blocked=new Set<string>();
+  try {
+    const [services,products,posts,seo,facilities]=await Promise.all([
+      list('service'),
+      list('product'),
+      list('blog'),
+      list('seo'),
+      mappedFacilities(),
+    ]);
+    blocked=new Set(seo.filter(row=>row.noindex||row.redirect).map(row=>row.key));
+    dynamicPaths=[
+      ...services.filter(active).map(row=>`/services/${row.key}`),
+      ...products.filter(active).map(row=>`/products/${row.key}`),
+      ...posts.filter(active).map(row=>`/blog/${row.key}`),
+      ...facilities.filter(w=>!w.preview).flatMap(w=>[`/warehouses/${w.key}`,`/warehouse-booking/${w.key}/map`]),
+    ];
+  } catch {
+    // Fall back gracefully to static public routes if PostgreSQL is unreachable during build
+  }
+
+  return [...new Set([...PUBLIC_STATIC_SITEMAP_PATHS,...dynamicPaths])]
+    .filter(path=>!blocked.has(path))
+    .map(path=>({url:resolveAbsoluteUrl(path)}));
 }

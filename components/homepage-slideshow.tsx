@@ -88,7 +88,7 @@ function Slide({slide,index,count,reducedMotion,priority,covered,onError}:{
       }}>
       <picture>
         {!useFallback&&slide.mobileSrc&&<source media="(max-width: 680px)" srcSet={slide.mobileSrc}/>}
-        <img src={image.src} alt={image.alt} loading={priority||index>0?'eager':'lazy'} fetchPriority={priority?'high':'auto'}
+        <img src={image.src} alt={image.alt} loading={priority?'eager':'lazy'} fetchPriority={priority?'high':'auto'}
           width={1920} height={1080} decoding="async" draggable={false} onError={()=>{
             if(!useFallback&&slide.fallback)setUseFallback(true);else if(present)onError();
           }} style={{objectPosition:slide.objectPosition}}/>
@@ -174,8 +174,13 @@ export function HomepageSlideshow({slides,variant='gallery',active=true,covered=
 
   useEffect(()=>{
     if(!active||!inView||!tabVisible||count<2)return;
-    void prepare(displaySource(slides[wrapSlide(current+1,count)]));
-    if(count>2)void prepare(displaySource(slides[wrapSlide(current+2,count)]));
+    const nextSrc=displaySource(slides[wrapSlide(current+1,count)]);
+    if(typeof window.requestIdleCallback==='function'){
+      const id=window.requestIdleCallback(()=>{void prepare(nextSrc);},{timeout:900});
+      return()=>window.cancelIdleCallback(id);
+    }
+    const timer=window.setTimeout(()=>{void prepare(nextSrc);},350);
+    return()=>window.clearTimeout(timer);
   },[active,inView,tabVisible,slides,count,current]);
 
   const running=canAutoAdvance({

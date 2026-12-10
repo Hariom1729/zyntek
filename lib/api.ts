@@ -21,6 +21,12 @@ import {join} from 'node:path';
 import {PutObjectCommand,GetObjectCommand,S3Client} from '@aws-sdk/client-s3';
 import {NextResponse} from 'next/server';
 import {db,get,list,save,transaction,active,type RecordData} from './db';
+import {getIntegrationReadiness,isCloudProduction,validateServerEnv} from './env';
+import {captureException,captureMessage} from './error-tracking';
+import {runAllMaintenanceJobs} from './jobs';
+import {logger} from './logger';
+import {retryFailedNotificationLogs,retryNotificationLog} from './notifications';
+import {DEFAULT_MAX_UPLOAD_BYTES,validateUploadedFileBytes} from './upload-security';
 import {permit,Problem,requireAdminSession,requireCustomerSession,requireSellerSession,requireUser,signIn,signOut,throttle,user,equal} from './auth';
 import {bookDockAppointment,createAsn,createDispatchRequest} from './logistics';
 import {applyForSellerAccount,createCustomerTicket,getAdminVerificationsData,getCustomerPortalData,getSellerHubData,listSegmentedUsers,reconcilePendingRecord,replyCustomerTicket,reviewSellerKyc,submitSellerKyc,verifyCustomerContact} from './portals';
@@ -37,7 +43,7 @@ const enquiryCookie='zyntek_enquiry_visitor';
 const enquiryCookieOptions={
   httpOnly:true,
   sameSite:'lax' as const,
-  secure:(process.env.APP_URL??'').startsWith('https:'),
+  secure:isCloudProduction()||(process.env.APP_URL??'').startsWith('https:'),
   path:'/',
   maxAge:60*60*24*400,
 };
@@ -83,13 +89,13 @@ function isConflictError(error:unknown) {
   const msg=error instanceof Error?error.message:String(error??'');
   return code==='P2002'||code==='P2034'||/23P01|StorageAllocation_warehouse_position_daterange_excl|exclusion constraint|unique constraint/i.test(msg);
 }
-function failure(error:unknown) {
-  if(error instanceof Problem) return response({error:error.message},error.status);
-  if(error instanceof z.ZodError) return response({error:error.issues.map(issue=>[issue.path.join('.'),issue.message].filter(Boolean).join(' — ')).join('. ')},422);
-  if(error instanceof SyntaxError) return response({error:'Invalid request JSON.'},400);
-  if(isConflictError(error)) return response({error:'This storage slot or resource was just claimed by another request. Please refresh and try again.'},409);
-  console.error(error);
-  return response({error:'Something went wrong. Please try again.'},500);
+function failure(error:unknown,ctx?:{requestId?:string;method?:string;path?:string}) {
+  if(error instanceof Problem) return response({error:error.message,requestId:ctx?.requestId},error.status);
+  if(error instanceof z.ZodError) return response({error:error.issues.map(issue=>[issue.path.join('.'),issue.message].filter(Boolean).join(' — ')).join('. '),requestId:ctx?.requestId},422);
+  if(error instanceof SyntaxError) return response({error:'Invalid request JSON.',requestId:ctx?.requestId},400);
+  if(isConflictError(error)) return response({error:'This storage slot or resource was just claimed by another request. Please refresh and try again.',requestId:ctx?.requestId},409);
+  void captureException(error,ctx??{});
+  return response({error:'Something went wrong. Please try again.',requestId:ctx?.requestId},500);
 }
 async function owned(kind:string,key:string) {
   const current=await requireUser(),row=await get(kind,key);
@@ -241,23 +247,20 @@ async function readDoc(objectKey:string):Promise<Uint8Array<ArrayBuffer>|Readabl
 }
 async function upload(req:Request,privateFile:boolean) {
   const current=privateFile?await requireUser():await permit('media');
-  const mime=req.headers.get('content-type')??'';
+  const mime=(req.headers.get('content-type')??'').split(';')[0].trim().toLowerCase();
   const extension:Record<string,string>={'image/jpeg':'jpg','image/png':'png','image/webp':'webp',...(privateFile?{'application/pdf':'pdf'}:{})};
-  if(!extension[mime]||!req.body) throw new Problem('Upload a supported image or PDF.');
+  if(!extension[mime]||!req.body) throw new Problem('Upload a supported image or PDF.',400);
   const reader=req.body.getReader(),chunks:Uint8Array[]=[];
   let size=0;
   for(;;) {
     const {done,value}=await reader.read();
     if(done) break;
     size+=value.length;
-    if(size>5_000_000) {await reader.cancel();throw new Problem('Files must be smaller than 5 MB.',413);}
+    if(size>DEFAULT_MAX_UPLOAD_BYTES) {await reader.cancel();throw new Problem('Files must be 10 MB or smaller.',413);}
     chunks.push(value);
   }
-  const bytes=Buffer.concat(chunks),valid=mime==='application/pdf'?bytes.subarray(0,5).toString()==='%PDF-':
-    mime==='image/png'?bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):
-    mime==='image/jpeg'?bytes[0]===255&&bytes[1]===216&&bytes[2]===255:
-    bytes.subarray(0,4).toString()==='RIFF'&&bytes.subarray(8,12).toString()==='WEBP';
-  if(!valid) throw new Problem('File does not match its declared type.');
+  const bytes=Buffer.concat(chunks);
+  validateUploadedFileBytes(bytes,mime,{maxBytes:DEFAULT_MAX_UPLOAD_BYTES,allowPdf:privateFile});
   const target=storage(privateFile),id=randomUUID();
   if(!privateFile&&!target?.url) throw new Problem('Public media URL is awaiting configuration.',503);
   const objectKey=(privateFile?'documents/':'media/')+id+'.'+extension[mime];
@@ -273,20 +276,15 @@ async function upload(req:Request,privateFile:boolean) {
   return {url:fileUrl,key:id};
 }
 async function jobs(req:Request) {
-  const secret=process.env.JOB_SECRET;
+  const secret=process.env.CRON_SECRET||process.env.JOB_SECRET;
   if(!secret||!equal(req.headers.get('authorization')??'','Bearer '+secret)) throw new Problem('Invalid job credentials.',401);
   const now=new Date();
-  await db.rateLimit.deleteMany({where:{expiresAt:{lt:now}}});
-  await db.session.deleteMany({where:{expiresAt:{lt:now}}});
-  const config=await get('chatbot','settings');
-  await db.entry.deleteMany({where:{kind:'conversation',updatedAt:{lt:new Date(Date.now()-(config?.retentionDays??30)*86400_000)}}});
-  await nudgeSpaceHolds();
-  await remindEndingWarehouseBookings();
+  const report=await runAllMaintenanceJobs();
   const records=[...await list('booking'),...await list('order')].filter(row=>!row.mapped&&['pending','expired','failed'].includes(row.status)).slice(0,60);
   for(const row of records) {
     if(row.providerOrder&&paymentMode().ready) {
       try {await reconcilePayment(row.providerOrder);}
-      catch(error) {console.error('Reconciliation failed',row.key,error);}
+      catch(error) {logger.error('payment.reconciliation.failed',{reference:row.key,error});}
     }
     if(Date.parse(row.expiresAt)<=now.getTime()) await transaction(async client=>{
       const latest=await get(row.kind,row.key,client);
@@ -317,12 +315,52 @@ async function jobs(req:Request) {
       await save(db,'notification',note.key,{...update,status:emailDone&&whatsappDone?'sent':'pending'},note.ownerId);
     }
   }
-  return {ok:true};
+  return {ok:report.ok,report};
+}
+async function buildHealthSnapshot() {
+  validateServerEnv();
+  const t0=performance.now();
+  let dbOk=false;
+  try {
+    await db.$queryRaw`SELECT 1`;
+    dbOk=true;
+  } catch(err) {
+    void captureException(err,{probe:'healthcheck'});
+  }
+  const dbLatencyMs=Math.round((performance.now()-t0)*100)/100;
+  const readiness=getIntegrationReadiness();
+  return {
+    status:dbOk?'ok':'degraded',
+    timestamp:new Date().toISOString(),
+    uptimeSeconds:Math.round(process.uptime()),
+    nodeVersion:process.version,
+    dbLatencyMs,
+    integrations:{
+      database:dbOk,
+      ...readiness,
+    },
+  };
+}
+function withRequestId(res:Response,requestId:string) {
+  try{res.headers.set('x-request-id',requestId);}catch{}
+  return res;
 }
 export async function handle(req:Request,path:string[]) {
+  const requestId=req.headers.get('x-request-id')||randomUUID();
+  const res=await handleInner(req,path,requestId);
+  return withRequestId(res,requestId);
+}
+async function handleInner(req:Request,path:string[],requestId:string):Promise<Response> {
   const [action,item,key]=path;
   try {
     if(req.method==='GET') {
+      if(action==='health') {
+        const snapshot=await buildHealthSnapshot();
+        return NextResponse.json(snapshot,{
+          status:snapshot.status==='ok'?200:503,
+          headers:{'Cache-Control':'no-store'},
+        });
+      }
       if(action==='saas')return await saasGet(req,path.slice(1));
       if(action==='public'&&item==='track-receipt') {
         await throttle('public-track-pdf:'+clientAddress(req),25,600);
@@ -418,6 +456,57 @@ export async function handle(req:Request,path:string[]) {
         await requireAdminSession('customer');
         return response(await listSegmentedUsers());
       }
+      if(action==='admin'&&item==='system'&&key==='overview') {
+        await requireAdminSession('notification');
+        const query=new URL(req.url).searchParams;
+        const channel=query.get('channel')?.trim().toUpperCase()||undefined;
+        const status=query.get('status')?.trim().toUpperCase()||undefined;
+        const q=query.get('q')?.trim()||undefined;
+        const limit=Math.min(100,Math.max(10,Number(query.get('limit')??60)||60));
+
+        const whereClause={
+          ...(channel&&['EMAIL','WHATSAPP','SMS'].includes(channel)?{channel}:{}),
+          ...(status&&['PENDING','SENT','SIMULATED_DEV','FAILED','DEAD_LETTER'].includes(status)?{status}:{}),
+          ...(q?{
+            OR:[
+              {recipient:{contains:q,mode:'insensitive' as const}},
+              {subject:{contains:q,mode:'insensitive' as const}},
+              {eventType:{contains:q,mode:'insensitive' as const}},
+              {idempotencyKey:{contains:q,mode:'insensitive' as const}},
+            ],
+          }:{}),
+        };
+
+        const [health,grouped,logs,auditRows]=await Promise.all([
+          buildHealthSnapshot(),
+          db.notificationLog.groupBy({by:['status'],_count:{_all:true}}),
+          db.notificationLog.findMany({where:whereClause,orderBy:{createdAt:'desc'},take:limit}),
+          list('audit').then(rows=>rows.filter(r=>r.target==='system_ops').slice(0,12)),
+        ]);
+
+        const counts={total:0,pending:0,sent:0,simulatedDev:0,failed:0,deadLetter:0};
+        for(const g of grouped) {
+          const n=g._count._all;
+          counts.total+=n;
+          if(g.status==='PENDING')counts.pending+=n;
+          else if(g.status==='SENT')counts.sent+=n;
+          else if(g.status==='SIMULATED_DEV')counts.simulatedDev+=n;
+          else if(g.status==='FAILED')counts.failed+=n;
+          else if(g.status==='DEAD_LETTER')counts.deadLetter+=n;
+        }
+
+        return response({
+          health,
+          counts,
+          logs:logs.map(l=>({
+            ...l,
+            createdAt:l.createdAt.toISOString(),
+            sentAt:l.sentAt?l.sentAt.toISOString():null,
+            nextRetryAt:l.nextRetryAt?l.nextRetryAt.toISOString():null,
+          })),
+          recentRuns:auditRows,
+        });
+      }
       if(action==='admin'&&item==='analytics') {
         await permit('analytics');
         const query=new URL(req.url).searchParams;
@@ -433,33 +522,43 @@ export async function handle(req:Request,path:string[]) {
     }
     if(action==='webhook'&&item==='razorpay') {
       const raw=await rawBody(req,250000);
-      assertSignature(raw,req.headers.get('x-razorpay-signature')??'',process.env.RAZORPAY_WEBHOOK_SECRET);
+      try {
+        assertSignature(raw,req.headers.get('x-razorpay-signature')??'',process.env.RAZORPAY_WEBHOOK_SECRET);
+      } catch(sigErr) {
+        void captureException(sigErr,{webhook:'razorpay',stage:'signature',requestId});
+        throw sigErr;
+      }
       const event=JSON.parse(raw),payment=event.payload?.payment?.entity,refund=event.payload?.refund?.entity;
-      if((event.event==='payment.captured'||event.event==='order.paid')&&payment) {
-        const eventId=req.headers.get('x-razorpay-event-id')??createHash('sha256').update(raw).digest('hex');
-        if(payment.notes?.type==='workspace_invoice'&&payment.notes?.invoiceId) {
-          await recordInvoicePayment({
-            invoiceId:String(payment.notes.invoiceId),
-            providerPaymentId:String(payment.id),
-            amountPaise:Number(payment.amount??0),
-            method:String(payment.method??'razorpay'),
-            rawEventId:eventId,
-          });
-        } else {
-          await confirmPayment(payment,eventId);
-        }
-      }
-      if(event.event==='payment.failed'&&payment) {
-        const link=await get('provider-order',payment.order_id);
-        if(link) await transaction(async client=>{
-          await save(client,'payment-attempt',payment.id,{reference:link.reference,status:'failed',amount:payment.amount},link.ownerId);
-          if(link.targetKind==='booking') {
-            const booking=await get('booking',link.reference,client);
-            if(booking&&booking.providerOrder===payment.order_id&&booking.amount===payment.amount&&payment.currency==='INR')await failMappedPayment(client,booking,'Razorpay reported that payment failed.');
+      try {
+        if((event.event==='payment.captured'||event.event==='order.paid')&&payment) {
+          const eventId=req.headers.get('x-razorpay-event-id')??createHash('sha256').update(raw).digest('hex');
+          if(payment.notes?.type==='workspace_invoice'&&payment.notes?.invoiceId) {
+            await recordInvoicePayment({
+              invoiceId:String(payment.notes.invoiceId),
+              providerPaymentId:String(payment.id),
+              amountPaise:Number(payment.amount??0),
+              method:String(payment.method??'razorpay'),
+              rawEventId:eventId,
+            });
+          } else {
+            await confirmPayment(payment,eventId);
           }
-        });
+        }
+        if(event.event==='payment.failed'&&payment) {
+          const link=await get('provider-order',payment.order_id);
+          if(link) await transaction(async client=>{
+            await save(client,'payment-attempt',payment.id,{reference:link.reference,status:'failed',amount:payment.amount},link.ownerId);
+            if(link.targetKind==='booking') {
+              const booking=await get('booking',link.reference,client);
+              if(booking&&booking.providerOrder===payment.order_id&&booking.amount===payment.amount&&payment.currency==='INR')await failMappedPayment(client,booking,'Razorpay reported that payment failed.');
+            }
+          });
+        }
+        if(['refund.processed','refund.failed','refund.created'].includes(event.event)&&refund) await applyRefundUpdate(refund);
+      } catch(procErr) {
+        void captureException(procErr,{webhook:'razorpay',event:event?.event,paymentId:payment?.id,requestId});
+        throw procErr;
       }
-      if(['refund.processed','refund.failed','refund.created'].includes(event.event)&&refund) await applyRefundUpdate(refund);
       return response({ok:true});
     }
     if(action==='webhook'&&item==='marketplace') {
@@ -472,6 +571,16 @@ export async function handle(req:Request,path:string[]) {
       ));
     }
     if(action==='jobs') return response(await jobs(req));
+    if(action==='internal'&&item==='cron'&&key==='run') {
+      await throttle('internal-cron:'+clientAddress(req),20,60);
+      const secret=process.env.CRON_SECRET?.trim()||process.env.JOB_SECRET?.trim();
+      const authHeader=req.headers.get('authorization')??'';
+      if(!secret||!equal(authHeader,'Bearer '+secret)) {
+        throw new Problem('Unauthorized cron execution request.',401);
+      }
+      const report=await runAllMaintenanceJobs();
+      return response(report,report.ok?200:500);
+    }
     origin(req);
     await throttle('request:'+clientAddress(req),120,60);
     if(action==='media-library'&&item!=='assign'&&item!=='archive'&&item!=='gallery') {
@@ -482,6 +591,23 @@ export async function handle(req:Request,path:string[]) {
     if(action==='upload') return response(await upload(req,item==='document'),201);
     const input=await json(req,action==='warehouses'&&key==='layout'?850000:undefined);
     if(action==='saas')return await saasPost(req,path.slice(1),input);
+    if(action==='client-error') {
+      await throttle('client-error:'+clientAddress(req),30,60);
+      const payload=z.object({
+        message:z.string().trim().min(1).max(600),
+        digest:z.string().trim().max(120).optional(),
+        path:z.string().trim().max(240).optional(),
+        stack:z.string().max(1500).optional(),
+      }).parse(input);
+      void captureMessage(`Client error: ${payload.message}`,'error',{
+        source:'client-error-boundary',
+        digest:payload.digest,
+        path:payload.path,
+        stack:payload.stack,
+        requestId,
+      });
+      return response({ok:true});
+    }
     if(action==='public') {
       if(item==='track') {
         await throttle('public-track:'+clientAddress(req),15,600);
@@ -692,6 +818,37 @@ export async function handle(req:Request,path:string[]) {
         const actor=await requireAdminSession('payment');
         return response(await reconcilePendingRecord(actor,input));
       }
+      if(item==='system'&&key==='retry-notifications'){
+        const actor=await requireAdminSession('notification');
+        const body=z.object({id:z.string().uuid().optional()}).parse(input??{});
+        const result=body.id
+          ?{retried:await retryNotificationLog(body.id,{force:true})}
+          :await retryFailedNotificationLogs({force:true,limit:100});
+        await save(db,'audit',ref('ZA'),{
+          actor:actor.email,
+          actorId:actor.id,
+          action:body.id?'retry single notification':'retry failed notifications',
+          target:'system_ops',
+          reference:body.id??'batch',
+          result,
+        },actor.id);
+        return response({ok:true,result});
+      }
+      if(item==='system'&&key==='run-jobs'){
+        const actor=await requireAdminSession('notification');
+        const report=await runAllMaintenanceJobs();
+        await save(db,'audit',ref('ZA'),{
+          actor:actor.email,
+          actorId:actor.id,
+          action:'run maintenance jobs manually',
+          target:'system_ops',
+          reference:'cron-manual',
+          ok:report.ok,
+          durationMs:report.durationMs,
+          jobs:report.jobs,
+        },actor.id);
+        return response(report,report.ok?200:500);
+      }
       if(item==='users'&&key==='role'){
         await requireAdminSession('team');
         await setRole(z.email().parse(input.email),short.parse(input.role));
@@ -710,5 +867,5 @@ export async function handle(req:Request,path:string[]) {
       return response(await writeEntry(item,short.parse(input.key),input.data,!!input.archive));
     }
     throw new Problem('Not found.',404);
-  } catch(error) {return failure(error);}
+  } catch(error) {return failure(error,{requestId,method:req.method,path:'/'+path.join('/')});}
 }

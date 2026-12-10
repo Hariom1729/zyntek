@@ -15,7 +15,7 @@ import {
 import {DOCK_DOORS,DOCK_TIME_SLOTS} from './logistics-shared';
 import {getLogisticsOverview,syncMarketplaceOrders} from './marketplace-sync';
 import {checkoutPayload,openMappedCheckout,openWarehouseRazorpayOrder,verifyWarehouseRazorpayPayment} from './commerce';
-import {adminLiveHolds,adminWarehousePricing,availability,blockSpaces,completeMappedBooking,createSpaceHold,mappedFacilities,mappedInventory,mutateMappedBooking,ownedSpaceHold,presentHold,publicSpaceLayout,releaseSpaceHold,removeSpaceBlock,saveSpaceDesign,saveWarehousePricing,saveWarehouseUnitOverrides,simulateWarehouseQuote,spaceBlocks,spaceEditor,spaceReview} from './warehouse-spaces';
+import {adminLiveHolds,adminWarehousePricing,availability,blockSpaces,completeMappedBooking,createSpaceHold,mappedFacilities,mappedInventory,mutateMappedBooking,onWarehouseAvailabilityChange,ownedSpaceHold,presentHold,publicSpaceLayout,releaseSpaceHold,removeSpaceBlock,saveSpaceDesign,saveWarehousePricing,saveWarehouseUnitOverrides,simulateWarehouseQuote,spaceBlocks,spaceEditor,spaceReview} from './warehouse-spaces';
 import {indiaDate,rangeSchema} from './space-shared';
 
 async function permitOps() {
@@ -27,10 +27,10 @@ async function permitOps() {
 export async function warehouseStream(req:Request,warehouse:string,start:string,end:string,admin=false) {
   const first=await availability(warehouse,start,end,db,admin);
   const encoder=new TextEncoder();
-  let timer:ReturnType<typeof setTimeout>|undefined,stop:()=>void=()=>{};
+  let timer:ReturnType<typeof setTimeout>|undefined,unsubscribe:(()=>void)|undefined,stop:()=>void=()=>{};
   const body=new ReadableStream<Uint8Array>({
     start(controller) {
-      let last='',closed=false;
+      let last='',closed=false,refreshing=false;
       const deadline=Date.now()+27000;
       const send=(snapshot:typeof first)=>{
         const json=JSON.stringify(snapshot);
@@ -40,6 +40,7 @@ export async function warehouseStream(req:Request,warehouse:string,start:string,
         if(closed)return;
         closed=true;
         clearTimeout(timer);
+        unsubscribe?.();
         req.signal.removeEventListener('abort',stop);
         try{controller.close();}catch{}
       };
@@ -48,12 +49,15 @@ export async function warehouseStream(req:Request,warehouse:string,start:string,
       controller.enqueue(encoder.encode('retry: 3000\n\n'));
       send(first);
       async function tick() {
-        if(closed)return;
+        if(closed||refreshing)return;
         if(Date.now()>=deadline){stop();return;}
+        refreshing=true;
         try{const state=await availability(warehouse,start,end,db,admin);if(!closed)send(state);}
-        catch {stop();return;}
-        if(!closed)timer=setTimeout(tick,1100);
+        catch {refreshing=false;stop();return;}
+        refreshing=false;
+        if(!closed){clearTimeout(timer);timer=setTimeout(tick,1100);}
       }
+      unsubscribe=onWarehouseAvailabilityChange(warehouse,()=>{void tick();});
       timer=setTimeout(tick,1100);
     },
     cancel(){stop();},

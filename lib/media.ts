@@ -7,6 +7,7 @@ import {z} from 'zod';
 import {db,get,list,save,transaction,type Row,type RecordData} from './db';
 import {allowed,permit,Problem,user} from './auth';
 import {ref} from './commerce';
+import {DEFAULT_MAX_UPLOAD_BYTES,validateUploadedFileBytes} from './upload-security';
 import {type Visual,mediaKeyPattern,siteImageSlots} from './visuals';
 
 const mediaTypes=['image/jpeg','image/png','image/webp','image/avif'];
@@ -61,7 +62,8 @@ export function cropBox(width:number,height:number,aspect:number,focus:{x:number
 }
 async function encode(original:Buffer,meta:Meta,mime?:string) {
   if(mime&&!mediaTypes.includes(mime)) throw new Problem('Choose a JPEG, PNG, WebP or AVIF image.');
-  if(original.length>12_000_000) throw new Problem('Images must be 12 MB or smaller.',413);
+  if(original.length>DEFAULT_MAX_UPLOAD_BYTES) throw new Problem('Images must be 10 MB or smaller.',413);
+  if(mime) validateUploadedFileBytes(original,mime,{maxBytes:DEFAULT_MAX_UPLOAD_BYTES,allowAvif:true});
   try {
     const decoder=sharp(original,{limitInputPixels:36_000_000,failOn:'error'});
     const input=await decoder.metadata();
@@ -93,7 +95,7 @@ async function materialize(meta:Meta,previous:Row|null,file:File|null) {
   const changed=!!file||!previous||['desktopCrop','mobileCrop'].some(name=>JSON.stringify(previous[name])!==JSON.stringify(meta[name as 'desktopCrop'|'mobileCrop']));
   if(!changed)return null;
   if(!file&&(!previous||!isMediaAsset(previous))) throw new Problem('Choose an image to upload.');
-  if(file&&file.size>12_000_000)throw new Problem('Images must be 12 MB or smaller.',413);
+  if(file&&file.size>DEFAULT_MAX_UPLOAD_BYTES)throw new Problem('Images must be 10 MB or smaller.',413);
   const original=file?Buffer.from(await file.arrayBuffer()):await assetSource(previous!);
   if(!original)throw new Problem('The original image could not be loaded.',404);
   const optimized=await encode(original,meta,file?.type||undefined);
@@ -106,7 +108,7 @@ async function materialize(meta:Meta,previous:Row|null,file:File|null) {
 }
 async function mediaForm(request:Request) {
   const length=Number(request.headers.get('content-length')??0);
-  if(length>13_000_000)throw new Problem('Images must be 12 MB or smaller.',413);
+  if(length>11_000_000)throw new Problem('Images must be 10 MB or smaller.',413);
   if(!request.body)throw new Problem('Choose an image to upload.');
   const reader=request.body.getReader(),chunks:Uint8Array[]=[];
   let bytes=0;
@@ -114,7 +116,7 @@ async function mediaForm(request:Request) {
     const {done,value}=await reader.read();
     if(done)break;
     bytes+=value.length;
-    if(bytes>13_000_000){await reader.cancel();throw new Problem('Images must be 12 MB or smaller.',413);}
+    if(bytes>11_000_000){await reader.cancel();throw new Problem('Images must be 10 MB or smaller.',413);}
     chunks.push(value);
   }
   return await new Response(Buffer.concat(chunks),{headers:{'content-type':request.headers.get('content-type')??''}}).formData();

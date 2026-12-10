@@ -709,3 +709,25 @@ model WebhookDelivery {
   @@unique([webhookId, eventId])
   @@index([workspaceId, createdAt])
 }
+
+model NotificationLog {
+  id                String    @id @default(uuid())
+  idempotencyKey    String    @unique
+  channel           String
+  recipient         String
+  eventType         String
+  subject           String
+  payload           Json
+  status            String    @default("PENDING")
+  providerMessageId String?
+  attempts          Int       @default(0)
+  lastError         String?
+  nextRetryAt       DateTime?
+  createdAt         DateTime  @default(now())
+  sentAt            DateTime?
+
+  @@index([status, nextRetryAt])
+  @@index([eventType, createdAt])
+  @@index([channel, createdAt])
+  @@index([createdAt])
+}

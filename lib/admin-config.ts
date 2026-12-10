@@ -4,7 +4,7 @@ export const areas=[
   ['warehouses','Warehouses','warehouse'],['warehouse-layout-editor','Warehouse layout editor','warehouse'],['calendar','Booking calendar','slot'],['bookings','Bookings','booking'],
   ['orders','Orders','order'],['payments','Payments','payment'],['refunds','Refunds','payment'],['coupons','Coupons','coupon'],['testimonials','Testimonials','testimonial'],
   ['faqs','FAQs','faq'],['blog','Resources','blog'],['chatbot','Chatbot settings','chatbot'],['transcripts','Chat transcripts','chatbot'],
-  ['support','Support requests','ticket'],['notifications','Notifications','notification'],['media','Media library','media'],
+  ['support','Support requests','ticket'],['notifications','Notifications','notification'],['system','System Health','notification'],['media','Media library','media'],
   ['content','Legal content','legal'],['seo','SEO settings','seo'],['settings','Website settings','settings'],
   ['users','Users & Roles','customer'],['team','Team members','team'],['roles','Roles and permissions','role'],['audit-logs','Audit logs','audit'],
 ];

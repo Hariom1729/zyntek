@@ -3,6 +3,7 @@ import {z} from 'zod';
 import {Problem} from './auth';
 import {active,db,get,list,save,transaction,type RecordData,type Row,type Store} from './db';
 import {signGatePass,type GatePassPayload} from './gate-pass';
+import {notifyAsnLifecycle} from './notifications';
 import {
   DISPATCH_DESTINATIONS,
   DOCK_DOORS,
@@ -264,7 +265,7 @@ export async function listAsns(options:{warehouse?:string;ownerId?:string}={},cl
 
 export async function createAsn(actor:Actor,raw:unknown):Promise<AsnRecord> {
   const input=createAsnSchema.parse(raw);
-  return transaction(async client=>{
+  const outcome=await transaction(async client=>{
     const [warehouse,booking]=await Promise.all([
       get('warehouse',input.warehouse,client),
       get('booking',input.bookingKey,client),
@@ -346,8 +347,20 @@ export async function createAsn(actor:Actor,raw:unknown):Promise<AsnRecord> {
       cartonCount:input.cartonCount,
     },actor.id);
 
-    return presentAsn(saved);
+    return {presented:presentAsn(saved),ownerId,ownerEmail:actor.email,warehouseName:String(warehouse.title??input.warehouse),skuCount:items.length};
   });
+  void notifyAsnLifecycle({
+    asnKey:outcome.presented.key,
+    bookingKey:outcome.presented.bookingKey,
+    warehouseName:outcome.warehouseName,
+    ownerId:outcome.ownerId,
+    ownerEmail:outcome.ownerEmail,
+    status:'SCHEDULED',
+    cartonCount:outcome.presented.cartonCount,
+    skuCount:outcome.skuCount,
+    note:outcome.presented.note,
+  });
+  return outcome.presented;
 }
 
 export const receiveAsnSchema=z.object({
@@ -365,7 +378,7 @@ export const receiveAsnSchema=z.object({
 
 export async function receiveOrUpdateAsn(actor:Actor,warehouse:string,key:string,raw:unknown):Promise<AsnRecord> {
   const input=receiveAsnSchema.parse(raw);
-  return transaction(async client=>{
+  const outcome=await transaction(async client=>{
     const asn=await get('asn',key,client);
     if(!asn||asn.warehouse!==warehouse)throw new Problem('Inbound ASN not found.',404);
     if(asn.status==='RECEIVED'){
@@ -458,8 +471,28 @@ export async function receiveOrUpdateAsn(actor:Actor,warehouse:string,key:string
       bookingKey:asn.bookingKey,
     },actor.id);
 
-    return presentAsn(updated);
+    return {
+      presented:presentAsn(updated),
+      ownerId:asn.ownerId,
+      ownerEmail:asn.ownerEmail,
+      warehouseName:String(asn.warehouseName??warehouse),
+      skuCount:nextItems.length,
+    };
   });
+  if(input.status==='RECEIVED'||input.status==='DISCREPANCY') {
+    void notifyAsnLifecycle({
+      asnKey:outcome.presented.key,
+      bookingKey:outcome.presented.bookingKey,
+      warehouseName:outcome.warehouseName,
+      ownerId:outcome.ownerId,
+      ownerEmail:outcome.ownerEmail,
+      status:input.status,
+      cartonCount:outcome.presented.cartonCount,
+      skuCount:outcome.skuCount,
+      note:input.note??outcome.presented.note,
+    });
+  }
+  return outcome.presented;
 }
 
 export const createDispatchSchema=z.object({
