@@ -24,8 +24,8 @@
 .platform-marquee-label{color:var(--layer-muted);flex:none;white-space:nowrap}
 .platform-marquee-viewport{
   position:relative;flex:1 1 auto;min-width:0;overflow:hidden;
-  -webkit-mask-image:linear-gradient(to right,transparent 0%,#000 10%,#000 90%,transparent 100%);
-  mask-image:linear-gradient(to right,transparent 0%,#000 10%,#000 90%,transparent 100%)
+  -webkit-mask-image:linear-gradient(to right,transparent 0%,#000 6%,#000 94%,transparent 100%);
+  mask-image:linear-gradient(to right,transparent 0%,#000 6%,#000 94%,transparent 100%)
 }
 .platform-marquee-ribbon{
   display:flex;width:max-content;animation:zyntek-marquee 28s linear infinite;will-change:transform
@@ -41,10 +41,10 @@
 .platform-marquee-item{
   display:inline-flex;align-items:center;gap:10px;white-space:nowrap;
   color:var(--layer-text);font-size:.98rem;font-weight:740;letter-spacing:-.015em;
-  padding:6px 10px;border-radius:10px;opacity:.6;
+  padding:6px 10px;border-radius:10px;opacity:.92;
   transition:opacity 240ms var(--ease-out),transform 240ms var(--ease-out)
 }
-.platform-marquee-item svg{flex:none;filter:none}
+.platform-marquee-item svg{flex:none;filter:none;opacity:1}
 @media(hover:hover) and (pointer:fine){
   .platform-marquee-item:hover,.platform-marquee-item:focus-visible{opacity:1}
 }

@@ -752,40 +752,42 @@ export function MagneticButton({
    6. <PlatformMarquee /> — Infinite Monochrome Marketplace Strip
    ============================================================================ */
 
-function MonochromeBrandGlyph({name}:{name:string}) {
+function PlatformBrandIcon({name}:{name:string}) {
   const key=name.toLowerCase();
-  if(key.includes('amazon')) return <svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true">
-    <rect width="28" height="28" rx="7" fill="currentColor" fillOpacity="0.1"/>
-    <path d="M17.2 14.9c0 .9.1 1.7.5 2.3.1.2 0 .4-.2.5l-1.3.8c-.2.1-.4.1-.5-.1-.4-.5-.6-.9-.8-1.4-.9.9-1.9 1.4-3.3 1.4-1.7 0-3-1-3-2.9 0-1.9 1.4-3.1 4-3.3.6 0 1.4-.1 2.2-.1v-.4c0-1-.1-1.9-1.3-1.9-.9 0-1.5.4-1.7 1.1-.1.2-.2.3-.4.3l-1.7-.2c-.2-.1-.3-.2-.3-.4C9.1 8.4 10.9 7.6 13 7.6c2.7 0 4.2 1.2 4.2 4v3.3zm-2.3-1.1c-.9 0-1.9.1-2.5.4-.7.3-1 .8-1 1.4 0 .7.5 1.1 1.3 1.1 1.1 0 2.2-.7 2.2-2.2v-.7z" fill="currentColor"/>
-    <path d="M7.2 20.1c2.9 1.8 6.9 2.3 10.6 1.2 1.1-.3 2.1-.9 2.9-1.4.2-.1.4.1.2.3-.9 1.1-2.2 2-3.7 2.5-3.4 1.1-7.4.5-10.3-1.9-.3-.2 0-.9.3-.7z" fill="currentColor"/>
+  if(key.includes('amazon')) return <svg viewBox="0 0 28 28" width="34" height="34" aria-hidden="true">
+    <rect width="28" height="28" rx="7" fill="#232F3E"/>
+    <path d="M17.2 14.9c0 .9.1 1.7.5 2.3.1.2 0 .4-.2.5l-1.3.8c-.2.1-.4.1-.5-.1-.4-.5-.6-.9-.8-1.4-.9.9-1.9 1.4-3.3 1.4-1.7 0-3-1-3-2.9 0-1.9 1.4-3.1 4-3.3.6 0 1.4-.1 2.2-.1v-.4c0-1-.1-1.9-1.3-1.9-.9 0-1.5.4-1.7 1.1-.1.2-.2.3-.4.3l-1.7-.2c-.2-.1-.3-.2-.3-.4C9.1 8.4 10.9 7.6 13 7.6c2.7 0 4.2 1.2 4.2 4v3.3zm-2.3-1.1c-.9 0-1.9.1-2.5.4-.7.3-1 .8-1 1.4 0 .7.5 1.1 1.3 1.1 1.1 0 2.2-.7 2.2-2.2v-.7z" fill="#FFFFFF"/>
+    <path d="M7.2 20.1c2.9 1.8 6.9 2.3 10.6 1.2 1.1-.3 2.1-.9 2.9-1.4.2-.1.4.1.2.3-.9 1.1-2.2 2-3.7 2.5-3.4 1.1-7.4.5-10.3-1.9-.3-.2 0-.9.3-.7z" fill="#FF9900"/>
+    <path d="M19.8 18.9c.7-.1 2-.2 2.2.2.2.4-.5 1.7-1.1 2.4-.1.2-.3.1-.3-.1.3-.7.7-1.7.5-1.9-.2-.2-1.1-.1-1.6 0-.2 0-.2-.4.3-.6z" fill="#FF9900"/>
   </svg>;
-  if(key.includes('flipkart')) return <svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true">
-    <rect width="28" height="28" rx="7" fill="currentColor" fillOpacity="0.1"/>
-    <path d="M9.5 9.2h9l.9 11.4a1.2 1.2 0 0 1-1.2 1.3H9.8a1.2 1.2 0 0 1-1.2-1.3l.9-11.4z" stroke="currentColor" strokeWidth="1.6" fill="none"/>
-    <path d="M11.6 9.2a2.4 2.4 0 0 1 4.8 0" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round"/>
-    <path d="M15.3 12.6h-1.2c-.6 0-.8.3-.9.9l-.1.6h1.9l-.3 1.6H13l-.7 3.9h-1.8l.7-3.9h-.9l.3-1.6h.9l.1-.7c.2-1.3 1-2.2 2.5-2.2h1.4l-.2 1.4z" fill="currentColor"/>
+  if(key.includes('flipkart')) return <svg viewBox="0 0 28 28" width="34" height="34" aria-hidden="true">
+    <rect width="28" height="28" rx="7" fill="#2874F0"/>
+    <path d="M9.5 8.5h9l1 12.2a1.4 1.4 0 0 1-1.4 1.5H9.9a1.4 1.4 0 0 1-1.4-1.5L9.5 8.5z" fill="#FFE500"/>
+    <path d="M11.6 8.5a2.4 2.4 0 0 1 4.8 0" stroke="#FFFFFF" strokeWidth="1.7" fill="none" strokeLinecap="round"/>
+    <path d="M15.4 12.2h-1.3c-.6 0-.8.3-.9.9l-.1.6h2l-.3 1.8h-1.9l-.8 4.4h-2l.8-4.4h-1l.3-1.8h1l.1-.8c.2-1.4 1.1-2.4 2.7-2.4h1.6l-.2 1.7z" fill="#2874F0"/>
   </svg>;
-  if(key.includes('meesho')) return <svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true">
-    <rect width="28" height="28" rx="7" fill="currentColor" fillOpacity="0.1"/>
-    <path d="M6.8 18.6v-6c0-1.9 1.4-3.3 3.2-3.3 1.4 0 2.5.8 3 1.9.5-1.1 1.6-1.9 3-1.9 1.8 0 3.2 1.4 3.2 3.3v6h-2.3v-5.7c0-.9-.6-1.5-1.4-1.5s-1.4.6-1.4 1.5v5.7h-2.2v-5.7c0-.9-.6-1.5-1.4-1.5s-1.4.6-1.4 1.5v5.7H6.8z" fill="currentColor"/>
+  if(key.includes('meesho')) return <svg viewBox="0 0 28 28" width="34" height="34" aria-hidden="true">
+    <rect width="28" height="28" rx="7" fill="#570A46"/>
+    <path d="M6.8 18.6v-6c0-1.9 1.4-3.3 3.2-3.3 1.4 0 2.5.8 3 1.9.5-1.1 1.6-1.9 3-1.9 1.8 0 3.2 1.4 3.2 3.3v6h-2.5v-5.7c0-.9-.6-1.5-1.4-1.5s-1.4.6-1.4 1.5v5.7h-2.4v-5.7c0-.9-.6-1.5-1.4-1.5s-1.4.6-1.4 1.5v5.7H6.8z" fill="#F43397"/>
+    <path d="M14 10.6c.7-.9 1.8-1.4 2.9-1.4 1.9 0 3.4 1.4 3.4 3.4v6" stroke="#FF87C7" strokeWidth="1.6" fill="none" strokeLinecap="round"/>
   </svg>;
-  if(key.includes('myntra')) return <svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true">
-    <rect width="28" height="28" rx="7" fill="currentColor" fillOpacity="0.1"/>
-    <path d="M6.8 19.2c1.1-4.3 2.9-8 4.7-9.2.8-.6 2-.1 2.1 1 .1 1.3-.7 4-1.5 6.6" stroke="currentColor" strokeWidth="2.3" fill="none" strokeLinecap="round"/>
-    <path d="M12.2 17.6c1-4 2.4-7 3.9-8 .8-.5 1.7 0 1.8 1 .1 1.5-.8 4.4-1.5 7" stroke="currentColor" strokeWidth="2.2" fill="none" strokeLinecap="round"/>
-    <path d="M16.7 17.7c.9-3.3 2.1-5.8 3.4-6.7.7-.5 1.6 0 1.7 1.1.1 1.6-.6 4.4-1.3 7" stroke="currentColor" strokeWidth="2.2" fill="none" strokeLinecap="round"/>
+  if(key.includes('myntra')) return <svg viewBox="0 0 28 28" width="34" height="34" aria-hidden="true">
+    <rect width="28" height="28" rx="7" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <path d="M6.5 19.2c1.2-4.6 3.1-8.5 5-9.8.9-.6 2.1-.1 2.2 1.1.1 1.4-.8 4.2-1.6 7" stroke="#FF3F6C" strokeWidth="2.8" fill="none" strokeLinecap="round"/>
+    <path d="M12.1 17.5c1.1-4.3 2.5-7.4 4.1-8.4.8-.5 1.8 0 1.9 1.1.1 1.6-.9 4.7-1.6 7.4" stroke="#E72744" strokeWidth="2.6" fill="none" strokeLinecap="round"/>
+    <path d="M16.5 17.6c1-3.5 2.2-6.1 3.6-7 .8-.5 1.7 0 1.8 1.2.1 1.7-.7 4.7-1.4 7.4" stroke="#FF905A" strokeWidth="2.6" fill="none" strokeLinecap="round"/>
   </svg>;
-  if(key.includes('jiomart')||key.includes('jio')) return <svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true">
-    <rect width="28" height="28" rx="7" fill="currentColor" fillOpacity="0.1"/>
-    <path d="M7.5 10.2h2.2l1.6 6.8h7.2l1.4-4.8H10.5" stroke="currentColor" strokeWidth="1.9" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
-    <circle cx="12.1" cy="20.1" r="1.4" fill="currentColor"/>
-    <circle cx="17.8" cy="20.1" r="1.4" fill="currentColor"/>
+  if(key.includes('jiomart')||key.includes('jio')) return <svg viewBox="0 0 28 28" width="34" height="34" aria-hidden="true">
+    <rect width="28" height="28" rx="7" fill="#E31E24"/>
+    <path d="M7.5 10.2h2.2l1.6 6.8h7.2l1.4-4.8H10.5" stroke="#FFFFFF" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
+    <circle cx="12.1" cy="20.1" r="1.4" fill="#FFFFFF"/>
+    <circle cx="17.8" cy="20.1" r="1.4" fill="#FFFFFF"/>
   </svg>;
-  return <svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true">
-    <rect width="28" height="28" rx="7" fill="currentColor" fillOpacity="0.1"/>
-    <path d="M14 7.5L21 11.2L14 14.9L7 11.2L14 7.5Z" fill="currentColor"/>
-    <path d="M7.5 14.8L14 18.4L20.5 14.8" stroke="currentColor" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
-    <path d="M7.5 18.4L14 22L20.5 18.4" stroke="currentColor" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
+  return <svg viewBox="0 0 28 28" width="34" height="34" aria-hidden="true">
+    <rect width="28" height="28" rx="7" fill="#4F46E5"/>
+    <path d="M14 7.5L21 11.2L14 14.9L7 11.2L14 7.5Z" fill="#FFFFFF"/>
+    <path d="M7.5 14.8L14 18.4L20.5 14.8" stroke="#C7D2FE" strokeWidth="1.9" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
+    <path d="M7.5 18.4L14 22L20.5 18.4" stroke="#A5B4FC" strokeWidth="1.9" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
   </svg>;
 }
 
@@ -811,7 +813,7 @@ export function PlatformMarquee({
       tabIndex={duplicate?-1:0}
       aria-label={duplicate?undefined:name}
     >
-      <MonochromeBrandGlyph name={name}/>
+      <PlatformBrandIcon name={name}/>
       <span>{name}</span>
     </li>)}
   </ul>;
