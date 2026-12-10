@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "prisma generate && next build --webpack",
-    "start": "next start",
+    "start": "prisma migrate deploy && next start",
     "db:migrate": "prisma migrate deploy",
     "db:seed": "node --env-file-if-exists=.env --import tsx scripts/seed.ts",
     "db:deploy": "prisma migrate deploy && node --env-file-if-exists=.env --import tsx scripts/seed.ts",
