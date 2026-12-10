@@ -11,6 +11,10 @@ import {PinCodeReachStrip} from '@/components/hub-network-map';
 import {ImpactWall} from '@/components/impact-wall';
 import {WorkflowComparison} from '@/components/workflow-comparison';
 import {SmartFaq} from '@/components/smart-faq';
+import {TrackLookup} from '@/components/track-lookup';
+import {PalletPreviewer,type CrossSellProduct} from '@/components/pallet-previewer';
+import {BlogPlaybookArticle,BlogPlaybookIndex} from '@/components/blog-playbooks';
+import {mergePlaybooksWithCms} from '@/lib/playbooks-data';
 import {amountINR,currentRate,dayInIndia,paymentMode} from '@/lib/commerce';
 import {homePathForRole,isAdminRole,isCustomerRole} from '@/lib/portal-shared';
 import {Account,Dashboard,SellerPortalPage} from '@/components/dashboard';
@@ -27,7 +31,7 @@ export const dynamic='force-dynamic';
 type Args={params:Promise<{path?:string[]}>;searchParams:Promise<Record<string,string|string[]|undefined>>};
 const titles:Record<string,string>={
   warehouses:'Warehouse Directory',services:'Ecommerce Services',products:'Product Catalogue','warehouse-booking':'Warehouse Slot Booking',contact:'Contact',about:'About',seller:'Seller Hub',
-  'how-it-works':'How It Works',faq:'Frequently Asked Questions',blog:'Resources',cart:'Your Cart',checkout:'Checkout',login:'Sign In',register:'Create an Account',
+  track:'Track Order & Booking','how-it-works':'How It Works',faq:'Frequently Asked Questions',blog:'Resources',cart:'Your Cart',checkout:'Checkout',login:'Sign In',register:'Create an Account',
   'privacy-policy':'Privacy Policy',terms:'Terms and Conditions','refund-policy':'Refund Policy','shipping-policy':'Shipping Policy','cookie-policy':'Cookie Policy',
   'ecommerce-services-india':'Ecommerce Services in India','warehouse-services-ranchi':'Warehouse Services in Ranchi',
 };
@@ -116,6 +120,17 @@ export default async function Page({params,searchParams}:Args) {
   let content:React.ReactNode;
   const group=groups.find(g=>g.key===section);
   const products=async()=>cleanRows(await list('product')).map(decorate);
+  const crossSellFor=async(excludeSlug?:string):Promise<CrossSellProduct[]>=>{
+    const items=await products();
+    return items.filter(p=>p.key!==excludeSlug).slice(0,4).map(p=>({
+      key:p.key,
+      title:p.title,
+      category:p.category,
+      priceInr:p.priceType!=='quote'&&p.price!=null?Number(currentRate(p)):null,
+      imageSrc:p.thumbnail?.src,
+      imageAlt:p.thumbnail?.alt,
+    }));
+  };
   const services=async()=>cleanRows(await list('service')).map(decorate);
   const faqs=async()=>cleanRows(await list('faq'));
   const warehouses=async()=>cleanRows(await list('warehouse')).filter(w=>w.open&&w.address?.trim());
@@ -175,7 +190,7 @@ export default async function Page({params,searchParams}:Args) {
       </section>
       {!!related.length&&<section className="shell section service-related"><h2>Related services</h2><RelatedRail label="Related services">{related.map(row=><CatalogueServiceCard item={row} key={row.key} disableParallax/>)}</RelatedRail></section>}
     </>;
-  } else if(section==='services'||group) content=<ServiceIndex services={dedupeServiceVisuals(await services(),assets)} group={group} query={query.q}/>;
+  } else if(section==='services'||group) content=<ServiceIndex services={dedupeServiceVisuals(await services(),assets)} group={group} query={query.q} packagingProducts={group?.key==='fulfillment'?await crossSellFor():[]}/>;
   else if(section==='products'&&slug) {
     const item=await get('product',slug);
     if(!item||!active(item))notFound();
@@ -188,7 +203,10 @@ export default async function Page({params,searchParams}:Args) {
     schema.push({'@type':'Product',name:item.title,description:item.description,sku:item.sku,
       image:productImages.filter(photo=>photo.caption!=='Category illustration').map(photo=>url(photo.src)),
       ...(price!=null?{offers:{'@type':'Offer',price,priceCurrency:'INR',availability:'https://schema.org/'+(inStock?'InStock':'OutOfStock'),url:url(pathname)}}:{})});
-    const related=(await products()).filter(row=>row.key!==slug&&row.category===item.category).slice(0,8);
+    const [related,crossSell]=await Promise.all([
+      products().then(all=>all.filter(row=>row.key!==slug&&row.category===item.category).slice(0,8)),
+      crossSellFor(slug),
+    ]);
     const quote=item.quotes!==false?<Link className="button" href={'/contact?service='+encodeURIComponent(item.title)}>Request a quote <ArrowRight size={16}/></Link>:undefined;
     content=<><PageIntro label="Products" title={item.title} description={item.category}/>
       <ProductDetail product={item.key} images={productImages} variants={variants} minimum={item.minimum??1}
@@ -204,6 +222,7 @@ export default async function Page({params,searchParams}:Args) {
           {item.returnInfo&&<details><summary>Returns &amp; warranty</summary><p>{item.returnInfo}</p></details>}
         </div>}
       </ProductDetail>
+      <section className="shell section"><PalletPreviewer initialSpec={item.specifications} productTitle={item.title} crossSellProducts={crossSell}/></section>
       {!!related.length&&<section className="shell section"><h2>Related products</h2><RelatedRail>{related.map(row=><ProductCard key={row.key} item={row} disableParallax/>)}</RelatedRail></section>}</>;
   } else if(section==='products') {
     const rows=(await list('product')).filter(active).map(decorate);
@@ -229,9 +248,13 @@ export default async function Page({params,searchParams}:Args) {
         <div className="two-col"><div><span className="kicker">{site.address}</span><h2>Tell us what you need to store.</h2><p>Online receiving appointments are currently closed. The team can discuss your storage requirements and confirm the next steps.</p><Link className="text-link" href="/services/warehouse-storage">View warehouse services <ArrowRight size={16}/></Link></div>
           <ContactForm storage selection="Warehouse storage" description={[prefill.start&&'Start: '+prefill.start,prefill.end&&'End: '+prefill.end,prefill.quantity&&'Quantity: '+prefill.quantity].filter(Boolean).join('\n')}/></div>}
     </section><section className="shell section warehouse-gallery"><h2>Warehouse gallery</h2><ImageGallery images={gallery.length?gallery:[site.visuals.warehouse??visuals.hero,visuals.fulfillment]}/></section></>;
+  } else if(section==='track') {
+    content=<><PageIntro label="Track" title="Track order & warehouse booking" description="Verify your reference ID with your email or last 4 digits of your phone number."/><section className="shell section"><TrackLookup initialRef={query.ref}/></section></>;
   } else if(section==='contact') {
     const prefillParts=[
       query.message,
+      query.auditScore&&`Marketplace Readiness Score: ${query.auditScore}/100`,
+      query.fixes&&`Priority Fixes: ${query.fixes}`,
       query.bundle&&`Requested Fulfillment Bundle: ${query.bundle}`,
       query.platforms&&`Active Marketplaces: ${query.platforms}`,
       query.orders&&`Estimated Monthly Orders: ${query.orders}`,
@@ -251,10 +274,13 @@ export default async function Page({params,searchParams}:Args) {
     if(resolvedFaqs.length)schema.push({'@type':'FAQPage',mainEntity:resolvedFaqs.map(row=>({'@type':'Question',name:row.title,acceptedAnswer:{'@type':'Answer',text:row.answer}}))});
     content=<><PageIntro title="Frequently asked questions" description="Find answers about seller services, storage, booking and payments."/><section className="shell section"><SmartFaq rows={resolvedFaqs}/></section></>;
   } else if(section==='blog') {
-    const posts=cleanRows(await list('blog')).map(decorate),article=slug?posts.find(row=>row.key===slug):null;
+    const posts=cleanRows(await list('blog')).map(decorate);
+    const playbooks=mergePlaybooksWithCms(posts,site.visuals.resources??visuals.marketplace);
+    const article=slug?playbooks.find(row=>row.slug===slug):null;
     if(slug&&!article)notFound();
-    content=article?<><PageIntro label="Resources" title={article.title} description={article.description}/><div className="shell detail-cover"><ImageReveal image={article.visual??site.visuals.resources??visuals.marketplace}/></div><article className="shell section prose"><p className="preserve">{article.body}</p></article></>:
-      <><PageIntro title="Resources" description="Read updates about marketplace operations and fulfillment."/><section className="shell section">{posts.length>0&&<AnimatedCardGrid className="service-grid" scrollDepth>{posts.map(row=><AnimatedCard className="service-card image-card resource-card" key={row.key} scrollDepth><Link href={'/blog/'+row.key} className="resource-photo" aria-label={row.title}><ParallaxCardImage aspectRatio="16 / 10"><ImageFrame image={row.visual??site.visuals.resources??visuals.marketplace}/></ParallaxCardImage></Link><div className="image-card-body"><span className="kicker">{row.contentType==='case-study'?'Case study':'Resource'}</span><h3><Link href={'/blog/'+row.key}>{row.title}</Link></h3><p className="service-card-desc">{row.description}</p><div className="card-actions"><Link className="text-link animated-link cta-learn-more" href={'/blog/'+row.key}><span>Read more</span> <ArrowRight size={16}/></Link></div></div></AnimatedCard>)}</AnimatedCardGrid>}{!posts.length&&<EmptyState title="No resources have been published yet" description="Explore our services or contact the team for guidance." image={site.visuals.resources??visuals.marketplace} action={<Link className="text-link" href="/services">Explore services</Link>}/>}</section></>;
+    content=article
+      ?<><PageIntro label="Playbooks" title={article.title} description={article.description}/><BlogPlaybookArticle playbook={article}/></>
+      :<><PageIntro title="Seller Playbooks & Checklists" description="Step-by-step SOPs, compliance guides, and printable operational checklists for Indian online brands."/><BlogPlaybookIndex playbooks={playbooks}/></>;
   } else if(legalPaths.includes(section)) {
     const policy=await get('legal',section);
     content=<><PageIntro title={policy&&active(policy)?policy.title:titles[section]}/><section className="shell section prose">

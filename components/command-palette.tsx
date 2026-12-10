@@ -9,6 +9,7 @@ import {applyThemeMode,useThemeMode} from './theme-toggle';
 
 const BASE_ITEMS:CommandItem[]=[
   {id:'book-slot',title:'Book a Warehouse Slot',subtitle:'Open interactive 3D floor map & live availability',href:'/warehouse-booking',category:'Actions',keywords:['book','slot','storage','bay','map']},
+  {id:'track-order',title:'Track Order / Booking',subtitle:'Check live dispatch or warehouse booking status with reference ID',href:'/track',category:'Actions',keywords:['track','order','booking','receipt','status','zb','zo']},
   {id:'warehouses',title:'Warehouse Directory',subtitle:'Explore ZYNTEK facilities across India',href:'/warehouses',category:'Warehouses',keywords:['ranchi','facility','hub']},
   {id:'svc-all',title:'All Ecommerce & 3PL Services',subtitle:'Marketplace account management, growth & fulfillment',href:'/services',category:'Services',keywords:['amazon','flipkart','meesho','myntra','jiomart']},
   {id:'svc-mp',title:'Marketplace Account Management',subtitle:'Catalogue listings, pricing sync & seller operations',href:'/marketplace-management',category:'Services',keywords:['amazon','flipkart','onboarding']},

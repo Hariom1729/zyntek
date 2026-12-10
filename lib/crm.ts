@@ -452,3 +452,166 @@ export async function deleteCrmCustomer(id:string,actor:{id:string;email:string;
     return {ok:true};
   });
 }
+
+const siteVisitSchema=z.object({
+  facility:z.string().trim().min(1).max(120),
+  facilityTitle:z.string().trim().min(2).max(160),
+  visitDate:z.iso.date(),
+  timeWindow:z.enum(['10:00–11:00 IST','11:30–12:30 IST','14:00–15:00 IST','15:30–16:30 IST']),
+  name:z.string().trim().min(2,'Enter your full name.').max(150),
+  email:z.string().trim().max(180).pipe(z.email('Enter a valid email address.')),
+  phone:z.string().trim().min(7,'Enter a valid phone number.').max(40),
+  company:z.string().trim().max(160).optional().default(''),
+  notes:z.string().trim().max(1000).optional().default(''),
+  consent:z.boolean().refine(Boolean,'Confirm consent so the facility team can contact you.'),
+  pageUrl:z.string().max(400).optional(),
+});
+
+export async function submitSiteVisitRequest(raw:unknown,meta:{ip?:string;userAgent?:string;userId?:string}) {
+  const input=siteVisitSchema.parse(raw);
+  const email=input.email.toLowerCase();
+  const phone=normalizePhone(input.phone);
+  const reference=ref('ZV');
+
+  await transaction(async client=>{
+    let customer=await client.crmCustomer.findFirst({where:{OR:[{email},{phone}]},select:{id:true}});
+    if(!customer) {
+      customer=await client.crmCustomer.create({
+        data:{
+          userId:meta.userId??null,
+          name:input.name,
+          email,
+          phone,
+          company:input.company||null,
+        },
+        select:{id:true},
+      });
+    }
+    const customerId=customer.id;
+    await client.consentRecord.create({
+      data:{
+        customerId,
+        privacyAccepted:true,
+        marketingConsent:true,
+        ipAddress:meta.ip?.slice(0,64)??null,
+        userAgent:meta.userAgent?.slice(0,250)??null,
+        pageUrl:input.pageUrl||'/warehouses',
+      },
+    });
+    const detailText=`Facility walk-through on ${input.visitDate} (${input.timeWindow})${input.notes?` — ${input.notes}`:''}`;
+    await client.crmLead.create({
+      data:{
+        reference,
+        customerId,
+        service:'Warehouse storage',
+        warehouseLocation:input.facilityTitle,
+        message:detailText,
+        pageUrl:input.pageUrl||'/warehouses',
+        ipAddress:meta.ip?.slice(0,64)??null,
+      },
+    });
+    await client.customerActivity.create({
+      data:{
+        customerId,
+        userId:meta.userId??null,
+        event:'site_visit_requested',
+        detail:toJson({reference,facility:input.facility,visitDate:input.visitDate,timeWindow:input.timeWindow}),
+        pageUrl:input.pageUrl||'/warehouses',
+      },
+    });
+    await save(client,'lead',reference,{
+      name:input.name,
+      contact:`${email} · ${phone}`,
+      service:'Warehouse Site Visit',
+      company:input.company||undefined,
+      facility:input.facility,
+      visitDate:input.visitDate,
+      timeWindow:input.timeWindow,
+      message:detailText,
+      source:'site_visit',
+      status:'new',
+      customerId,
+    },meta.userId);
+    const site=await get('settings','website',client);
+    await save(client,'notification',ref('ZN'),{
+      title:'Warehouse walk-through requested',
+      reference,
+      message:`${input.name} scheduled a walk-through at ${input.facilityTitle} on ${input.visitDate} (${input.timeWindow}).`,
+      adminEmail:site?.email||undefined,
+      status:'pending',
+    });
+  });
+
+  return {reference,facilityTitle:input.facilityTitle,visitDate:input.visitDate,timeWindow:input.timeWindow};
+}
+
+const graderLeadSchema=z.object({
+  name:z.string().trim().min(2,'Enter your name.').max(150),
+  email:z.string().trim().max(180).pipe(z.email('Enter a valid email address.')),
+  phone:z.string().trim().min(7,'Enter a valid phone number.').max(40),
+  auditScore:z.number().int().min(0).max(100),
+  tier:z.string().trim().max(60),
+  marketplaces:z.array(z.string().trim().max(40)).max(10),
+  topFixes:z.array(z.string().trim().max(140)).max(5),
+  consent:z.boolean().refine(Boolean,'Confirm contact consent before submitting.'),
+  pageUrl:z.string().max(400).optional(),
+});
+
+export async function submitGraderLead(raw:unknown,meta:{ip?:string;userAgent?:string;userId?:string}) {
+  const input=graderLeadSchema.parse(raw);
+  const email=input.email.toLowerCase();
+  const phone=normalizePhone(input.phone);
+  const reference=ref('ZG');
+
+  await transaction(async client=>{
+    let customer=await client.crmCustomer.findFirst({where:{OR:[{email},{phone}]},select:{id:true}});
+    if(!customer) {
+      customer=await client.crmCustomer.create({
+        data:{userId:meta.userId??null,name:input.name,email,phone},
+        select:{id:true},
+      });
+    }
+    const customerId=customer.id;
+    await client.consentRecord.create({
+      data:{
+        customerId,
+        privacyAccepted:true,
+        marketingConsent:true,
+        ipAddress:meta.ip?.slice(0,64)??null,
+        userAgent:meta.userAgent?.slice(0,250)??null,
+        pageUrl:input.pageUrl||'/marketplace-management',
+      },
+    });
+    const summary=`Readiness Score: ${input.auditScore}/100 (${input.tier}) | Marketplaces: ${input.marketplaces.join(', ')} | Top Fixes: ${input.topFixes.join('; ')}`;
+    await client.crmLead.create({
+      data:{
+        reference,
+        customerId,
+        service:'Marketplace account management',
+        message:summary,
+        pageUrl:input.pageUrl||'/marketplace-management',
+        ipAddress:meta.ip?.slice(0,64)??null,
+      },
+    });
+    await client.customerActivity.create({
+      data:{
+        customerId,
+        userId:meta.userId??null,
+        event:'grader_submitted',
+        detail:toJson({reference,auditScore:input.auditScore,tier:input.tier,marketplaces:input.marketplaces}),
+        pageUrl:input.pageUrl||'/marketplace-management',
+      },
+    });
+    await save(client,'lead',reference,{
+      name:input.name,
+      contact:`${email} · ${phone}`,
+      service:'Marketplace Account Management',
+      message:summary,
+      source:'marketplace_grader',
+      status:'new',
+      customerId,
+    },meta.userId);
+  });
+
+  return {reference,auditScore:input.auditScore};
+}

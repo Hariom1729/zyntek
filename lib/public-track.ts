@@ -1,0 +1,258 @@
+import {createHmac,timingSafeEqual} from 'node:crypto';
+import {z} from 'zod';
+import {Problem} from './auth';
+import {db,get,list,type Row} from './db';
+
+export const publicTrackInputSchema=z.object({
+  referenceId:z.string().trim().min(3,'Enter a valid booking or order reference ID.').max(80),
+  verificationHint:z.string().trim().min(3,'Enter the last 4 phone digits or registered email address.').max(180),
+});
+
+export type PublicTrackMilestone={
+  id:string;
+  label:string;
+  done:boolean;
+  active:boolean;
+  detail:string;
+};
+
+export type PublicTrackResult={
+  type:'booking'|'order';
+  reference:string;
+  status:string;
+  verifiedPayment:boolean;
+  maskedCustomer:{name:string;contact:string};
+  facilityName:string|null;
+  facilityCity:string|null;
+  positionCodes:string[];
+  dates:{start?:string;end?:string;appointmentDate?:string;time?:string}|null;
+  carrier:string|null;
+  trackingCode:string|null;
+  milestones:PublicTrackMilestone[];
+  summaryAmountInr:number|null;
+  receiptDownloadUrl:string|null;
+};
+
+const trackSecret=()=>process.env.SESSION_SECRET||process.env.JOB_SECRET||'zyntek-public-track-key';
+
+function signPayload(data:string) {
+  return createHmac('sha256',trackSecret()).update(data).digest('base64url');
+}
+
+export function createPublicTrackReceiptToken(payload:{kind:'booking'|'payment';key:string;exp?:number}) {
+  const exp=payload.exp??Date.now()+15*60_000;
+  const encoded=Buffer.from(JSON.stringify({kind:payload.kind,key:payload.key,exp})).toString('base64url');
+  return `${encoded}.${signPayload(encoded)}`;
+}
+
+export function verifyPublicTrackReceiptToken(token:string):{kind:'booking'|'payment';key:string;exp:number} {
+  const parts=token.split('.');
+  if(parts.length!==2)throw new Problem('Invalid receipt download link.',403);
+  const [encoded,sig]=parts;
+  const expected=signPayload(encoded);
+  const sigBuf=Buffer.from(sig);
+  const expBuf=Buffer.from(expected);
+  if(sigBuf.length!==expBuf.length||!timingSafeEqual(sigBuf,expBuf)) {
+    throw new Problem('Invalid or expired receipt link.',403);
+  }
+  const parsed=JSON.parse(Buffer.from(encoded,'base64url').toString('utf8')) as {kind:'booking'|'payment';key:string;exp:number};
+  if(!parsed||!['booking','payment'].includes(parsed.kind)||!parsed.key||!Number.isFinite(parsed.exp)||parsed.exp<Date.now()) {
+    throw new Problem('This receipt link has expired. Verify your tracking reference again.',403);
+  }
+  return parsed;
+}
+
+export function maskName(name?:string|null) {
+  const clean=String(name??'').trim();
+  if(!clean)return 'Verified ZYNTEK Client';
+  return clean.split(/\s+/).map(part=>{
+    if(part.length<=2)return part[0]+'*';
+    return part[0]+'*'.repeat(Math.min(4,part.length-2))+part.at(-1);
+  }).join(' ');
+}
+
+export function maskPhone(phone?:string|null) {
+  const digits=String(phone??'').replace(/\D/g,'');
+  if(digits.length<4)return '';
+  return '••••••'+digits.slice(-4);
+}
+
+export function maskEmail(email?:string|null) {
+  const clean=String(email??'').trim().toLowerCase();
+  const at=clean.indexOf('@');
+  if(at<=0)return '';
+  const local=clean.slice(0,at);
+  const domain=clean.slice(at+1);
+  return `${local[0]}${'*'.repeat(Math.min(4,Math.max(2,local.length-1)))}${local.length>2?local.at(-1):''}@${domain}`;
+}
+
+function buildBookingMilestones(row:Row):PublicTrackMilestone[] {
+  const status=String(row.status??'pending').toLowerCase();
+  const hasConfirmed=['confirmed','rescheduled','active','completed'].includes(status);
+  const hasPositions=Array.isArray(row.positionCodes)&&row.positionCodes.length>0;
+  const isActive=['active','completed'].includes(status)||Number(row.received??0)>0;
+  const isCompleted=status==='completed';
+  const cancelled=status==='cancelled';
+  if(cancelled) {
+    return [
+      {id:'confirmed',label:'Reservation Created',done:true,active:false,detail:row.key},
+      {id:'assigned',label:'Cancelled',done:true,active:true,detail:String(row.note||'Reservation cancelled')},
+    ];
+  }
+  return [
+    {
+      id:'confirmed',
+      label:'Confirmed',
+      done:hasConfirmed,
+      active:!hasConfirmed,
+      detail:hasConfirmed?'Payment & reservation verified':'Awaiting confirmation',
+    },
+    {
+      id:'assigned',
+      label:'Bay Assigned',
+      done:hasConfirmed&&(hasPositions||!!row.facilityName),
+      active:hasConfirmed&&!isActive,
+      detail:hasPositions?`${row.positionCodes.slice(0,4).join(', ')}${row.positionCodes.length>4?' +'+(row.positionCodes.length-4):''}`:(row.unitTitle??'Facility bay allocation'),
+    },
+    {
+      id:'active',
+      label:'Active Storage',
+      done:isActive,
+      active:isActive&&!isCompleted,
+      detail:isActive?`In storage (${row.received??0} received)`:(row.appointmentDate?`Receiving scheduled ${row.appointmentDate}`:'Scheduled for intake'),
+    },
+    {
+      id:'completed',
+      label:'Completed',
+      done:isCompleted,
+      active:isCompleted,
+      detail:isCompleted?'Storage term closed cleanly':(row.end?`Active until ${row.end}`:'Completion pending'),
+    },
+  ];
+}
+
+function buildOrderMilestones(row:Row):PublicTrackMilestone[] {
+  const status=String(row.status??'pending').toLowerCase();
+  const paid=['paid','packed','shipped','completed'].includes(status);
+  const packed=['packed','shipped','completed'].includes(status);
+  const shipped=['shipped','completed'].includes(status);
+  const completed=status==='completed';
+  return [
+    {id:'confirmed',label:'Order Confirmed',done:paid,active:!paid,detail:paid?'Payment verified':'Pending payment confirmation'},
+    {id:'packed',label:'Packed at Warehouse',done:packed,active:paid&&!packed,detail:packed?'Carton sealed & QC stamped':'Preparing items in fulfillment center'},
+    {id:'dispatched',label:'Dispatched',done:shipped,active:packed&&!shipped,detail:shipped?`${row.carrier||'Partner Courier'}${row.tracking?' · '+row.tracking:''}`:'Awaiting carrier pickup'},
+    {id:'completed',label:'Delivered',done:completed,active:completed,detail:completed?'Delivered to destination':'In transit to delivery address'},
+  ];
+}
+
+function collectVerificationContacts(row:Row,accountEmail?:string|null,profile?:Row|null) {
+  const emails=new Set<string>();
+  const phones:string[]=[];
+  const candidatesEmail=[row.email,row.invoice?.customerEmail,accountEmail];
+  for(const item of candidatesEmail) {
+    if(typeof item==='string'&&item.includes('@'))emails.add(item.trim().toLowerCase());
+  }
+  const candidatesPhone=[row.phone,row.contact,row.emergency,profile?.phone];
+  for(const item of candidatesPhone) {
+    if(typeof item==='string') {
+      const digits=item.replace(/\D/g,'');
+      if(digits.length>=4)phones.push(digits);
+      if(item.includes('@'))emails.add(item.trim().toLowerCase());
+    }
+  }
+  return {emails,phones};
+}
+
+export async function lookupPublicTracking(raw:unknown):Promise<PublicTrackResult> {
+  const parsed=publicTrackInputSchema.parse(raw);
+  const refInput=parsed.referenceId.trim();
+  const candidates=[refInput,refInput.toUpperCase()];
+
+  let row:Row|null=null;
+  let type:'booking'|'order'='booking';
+
+  for(const candidate of candidates) {
+    const b=await get('booking',candidate);
+    if(b){row=b;type='booking';break;}
+    const o=await get('order',candidate);
+    if(o){row=o;type='order';break;}
+  }
+
+  if(!row) {
+    throw new Problem('No matching booking or order found for that reference and verification hint.',404);
+  }
+
+  const [account,profile,allocations]=await Promise.all([
+    row.ownerId?db.user.findUnique({where:{id:row.ownerId},select:{email:true,name:true}}):Promise.resolve(null),
+    row.ownerId?get('profile',row.ownerId):Promise.resolve(null),
+    type==='booking'
+      ?db.storageAllocation.findMany({where:{bookingKey:row.key},select:{position:true,warehouse:true}})
+      :Promise.resolve([]),
+  ]);
+
+  const {emails,phones}=collectVerificationContacts(row,account?.email,profile);
+  const hint=parsed.verificationHint.trim();
+  const hintLower=hint.toLowerCase();
+  const hintDigits=hint.replace(/\D/g,'');
+
+  const emailMatched=hint.includes('@')&&emails.has(hintLower);
+  const phoneMatched=hintDigits.length===4&&phones.some(digits=>digits.endsWith(hintDigits));
+
+  if(!emailMatched&&!phoneMatched) {
+    throw new Problem('No matching booking or order found for that reference and verification hint.',404);
+  }
+
+  const maskedContact=phoneMatched
+    ?maskPhone(phones[0])
+    :(maskEmail([...emails][0])||maskPhone(phones[0])||'Verified');
+
+  const rawAmount=Number(row.amount??row.total??row.invoice?.total??0);
+  const summaryAmountInr=Number.isFinite(rawAmount)&&rawAmount>0?Math.round(rawAmount)/100:null;
+  const verifiedPayment=Boolean(
+    row.razorpayPaymentId||
+    row.receipt||
+    ['confirmed','active','paid','packed','shipped','completed','rescheduled'].includes(String(row.status??'').toLowerCase()),
+  );
+
+  let receiptDownloadUrl:string|null=null;
+  if(verifiedPayment) {
+    if(type==='booking'&&row.receipt&&row.receivingAddress) {
+      receiptDownloadUrl=`/api/public/track-receipt?token=${encodeURIComponent(createPublicTrackReceiptToken({kind:'booking',key:row.key}))}`;
+    } else if(row.receipt) {
+      const payments=await list('payment',db,row.ownerId??undefined);
+      const matchedPayment=payments.find(p=>p.receipt===row.receipt||p.reference===row.key);
+      if(matchedPayment) {
+        receiptDownloadUrl=`/api/public/track-receipt?token=${encodeURIComponent(createPublicTrackReceiptToken({kind:'payment',key:matchedPayment.key}))}`;
+      }
+    }
+  }
+
+  const posSet=new Set<string>([
+    ...(Array.isArray(row.positionCodes)?row.positionCodes.map((c:unknown)=>String(c)):[]),
+    ...allocations.map(a=>a.position),
+  ]);
+
+  const cityMatch=String(row.receivingAddress??row.facilityName??'').match(/\b(Ranchi|Bengaluru|Bangalore|Mumbai|Delhi|Hyderabad|Kolkata)\b/i);
+
+  return {
+    type,
+    reference:row.key,
+    status:String(row.status??'pending'),
+    verifiedPayment,
+    maskedCustomer:{
+      name:maskName(row.name??account?.name??row.company),
+      contact:maskedContact,
+    },
+    facilityName:type==='booking'?(row.facilityName??row.facility??null):'ZYNTEK Fulfillment Center',
+    facilityCity:cityMatch?.[1]??null,
+    positionCodes:[...posSet],
+    dates:type==='booking'
+      ?{start:row.start,end:row.end,appointmentDate:row.appointmentDate,time:row.time}
+      :null,
+    carrier:type==='order'?(row.carrier??'ZYNTEK Dispatch Partner'):null,
+    trackingCode:type==='order'?(row.tracking??null):null,
+    milestones:type==='booking'?buildBookingMilestones(row):buildOrderMilestones(row),
+    summaryAmountInr,
+    receiptDownloadUrl,
+  };
+}

@@ -10,6 +10,8 @@ import {enquiryChallenge} from './crm-challenge';
 import {warehouseGet,warehousePost} from './warehouse-api';
 import {syncMarketplaceOrders} from './marketplace-sync';
 import {failMappedPayment,nudgeSpaceHolds,remindEndingWarehouseBookings} from './warehouse-spaces';
+import {generateChecklistPdf} from './checklist-pdf';
+import {lookupPublicTracking,verifyPublicTrackReceiptToken} from './public-track';
 import {receiptPdf} from './receipt-pdf';
 import {archiveMedia,assignMedia,serveMedia,updateMediaGallery,uploadWarehouseFloorPlan,writeMedia} from './media';
 import {z} from 'zod';
@@ -24,7 +26,7 @@ import {bookDockAppointment,createAsn,createDispatchRequest} from './logistics';
 import {applyForSellerAccount,createCustomerTicket,getAdminVerificationsData,getCustomerPortalData,getSellerHubData,listSegmentedUsers,reconcilePendingRecord,replyCustomerTicket,reviewSellerKyc,submitSellerKyc,verifyCustomerContact} from './portals';
 import {applyRefundUpdate,assertSignature,bookingInput,cartInput,checkoutPayload,confirmPayment,openCheckout,paymentMode,quoteBooking,quoteCart,quoteToken,reconcilePayment,ref,refundPayment,verifyCheckout} from './commerce';
 import {addMilestone,analytics,patchEntry,setRole,updateBooking,writeEntry} from './admin';
-import {bulkMutateCrm,deleteCrmCustomer,getCustomerDetail,getPopupSettings,hasCompletedProfile,hasSubmittedEnquiry,listCustomersAndLeads,mutateCrmCustomer,recordCrmActivity,savePopupSettings,submitPopupLead} from './crm';
+import {bulkMutateCrm,deleteCrmCustomer,getCustomerDetail,getPopupSettings,hasCompletedProfile,hasSubmittedEnquiry,listCustomersAndLeads,mutateCrmCustomer,recordCrmActivity,savePopupSettings,submitGraderLead,submitPopupLead,submitSiteVisitRequest} from './crm';
 const response=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{'Cache-Control':'private, no-store'}});
 const short=z.string().trim().min(1).max(220);
 const details=z.string().trim().min(3).max(3000);
@@ -308,6 +310,19 @@ export async function handle(req:Request,path:string[]) {
   try {
     if(req.method==='GET') {
       if(action==='saas')return await saasGet(req,path.slice(1));
+      if(action==='public'&&item==='track-receipt') {
+        await throttle('public-track-pdf:'+clientAddress(req),25,600);
+        const token=new URL(req.url).searchParams.get('token')??'';
+        const verified=verifyPublicTrackReceiptToken(token);
+        const row=await get(verified.kind,verified.key);
+        if(!row||(verified.kind==='booking'&&(!row.receipt||!row.receivingAddress)))throw new Problem('Confirmation receipt not found.',404);
+        const pdf=await receiptPdf(row,verified.kind==='booking'?'booking':'payment');
+        return new Response(new Uint8Array(pdf),{headers:{
+          'Content-Type':'application/pdf',
+          'Content-Disposition':'attachment; filename="zyntek-'+verified.key.replace(/[^a-z0-9-]/gi,'')+'.pdf"',
+          'Cache-Control':'private, no-store',
+        }});
+      }
       if(action==='warehouses'&&key==='booking-document'){
         await permit('booking');
         const booking=await get('booking',path[3]);
@@ -453,6 +468,40 @@ export async function handle(req:Request,path:string[]) {
     if(action==='upload') return response(await upload(req,item==='document'),201);
     const input=await json(req,action==='warehouses'&&key==='layout'?850000:undefined);
     if(action==='saas')return await saasPost(req,path.slice(1),input);
+    if(action==='public') {
+      if(item==='track') {
+        await throttle('public-track:'+clientAddress(req),15,600);
+        return response(await lookupPublicTracking(input));
+      }
+      if(item==='site-visit') {
+        await throttle('site-visit:'+clientAddress(req),10,600);
+        const current=await user();
+        return response(await submitSiteVisitRequest(input,{
+          ip:clientAddress(req),
+          userAgent:req.headers.get('user-agent')??undefined,
+          userId:current?.id,
+        }),201);
+      }
+      if(item==='grader-lead') {
+        await throttle('grader-lead:'+clientAddress(req),10,600);
+        const current=await user();
+        return response(await submitGraderLead(input,{
+          ip:clientAddress(req),
+          userAgent:req.headers.get('user-agent')??undefined,
+          userId:current?.id,
+        }),201);
+      }
+      if(item==='checklist-pdf') {
+        await throttle('checklist-pdf:'+clientAddress(req),25,600);
+        const pdf=await generateChecklistPdf(input);
+        return new Response(new Uint8Array(pdf),{headers:{
+          'Content-Type':'application/pdf',
+          'Content-Disposition':'attachment; filename="zyntek-checklist.pdf"',
+          'Cache-Control':'private, no-store',
+        }});
+      }
+      throw new Problem('Unknown public endpoint.',404);
+    }
     if(action==='warehouses')return response(await warehousePost(path.slice(1),input));
     if(action==='crm') {
       if(item==='popup-check') {

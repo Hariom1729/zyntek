@@ -10,6 +10,7 @@ import {trackCrmActivity} from './crm-popup';
 import {pushToast} from './toast-provider';
 import {LiveCapacityBar} from './live-capacity-bar';
 import {ThemeToggle} from './theme-toggle';
+import {LocaleToggle} from './locale-context';
 import {AnimatedCard,AnimatedCardBadge,AnimatedCardGrid,CARD_EASE} from './animated-card';
 import {MagneticButton,RollingNumber} from './motion-primitives';
 type Data=Record<string,any>;
@@ -60,7 +61,7 @@ export function MobileNav({items}:{items:string[][]}) {
     toggle.current?.focus();
   };
   return <><button ref={toggle} className="icon-btn mobile-toggle" type="button" aria-label={open?'Close navigation':'Open navigation'} aria-controls="mobile-links" aria-expanded={open} onClick={()=>setOpen(!open)} onKeyDown={closeOnEscape}>{open?<X/>:<Menu/>}</button>
-    {open&&<nav aria-label="Mobile navigation" className="mobile-drawer" id="mobile-links" onKeyDown={closeOnEscape}>{items.map(([label,url])=><a key={url} href={url} onClick={()=>setOpen(false)}>{label}<ChevronRight size={16}/></a>)}<div className="mobile-drawer-theme"><ThemeToggle variant="menu-item"/></div></nav>}</>;
+    {open&&<nav aria-label="Mobile navigation" className="mobile-drawer" id="mobile-links" onKeyDown={closeOnEscape}>{items.map(([label,url])=><a key={url} href={url} onClick={()=>setOpen(false)}>{label}<ChevronRight size={16}/></a>)}<div className="mobile-drawer-theme"><ThemeToggle variant="menu-item"/><LocaleToggle variant="menu-item"/></div></nav>}</>;
 }
 export function ContactForm({choices=[],selection='',description='',storage=false}:{choices?:string[];selection?:string;description?:string;storage?:boolean}) {
   const job=useJob();

@@ -3,7 +3,8 @@ import dynamic from 'next/dynamic';
 import {useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
 import {AnimatePresence,motion,useReducedMotion} from 'framer-motion';
 import {ArrowRight,Box,Check,ChevronUp,Circle,Clock3,Grid3X3,LocateFixed,Lock,MapPin,Minus,Plus,Search,ShieldAlert,Warehouse,X} from 'lucide-react';
-import {asDate,cubicFeet,indiaDate,inr,iso,recommendContiguousSlots,resolveUnitHierarchy,squareFeet,statusLabel,storageTypes,typeLabel,type Layout,type Position,type PositionInventory,type Selection,type SpaceSnapshot,type StorageRequirements,type UnitState,type VolumetricResult} from '@/lib/space-shared';
+import {asDate,cubicFeet,formatRatePerSpaceUnit,formatSpaceArea,formatSpaceDimensions,indiaDate,inr,iso,recommendContiguousSlots,resolveUnitHierarchy,squareFeet,statusLabel,storageTypes,typeLabel,type Layout,type Position,type PositionInventory,type Selection,type SpaceSnapshot,type StorageRequirements,type UnitState,type VolumetricResult} from '@/lib/space-shared';
+import {SpaceUnitSwitcher,useSpaceUnit} from './unit-context';
 import {canInitializeWarehouseWebGL,canLoadWarehouseScene} from '@/lib/warehouse-hero-policy';
 import {post} from './interactive';
 import {SpaceCalculator} from './space-calculator';
@@ -192,15 +193,17 @@ export function StorageLocationPreview({warehouse,title,layout,selectedCodes,occ
 
 type ViewUnit=Position&{status:UnitState};
 function SpaceFacts({unit,dates,image,layout,warehouseTitle,stock}:{unit:ViewUnit;dates:{start:string;end:string};image?:Visual;layout:Layout;warehouseTitle:string;stock?:PositionInventory}) {
+  const {unit:displayUnit}=useSpaceUnit();
   const hierarchy=resolveUnitHierarchy(layout,unit,warehouseTitle);
+  const sqft=squareFeet(unit);
   return <div className="space-facts">
     {image&&<img src={image.src} alt={image.alt}/>}
     <div className="space-facts-heading"><div><span className="kicker">{hierarchy.zone} · {hierarchy.rack}</span><strong>{unit.code}</strong></div><span className={'space-status state-'+unit.status}>{statusLabel[unit.status]}</span></div>
     <p className="muted" style={{fontSize:'.75rem'}}>{hierarchy.path}</p>
-    <p>{typeLabel[unit.type]} · {unit.width} × {unit.length} × {unit.height} ft</p>
-    <dl><div><dt>Area</dt><dd>{squareFeet(unit)} sq ft</dd></div><div><dt>Volume</dt><dd>{cubicFeet(unit)} cu ft</dd></div>
+    <p className="tabular-nums">{typeLabel[unit.type]} · {formatSpaceDimensions(unit.width,unit.length,unit.height,displayUnit)}</p>
+    <dl className="tabular-nums"><div><dt>Area / Space</dt><dd>{formatSpaceArea(sqft,displayUnit,1)}</dd></div><div><dt>Volume</dt><dd>{cubicFeet(unit)} cu ft</dd></div>
       <div><dt>Live stock</dt><dd>{stock?`${stock.storedUnits} / ${stock.capacityUnits}`:`0 / ${unit.capacity}`} units</dd></div><div><dt>Max weight</dt><dd>{unit.weight} kg</dd></div>
-      <div><dt>Monthly</dt><dd>{money(unit.monthly)}</dd></div><div><dt>Daily</dt><dd>{unit.daily!=null?money(unit.daily):'Monthly only'}</dd></div></dl>
+      <div><dt>Rate ({displayUnit==='pallets'?'Bay':displayUnit==='sqm'?'Sq. M.':'Sq. Ft.'})</dt><dd>{formatRatePerSpaceUnit(Math.round((unit.monthly??0)*100),sqft,displayUnit)}</dd></div><div><dt>Daily</dt><dd>{unit.daily!=null?money(unit.daily):'Monthly only'}</dd></div></dl>
     <p className="muted">{dates.start} to {dates.end}</p>
     {!!unit.features.length&&<div className="space-tags">{unit.features.map(value=><span key={value}>{value}</span>)}</div>}
   </div>;
@@ -494,6 +497,7 @@ export function SpaceMapPicker({warehouse,title,layout,version,assets,initial,si
               <span className="glide-label"><Grid3X3 size={15} aria-hidden="true"/> 2D Floor Map</span>
             </button>
           </div>
+          <SpaceUnitSwitcher compact layoutId="map-unit-pill"/>
           {prefer3D===false&&viewMode==='2d'&&<span className="muted" style={{fontSize:'.76rem'}}>Reduced-motion mode defaulted to 2D · Click 3D anytime</span>}
         </div>
         <div className="space-map-filters space-map-filters-clean">

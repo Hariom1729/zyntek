@@ -5,6 +5,8 @@ import {ArrowRight,Ellipsis,MessageCircle,Mic,MicOff,Pause,PhoneOff,Play,RotateC
 import {track} from './interactive';
 import {trackCrmActivity} from './crm-popup';
 import {assistantGreeting,voiceLabels,voiceLocales,type VoiceLocale,type VoicePreference} from '../lib/assistant-language';
+import {LOCALE_CHANGE_EVENT,localeToVoiceLocale,type StorefrontLocale} from '../lib/storefront-i18n';
+import {useStorefrontLocale} from './locale-context';
 import {gestureForText,VOICE_DEMOS,type AvatarGesture,type AvatarMood,type VoiceDemoItem} from '../lib/assistant-demos';
 import {ASK_ZENI_EVENT_NAME} from '../lib/storefront-tools';
 import {AssistantAvatar,AssistantMiniAvatar} from './assistant-avatar';
@@ -29,6 +31,7 @@ export function ChatbotWidget({config,inline=false}:{config:Config;inline?:boole
   const [open,setOpen]=useState(false),[mode,setMode]=useState<'talk'|'chat'>(config.voice&&config.voiceReady?'talk':'chat');
   const [input,setInput]=useState(''),[history,setHistory]=useState<Turn[]>([]);
   const [preference,setPreference]=useState<VoicePreference>('auto'),[captions,setCaptions]=useState(false);
+  const {locale:storefrontLocale,mounted:localeMounted}=useStorefrontLocale();
   const [handoff,setHandoff]=useState(false),[pending,setPending]=useState(false),[error,setError]=useState('');
   const [preview,setPreview]=useState(false);
   const [showDemos,setShowDemos]=useState(true);
@@ -46,6 +49,20 @@ export function ChatbotWidget({config,inline=false}:{config:Config;inline?:boole
   sendRef.current=(msg,extra)=>send(msg,extra);
   const greetLocale=preference==='hi-IN'?'hi-IN':'en-IN';
   const canSend=(value:string)=>value.trim().length>=1;
+
+  useEffect(()=>{
+    if(!localeMounted)return;
+    setPreference(localeToVoiceLocale(storefrontLocale));
+  },[storefrontLocale,localeMounted]);
+
+  useEffect(()=>{
+    const onLocaleChanged=(event:Event)=>{
+      const next=(event as CustomEvent<StorefrontLocale>).detail;
+      if(next==='en'||next==='hi')setPreference(localeToVoiceLocale(next));
+    };
+    window.addEventListener(LOCALE_CHANGE_EVENT,onLocaleChanged);
+    return ()=>window.removeEventListener(LOCALE_CHANGE_EVENT,onLocaleChanged);
+  },[]);
 
   useEffect(()=>{
     const onAskZeni=(event:Event)=>{

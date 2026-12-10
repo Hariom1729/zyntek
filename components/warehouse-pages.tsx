@@ -29,6 +29,9 @@ import {WarehousePricingManager} from './warehouse-pricing';
 import {SpaceCalculator} from './space-calculator';
 import {LiveCapacityBar} from './live-capacity-bar';
 import {HubNetworkMap} from './hub-network-map';
+import {FacilityTour} from './facility-tour';
+import {SpaceUnitSwitcher} from './unit-context';
+import {FacilityCapacityUnitBadge} from './warehouse-unit-readout';
 import {InfoTip} from './dashboard-clarity';
 
 type Identity={id:string;name:string;email:string;role:string};
@@ -40,14 +43,21 @@ function bookingHref(warehouse:string,query:Query={}) {
   return '/warehouse-booking/'+warehouse+'/map'+(fields.length?'?'+new URLSearchParams(fields):'');
 }
 export async function WarehouseDirectory({facilities,booking=false,query={}}:{facilities:Mapped[];booking?:boolean;query?:Query}) {
-  const assets=await publicMedia();
+  const [assets,posGroups]=await Promise.all([
+    publicMedia(),
+    db.storagePosition.groupBy({by:['warehouse'],_count:true}),
+  ]);
+  const posCountMap=new Map<string,number>(posGroups.map(g=>[g.warehouse,g._count]));
   return <><PageIntro label="Warehouse network" title={booking?'Book warehouse space':'Warehouses'}
     description="Choose a facility, check dates and see exactly which positions are available before you book."/>
     <section className="shell section">
+      <div style={{marginBottom:22,display:'flex',justifyContent:'flex-end'}}><SpaceUnitSwitcher compact layoutId="dir-unit-pill"/></div>
       {!booking&&<div style={{marginBottom:42}}><HubNetworkMap facilities={facilities.map(({key,title})=>({key,title,mapped:true}))}/></div>}
       {booking&&<div style={{marginBottom:20}}><BookingJourneyStepper currentStep={1}/></div>}
       {booking&&facilities.length>0&&<div style={{marginBottom:24}}><SpaceCalculator facilities={facilities.map(f=>({key:f.key,title:f.title}))}/></div>}
-      {facilities.length?<SpotlightCardGroup className="warehouse-directory">{facilities.map(facility=><SpotlightCard className="service-card image-card warehouse-facility-card" key={facility.key}>
+      {facilities.length?<SpotlightCardGroup className="warehouse-directory">{facilities.map(facility=>{
+        const bayCount=posCountMap.get(facility.key)??55;
+        return <SpotlightCard className="service-card image-card warehouse-facility-card" key={facility.key}>
         <div className="directory-photo">
           <CurtainImage aspectRatio="16 / 10" overlay={<AnimatedCardBadge className="image-card-icon" aria-hidden="true"><Warehouse size={17}/></AnimatedCardBadge>}>
             <ImageFrame image={assets.get(facility.media)??visuals.hero} sizes="(max-width: 650px) 100vw, 400px"/>
@@ -55,10 +65,13 @@ export async function WarehouseDirectory({facilities,booking=false,query={}}:{fa
         </div>
         <div className="image-card-body"><h3>{facility.title}</h3>{facility.preview&&<p className="warehouse-preview-label">Local interactive preview. No real storage or payment.</p>}<p className="service-card-desc">{facility.description??'Check storage options on the published floor plan.'}</p>
           {facility.openingHours&&<p className="muted">Hours: {facility.openingHours} IST</p>}
+          <FacilityCapacityUnitBadge positionCount={bayCount} totalSqFt={bayCount*16}/>
           <LiveCapacityBar warehouse={facility.key} compact/>
           <div className="actions card-actions"><Link className="button small" href={bookingHref(facility.key,query)}>Select warehouse &amp; map <ArrowUpRight size={15}/></Link>
-            {!booking&&<Link className="text-link animated-link cta-learn-more" href={'/warehouses/'+facility.key}><span>Facility details</span> <ArrowUpRight size={15}/></Link>}</div></div></SpotlightCard>)}</SpotlightCardGroup>:
+            {!booking&&<Link className="text-link animated-link cta-learn-more" href={'/warehouses/'+facility.key}><span>Facility details</span> <ArrowUpRight size={15}/></Link>}</div></div></SpotlightCard>;
+      })}</SpotlightCardGroup>:
         <EmptyState title="No warehouse layouts are open yet" description="Send your storage requirements and the team can follow up." image={visuals.hero} action={<Link className="button secondary" href="/warehouse-booking?legacy=1">Book or send a storage enquiry</Link>}/>}
+      {!booking&&<div style={{marginTop:48}}><FacilityTour facilities={facilities.map(f=>({key:f.key,title:f.title}))}/></div>}
       {booking&&<Link className="text-link" href="/warehouse-booking?legacy=1">Request another warehouse or custom storage <ArrowUpRight size={16}/></Link>}
     </section></>;
 }
@@ -77,8 +90,9 @@ export async function WarehousePublic({path,query,current}:{path:string[];query:
         <p>{facility.restrictions||'Ask the warehouse team about permitted items.'}</p>
         {facility.openingHours&&<p>Receiving hours: {facility.openingHours} IST</p>}{facility.contact&&<p>Warehouse contact: {facility.contact}</p>}
         <p>{design.units.filter(unit=>unit.state==='open').length} bookable positions on the floor plan.</p>
+        <FacilityCapacityUnitBadge positionCount={design.units.length} totalSqFt={design.units.reduce((sum,u)=>sum+(u.width*u.length),0)}/>
         <Link href={bookingHref(id)} className="button">Check dates and positions <ArrowUpRight size={16}/></Link>
-      </AnimatedCard></section></>;
+      </AnimatedCard></section><section className="shell section"><FacilityTour facilities={[{key:id,title:facility.title}]}/></section></>;
   }
   if(!id)return <WarehouseDirectory facilities={await mappedFacilities()} query={query} booking/>;
   if(id==='checkout'&&!view) {

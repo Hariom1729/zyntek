@@ -29,6 +29,7 @@ import {CartAdd,ContactForm,Consent,MobileNav,NavLink,StickyHeader,StorageJump} 
 import {ServicesCarousel} from './services-carousel';
 import {SectionNavigation,SiteScroll} from './site-scroll';
 import {ThemeToggle} from './theme-toggle';
+import {LocaleToggle,T} from './locale-context';
 import {CommandPalette} from './command-palette';
 import {CartPreviewTrigger} from './cart-drawer';
 import {FulfillmentWalkthrough} from './fulfillment-walkthrough';
@@ -39,22 +40,31 @@ import {HubNetworkMap} from './hub-network-map';
 import {SavingsCalculator} from './savings-calculator';
 import {FulfillmentConfigurator} from './fulfillment-configurator';
 import {ImpactWall} from './impact-wall';
+import {MarketplaceGrader} from './marketplace-grader';
+import {PalletPreviewer,type CrossSellProduct} from './pallet-previewer';
 import {ProductQuickViewHost,ProductQuickViewTrigger} from './quick-view-drawer';
 import {CompareToggleButton,CompareTrayHost} from './compare-tray';
 import type {StorefrontCompareItem} from '@/lib/storefront-tools';
+import type {TranslationKey} from '@/lib/storefront-i18n';
 export function Brand({site}:{site:Row}) {
   return <Link className="brand" href="/" aria-label={site.brand+' home'}>{site.logo?<img src={site.logo} alt="" width="38" height="38"/>:<span className="brand-mark"><Layers3 size={20} strokeWidth={2.5}/></span>}<strong>{site.brand}<i>.</i></strong></Link>;
 }
-const navigation=[['Home','/'],['Warehouse Booking','/warehouse-booking'],['Products','/products'],['About','/about'],['Contact','/contact']];
+const navigation:[TranslationKey,string,string][]=[
+  ['nav.home','Home','/'],
+  ['nav.warehouseBooking','Warehouse Booking','/warehouse-booking'],
+  ['nav.products','Products','/products'],
+  ['nav.about','About','/about'],
+  ['nav.contact','Contact','/contact'],
+];
 export function Header({site,signedIn,userRole}:{site:Row;signedIn:boolean;userRole?:string}) {
-  const drawer=[navigation[0],['Services','/services'],...navigation.slice(1)];
+  const drawer=[navigation[0].slice(1),['Services','/services'],['Track Order / Booking','/track'],...navigation.slice(1).map(([,label,href])=>[label,href])];
   const portal=signedIn?portalHeaderInfo(userRole):null;
   return <StickyHeader><div className="shell header-row"><Brand site={site}/><nav aria-label="Main navigation" className="desktop-nav">
-    <NavLink href="/">Home</NavLink><div className="services-menu"><NavLink href="/services">Services <ChevronDown size={13}/></NavLink><div className="menu-panel">{groups.map(g=><Link key={g.key} href={'/'+g.key}><strong>{g.title}</strong><span>{g.description}</span></Link>)}<Link href="/services">Browse all services <ArrowRight size={15}/></Link></div></div>
-    {navigation.slice(1).map(([label,href])=><NavLink key={href} href={href}>{label}</NavLink>)}</nav>
-    <div className="header-actions"><CommandPalette userRole={userRole}/><CartPreviewTrigger/><ThemeToggle className="desktop-theme-toggle"/>
-      {portal?<Link className="login-link header-portal-link" href={portal.href}>{portal.label}<span className="header-role-badge">{portal.badge}</span></Link>:<Link className="login-link" href="/login">Login</Link>}
-      <MagneticButton><Link className="button small header-cta" href="/warehouse-booking">Book a Slot</Link></MagneticButton>
+    <NavLink href="/"><T k="nav.home"/></NavLink><div className="services-menu"><NavLink href="/services"><T k="nav.services"/> <ChevronDown size={13}/></NavLink><div className="menu-panel">{groups.map(g=><Link key={g.key} href={'/'+g.key}><strong>{g.title}</strong><span>{g.description}</span></Link>)}<Link href="/services">Browse all services <ArrowRight size={15}/></Link></div></div>
+    {navigation.slice(1).map(([key,fallback,href])=><NavLink key={href} href={href}><T k={key} fallback={fallback}/></NavLink>)}</nav>
+    <div className="header-actions"><CommandPalette userRole={userRole}/><CartPreviewTrigger/><ThemeToggle className="desktop-theme-toggle"/><LocaleToggle variant="compact"/>
+      {portal?<Link className="login-link header-portal-link" href={portal.href}>{portal.label}<span className="header-role-badge">{portal.badge}</span></Link>:<Link className="login-link" href="/login"><T k="nav.login"/></Link>}
+      <MagneticButton><Link className="button small header-cta" href="/warehouse-booking"><T k="nav.bookSlot"/></Link></MagneticButton>
       <MobileNav items={[...drawer,[portal?`${portal.label} (${portal.badge})`:'Login',portal?portal.href:'/login'],['Book a Slot','/warehouse-booking']]}/></div>
   </div></StickyHeader>;
 }
@@ -62,9 +72,9 @@ export function Footer({site}:{site:Row}) {
   const links=[['Privacy Policy','/privacy-policy'],['Terms','/terms'],['Refund Policy','/refund-policy'],['Shipping Policy','/shipping-policy'],['Cookie Policy','/cookie-policy'],...(site.footerLinks??[]).map((l:Row)=>[l.label,l.url])];
   return <footer className="footer"><div className="shell footer-grid">
     <div><Brand site={site}/><p>{site.about}</p></div>
-    <div><strong>Services</strong>{groups.map(g=><Link key={g.key} href={'/'+g.key}>{g.title}</Link>)}<Link href="/products">Products</Link></div>
-    <div><strong>Explore</strong><Link href="/warehouses">Warehouses</Link><Link href="/how-it-works">How it works</Link><Link href="/blog">Resources</Link><Link href="/faq">FAQs</Link><Link href="/about">About</Link></div>
-    <div><strong>Contact</strong><span><MapPin size={15}/> {site.address}</span><a href={'tel:'+site.phone.replace(/\s/g,'')}><Phone size={15}/> {site.phone}</a><a href={'mailto:'+site.email}><Mail size={15}/> {site.email}</a><a href={'https://wa.me/'+site.whatsapp}>WhatsApp</a>{site.gst&&<span>GSTIN {site.gst}</span>}{site.socials?.map((social:Row)=><a key={social.url} href={social.url}>{social.label}</a>)}</div>
+    <div><strong><T k="footer.services"/></strong>{groups.map(g=><Link key={g.key} href={'/'+g.key}>{g.title}</Link>)}<Link href="/products"><T k="nav.products"/></Link></div>
+    <div><strong><T k="footer.explore"/></strong><Link href="/track"><T k="nav.track"/></Link><Link href="/warehouses"><T k="footer.warehouses"/></Link><Link href="/how-it-works"><T k="footer.howItWorks"/></Link><Link href="/blog"><T k="footer.resources"/></Link><Link href="/faq"><T k="footer.faqs"/></Link><Link href="/about"><T k="nav.about"/></Link></div>
+    <div><strong><T k="footer.contact"/></strong><span><MapPin size={15}/> {site.address}</span><a href={'tel:'+site.phone.replace(/\s/g,'')}><Phone size={15}/> {site.phone}</a><a href={'mailto:'+site.email}><Mail size={15}/> {site.email}</a><a href={'https://wa.me/'+site.whatsapp}>WhatsApp</a>{site.gst&&<span>GSTIN {site.gst}</span>}{site.socials?.map((social:Row)=><a key={social.url} href={social.url}>{social.label}</a>)}</div>
   </div><div className="shell footer-bottom"><span>© {new Date().getFullYear()} {site.brand}</span><div>{links.map(([label,url])=><Link key={url} href={url}>{label}</Link>)}</div></div></footer>;
 }
 function listDemoAudioFiles():string[] {
@@ -227,11 +237,11 @@ export function Home({site,services,products,faqs,testimonials,warehouses}:{site
     <section className="shell section service-editorial" id="services">
       <RevealSection className="section-head services-head">
         <div className="section-head-copy">
-          <span className="kicker">Services</span>
-          <MaskedHeadline as="h2">Support for every stage of selling online.</MaskedHeadline>
-          <p className="section-lead">Streamline daily seller account operations, scale marketplace demand, and run organized warehouse fulfillment from one partner.</p>
+          <span className="kicker"><T k="home.servicesKicker"/></span>
+          <MaskedHeadline as="h2"><T k="home.servicesHeading"/></MaskedHeadline>
+          <p className="section-lead"><T k="home.servicesLead"/></p>
         </div>
-        <Link className="button secondary section-cta" href="/services">View all services <ArrowUpRight size={16}/></Link>
+        <Link className="button secondary section-cta" href="/services"><T k="home.viewAllServices"/> <ArrowUpRight size={16}/></Link>
       </RevealSection>
       <ServiceGroups images={serviceImages}/>
       <ServicesCarousel count={secondaryServices.length}>
@@ -243,9 +253,9 @@ export function Home({site,services,products,faqs,testimonials,warehouses}:{site
       <div className="shell">
         <RevealSection className="section-head">
           <div className="section-head-copy">
-            <span className="kicker">Inside ZYNTEK</span>
-            <MaskedHeadline as="h2" id="inside-zyntek-title">Built for scale, speed, and visibility.</MaskedHeadline>
-            <p className="section-lead">Follow the work behind an online order, from receiving to the loading dock.</p>
+            <span className="kicker"><T k="home.insideKicker"/></span>
+            <MaskedHeadline as="h2" id="inside-zyntek-title"><T k="home.insideHeading"/></MaskedHeadline>
+            <p className="section-lead"><T k="home.insideLead"/></p>
           </div>
         </RevealSection>
         <ScrollScaleFrame>
@@ -257,9 +267,9 @@ export function Home({site,services,products,faqs,testimonials,warehouses}:{site
       <ScrollScaleFrame>
         <div className="shell warehouse-feature">
           <ScrollReveal className="booking-copy">
-            <span className="kicker">Warehouse booking</span>
-            <MaskedHeadline as="h2">Select storage positions online.</MaskedHeadline>
-            <p className="booking-lead">Choose your facility, pick your dates on the interactive warehouse floor map, and confirm receiving appointments with transparent GST pricing.</p>
+            <span className="kicker"><T k="home.storageKicker"/></span>
+            <MaskedHeadline as="h2"><T k="home.storageHeading"/></MaskedHeadline>
+            <p className="booking-lead"><T k="home.storageLead"/></p>
             <AnimatedCardGrid as="ul" className="booking-benefits" disableParallax>
               <AnimatedCard as="li" interactive={false} disableParallax className="booking-benefit-item"><span className="benefit-dot" aria-hidden="true"><Grid3X3 size={16}/></span><span>Pick exact racks, bins, or pallet zones visually by live floor status</span></AnimatedCard>
               <AnimatedCard as="li" interactive={false} disableParallax className="booking-benefit-item"><span className="benefit-dot" aria-hidden="true"><ShieldCheck size={16}/></span><span>10-minute position holds while reviewing itemized totals &amp; deposit</span></AnimatedCard>
@@ -272,7 +282,7 @@ export function Home({site,services,products,faqs,testimonials,warehouses}:{site
                 </CurtainImage>
               </div>
               <div className="actions">
-                <Link className="button secondary" href="/warehouses">Explore warehouses <ArrowUpRight size={16}/></Link>
+                <Link className="button secondary" href="/warehouses"><T k="home.exploreWarehouses"/> <ArrowUpRight size={16}/></Link>
               </div>
             </div>
           </ScrollReveal>
@@ -283,25 +293,27 @@ export function Home({site,services,products,faqs,testimonials,warehouses}:{site
       <div className="shell" style={{marginTop:36}}><HubNetworkMap facilities={warehouses.map(({key,title,mapped,address,openingHours})=>({key,title,mapped,address,openingHours}))} compact/></div>
     </section>
     {site.showPlatforms!==false&&<PlatformMarquee platforms={site.platforms}/>}
-    {!!featured.length&&<section className="shell section" id="products"><RevealSection className="section-head"><div><span className="kicker">Catalogue</span><MaskedHeadline as="h2">Featured products</MaskedHeadline></div><Link className="button secondary small" href="/products">Browse products <ArrowUpRight size={16}/></Link></RevealSection><SpotlightCardGroup className="service-grid">{featured.map(item=><ProductCard key={item.key} item={item}/>)}</SpotlightCardGroup></section>}
+    {!!featured.length&&<section className="shell section" id="products"><RevealSection className="section-head"><div><span className="kicker"><T k="home.productsKicker"/></span><MaskedHeadline as="h2"><T k="home.productsHeading"/></MaskedHeadline></div><Link className="button secondary small" href="/products"><T k="home.browseProducts"/> <ArrowUpRight size={16}/></Link></RevealSection><SpotlightCardGroup className="service-grid">{featured.map(item=><ProductCard key={item.key} item={item}/>)}</SpotlightCardGroup></section>}
     <FulfillmentWalkthrough/>
     <div className="shell section"><SavingsCalculator compact/></div>
     <div className="shell section"><ImpactWall limit={6}/></div>
     {!!testimonials.length&&<section className="shell section"><RevealSection className="section-head"><div><span className="kicker">Testimonials</span><MaskedHeadline as="h2">Customer stories</MaskedHeadline></div></RevealSection><RelatedRail label="Customer stories" className="testimonial-rail">{testimonials.map(row=><SpotlightCard key={row.key} className="service-card" tilt={false}>
       {(row.visual||row.image)&&<div className="testimonial-photo"><ImageFrame image={row.visual??{src:row.image,alt:row.title}} sizes="64px"/></div>}
       <span className="testimonial-rating" aria-label={row.rating+' out of 5 stars'}>{'★'.repeat(row.rating)}</span><blockquote>{row.quote}</blockquote><strong>{row.title}</strong><small>{row.company} · {row.industry}</small>{row.video&&<a className="text-link animated-link" href={row.video}>Watch testimonial</a>}</SpotlightCard>)}</RelatedRail></section>}
-    <section className="faq-band" id="questions"><div className="shell section faq-layout"><ScrollReveal><span className="kicker">FAQs</span><MaskedHeadline as="h2">Frequently asked questions.</MaskedHeadline><Link className="text-link" href="/faq">View all questions <ArrowUpRight size={16}/></Link></ScrollReveal><FAQ rows={faqs.slice(0,5)}/></div></section>
-    <section className="shell final-cta"><div><span className="kicker">Get started</span><MaskedHeadline as="h2">{site.finalHeadline}</MaskedHeadline></div><div className="actions"><MagneticButton><Link href={site.primaryCTALink||'/warehouse-booking'} className="button">{site.primaryCTA||'Book a Slot'}</Link></MagneticButton><Link href={site.secondaryCTALink||'/contact'} className="button secondary">{site.secondaryCTA||'Contact team'}</Link></div></section>
+    <section className="faq-band" id="questions"><div className="shell section faq-layout"><ScrollReveal><span className="kicker">FAQs</span><MaskedHeadline as="h2"><T k="home.faqsHeading"/></MaskedHeadline><Link className="text-link" href="/faq">View all questions <ArrowUpRight size={16}/></Link></ScrollReveal><FAQ rows={faqs.slice(0,5)}/></div></section>
+    <section className="shell final-cta"><div><span className="kicker"><T k="home.getStarted"/></span><MaskedHeadline as="h2">{site.finalHeadline}</MaskedHeadline></div><div className="actions"><MagneticButton><Link href={site.primaryCTALink||'/warehouse-booking'} className="button"><T k="home.heroPrimary" fallback={site.primaryCTA||'Book a Slot'}/></Link></MagneticButton><Link href={site.secondaryCTALink||'/contact'} className="button secondary"><T k="home.heroSecondary" fallback={site.secondaryCTA||'Contact team'}/></Link></div></section>
   </>;
 }
 export function PageIntro({label,title,description}:{label?:string;title:string;description?:string}) {
   return <div className="page-intro"><div className="shell"><div className="breadcrumb"><Link href="/">Home</Link><span>/</span><span>{label||title}</span></div><MaskedHeadline as="h1" immediate>{title}</MaskedHeadline>{description&&<p>{description}</p>}</div></div>;
 }
-export function ServiceIndex({services,group,query}:{services:Row[];group?:typeof groups[number];query?:string}) {
+export function ServiceIndex({services,group,query,packagingProducts=[]}:{services:Row[];group?:typeof groups[number];query?:string;packagingProducts?:CrossSellProduct[]}) {
   const rows=services.filter(s=>(!group||s.group===group.key)&&(!query||(s.title+' '+s.description).toLowerCase().includes(query.toLowerCase())));
   return <><PageIntro label="Services" title={group?.title??'Services for online sellers'} description={group?.description??'Find marketplace, growth, and fulfillment support for your business.'}/><section className="shell section">
     <form className="filter-bar"><label><span>Search services</span><input name="q" defaultValue={query} placeholder="Search by service name"/></label><button className="button"><Search size={17}/> Search</button></form>
     {!rows.length?<EmptyState title="No services match your search" description="Try a marketplace name or a service such as storage." image={visuals.marketplace}/>:<SpotlightCardGroup className="service-grid">{rows.map(item=><CatalogueServiceCard key={item.key} item={item}/>)}</SpotlightCardGroup>}
+    {(group?.key==='marketplace-management'||group?.key==='growth-services')&&<div style={{marginTop:48}}><MarketplaceGrader title={group?.key==='growth-services'?'Score your Ads, Listing & Dispatch Growth Readiness':'Grade your Marketplace Account Health'}/></div>}
+    {group?.key==='fulfillment'&&<div style={{marginTop:48}}><PalletPreviewer crossSellProducts={packagingProducts}/></div>}
     {(group?.key==='fulfillment'||!group)&&<div style={{marginTop:48}}><FulfillmentConfigurator/></div>}
     {!group&&<div style={{marginTop:48}}><SavingsCalculator/></div>}
   </section></>;

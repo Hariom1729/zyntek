@@ -408,3 +408,57 @@ export function recommendContiguousSlots(
   }
   return chosen.slice(0,target);
 }
+
+export type SpaceDisplayUnit='pallets'|'sqft'|'sqm';
+export const SPACE_UNIT_STORAGE_KEY='zyntekSpaceUnit';
+export const SQFT_PER_PALLET=16;
+export const SQFT_TO_SQM=0.092903;
+export const FT_TO_M=0.3048;
+
+export const spaceDisplayUnitLabels:Record<SpaceDisplayUnit,string>={
+  pallets:'Pallets',
+  sqft:'Sq. Ft.',
+  sqm:'Sq. M.',
+};
+
+/** Converts square feet into Pallets (16 sq ft standard bay footprint), Sq. Ft., or Sq. M. */
+export function convertSqFtToUnit(sqft:number,unit:SpaceDisplayUnit):number {
+  const safe=Math.max(0,Number(sqft)||0);
+  if(unit==='pallets')return Number((safe/SQFT_PER_PALLET).toFixed(2));
+  if(unit==='sqm')return Number((safe*SQFT_TO_SQM).toFixed(2));
+  return Number(safe.toFixed(1));
+}
+
+export function convertBetweenSpaceUnits(value:number,from:SpaceDisplayUnit,to:SpaceDisplayUnit):number {
+  const safe=Math.max(0,Number(value)||0);
+  const asSqFt=from==='pallets'?safe*SQFT_PER_PALLET:from==='sqm'?safe/SQFT_TO_SQM:safe;
+  return convertSqFtToUnit(asSqFt,to);
+}
+
+export function formatSpaceArea(sqft:number,unit:SpaceDisplayUnit,palletCountOverride?:number):string {
+  if(unit==='pallets') {
+    const pallets=palletCountOverride!=null&&palletCountOverride>0
+      ?palletCountOverride
+      :Math.max(1,Math.round(convertSqFtToUnit(sqft,'pallets')));
+    return `${pallets} ${pallets===1?'pallet eq.':'pallets eq.'}`;
+  }
+  const val=convertSqFtToUnit(sqft,unit);
+  return `${val} ${unit==='sqm'?'sq m':'sq ft'}`;
+}
+
+export function formatSpaceDimensions(widthFt:number,lengthFt:number,heightFt:number,unit:SpaceDisplayUnit):string {
+  if(unit==='sqm') {
+    return `${(widthFt*FT_TO_M).toFixed(2)} × ${(lengthFt*FT_TO_M).toFixed(2)} × ${(heightFt*FT_TO_M).toFixed(2)} m`;
+  }
+  return `${widthFt} × ${lengthFt} × ${heightFt} ft`;
+}
+
+export function formatRatePerSpaceUnit(monthlyPaise:number,sqft:number,unit:SpaceDisplayUnit):string {
+  const safeSqFt=Math.max(1,Number(sqft)||SQFT_PER_PALLET);
+  if(unit==='pallets')return `${inr(monthlyPaise)} / bay / mo`;
+  if(unit==='sqm') {
+    const sqm=Math.max(0.1,safeSqFt*SQFT_TO_SQM);
+    return `${inr(Math.round(monthlyPaise/sqm))} / sq m / mo`;
+  }
+  return `${inr(Math.round(monthlyPaise/safeSqFt))} / sq ft / mo`;
+}
