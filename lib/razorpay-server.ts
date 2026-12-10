@@ -16,8 +16,9 @@ export function getRazorpayConfig():RazorpayConfig {
   const keySecret=process.env.RAZORPAY_KEY_SECRET??'';
   const webhookSecret=process.env.RAZORPAY_WEBHOOK_SECRET??'';
   const ready=keyId.startsWith(mode==='live'?'rzp_live_':'rzp_test_')&&!!keySecret&&!!webhookSecret;
+  const isCloudProd=Boolean(process.env.RENDER||process.env.VERCEL||process.env.FLY_APP_NAME||process.env.RAILWAY_ENVIRONMENT);
   const isLoopback=/^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(process.env.APP_URL??'');
-  const sandboxAllowed=(process.env.NODE_ENV!=='production'||isLoopback)&&!ready&&process.env.ZYNTEK_DISABLE_SANDBOX!=='1';
+  const sandboxAllowed=(process.env.NODE_ENV!=='production'||(isLoopback&&!isCloudProd))&&!ready&&process.env.ZYNTEK_DISABLE_SANDBOX!=='1';
   return {mode,ready,keyId:ready?keyId:'',sandboxAllowed};
 }
 

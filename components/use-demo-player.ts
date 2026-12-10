@@ -1,7 +1,7 @@
 'use client';
 
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {vocalBandEnergy,type AvatarGesture,type DemoGestureCue} from '@/lib/assistant-demos';
+import {createSpeechLipSync,vocalBandEnergy,type AvatarGesture,type DemoGestureCue,type MouthViseme} from '@/lib/assistant-demos';
 import type {VoiceLocale} from '@/lib/assistant-language';
 
 export type PlaybackStatus='idle'|'playing'|'paused';
@@ -36,6 +36,7 @@ export function useVoiceDemoPlayer(availableAudio?:readonly string[]) {
   const [muted,setMuted]=useState(false);
 
   const mouthLevel=useRef(0);
+  const viseme=useRef<MouthViseme|null>(null);
   const mutedRef=useRef(false);
   const sessionRef=useRef<ActivePlayback|null>(null);
   const runIdRef=useRef(0);
@@ -61,6 +62,7 @@ export function useVoiceDemoPlayer(availableAudio?:readonly string[]) {
       try{window.speechSynthesis.cancel();}catch{}
     }
     mouthLevel.current=0;
+    viseme.current=null;
     setActiveId(null);
     setStatus('idle');
     setGesture('idle');
@@ -70,7 +72,8 @@ export function useVoiceDemoPlayer(availableAudio?:readonly string[]) {
 
   const startCadence=(item:PlayableReply,runId:number)=>{
     const wordCount=Math.max(6,item.text.trim().split(/\s+/).length);
-    const estimatedMs=Math.min(18000,Math.max(3200,wordCount*360));
+    const safetyCeilingMs=Math.max(12000,wordCount*950);
+    const fallbackMs=Math.max(2400,wordCount*360);
     const state:ActivePlayback={
       kind:'tts',
       item,
@@ -78,16 +81,24 @@ export function useVoiceDemoPlayer(availableAudio?:readonly string[]) {
       paused:false,
       elapsed:0,
       lastTick:performance.now(),
-      totalDurationMs:estimatedMs,
-      spike:0.65,
+      totalDurationMs:safetyCeilingMs,
+      spike:0,
     };
     sessionRef.current=state;
     setActiveId(item.id);
     setStatus('playing');
     setGesture(item.gestureCue);
 
-    let ttsHandledEnd=false;
+    const sync=createSpeechLipSync(item.text);
+    mouthLevel.current=0;
+    viseme.current='closed';
+
+    let ttsStarted=false;
+    let fallbackMode=false;
+    let fallbackStartedAt=0;
+    let silenceSince=0;
     const startedAt=performance.now();
+
     if(typeof window!=='undefined'&&'speechSynthesis' in window&&!mutedRef.current){
       try{
         window.speechSynthesis.cancel();
@@ -98,17 +109,41 @@ export function useVoiceDemoPlayer(availableAudio?:readonly string[]) {
         const matched=voices.find(v=>v.lang.toLowerCase().startsWith(item.locale.toLowerCase()))
           ??voices.find(v=>v.lang.toLowerCase().startsWith(item.locale.slice(0,2)));
         if(matched)utterance.voice=matched;
-        utterance.onboundary=()=>{
-          if(sessionRef.current===state)state.spike=0.92;
+        utterance.onstart=()=>{
+          if(sessionRef.current!==state||runIdRef.current!==runId)return;
+          ttsStarted=true;
+          sync.onStart(performance.now());
+        };
+        utterance.onboundary=(event)=>{
+          if(sessionRef.current!==state||runIdRef.current!==runId)return;
+          const now=performance.now();
+          if(!ttsStarted){
+            ttsStarted=true;
+            sync.onStart(now);
+          }
+          sync.onBoundary(event.charIndex??0,event.charLength,now);
+        };
+        utterance.onpause=()=>{
+          sync.onPause();
+          mouthLevel.current=0;
+          viseme.current='closed';
+        };
+        utterance.onresume=()=>{
+          sync.onResume(performance.now());
         };
         utterance.onend=()=>{
-          // Headless or voice-less browsers can fire `onend` in <200ms without speaking; keep cadence running when premature
-          if(performance.now()-startedAt<1200||mutedRef.current)return;
-          ttsHandledEnd=true;
-          if(sessionRef.current===state&&runIdRef.current===runId)stop();
+          if(ttsStarted&&sessionRef.current===state&&runIdRef.current===runId){
+            sync.onEnd();
+            mouthLevel.current=0;
+            viseme.current='closed';
+            stop();
+          }
         };
         utterance.onerror=()=>{
-          ttsHandledEnd=false;
+          sync.onEnd();
+          mouthLevel.current=0;
+          viseme.current='closed';
+          if(ttsStarted&&sessionRef.current===state&&runIdRef.current===runId)stop();
         };
         window.speechSynthesis.speak(utterance);
       }catch{}
@@ -120,18 +155,33 @@ export function useVoiceDemoPlayer(availableAudio?:readonly string[]) {
       state.lastTick=now;
       if(!state.paused){
         state.elapsed+=dt;
-        // Rhythmic conversational amplitude modulation across syllables and short pauses
-        const syllabic=Math.abs(Math.sin(state.elapsed*0.011))*0.48+Math.abs(Math.sin(state.elapsed*0.023+0.9))*0.3;
-        const phrasePause=Math.sin(state.elapsed*0.0022)>-0.78?1:0.12;
-        state.spike=Math.max(0,state.spike-dt*0.0032);
-        const target=Math.min(1,Math.max(0,(syllabic*phrasePause)+state.spike*0.45));
-        mouthLevel.current=mouthLevel.current+(target-mouthLevel.current)*0.48;
+        const synth=typeof window!=='undefined'&&'speechSynthesis' in window?window.speechSynthesis:null;
+        if(!ttsStarted){
+          if(now-startedAt>650&&(!synth||(!synth.speaking&&!synth.pending))){
+            ttsStarted=true;
+            fallbackMode=true;
+            fallbackStartedAt=now;
+            sync.onStart(now);
+          }
+        } else {
+          const frame=sync.sample(now);
+          mouthLevel.current=frame.level;
+          viseme.current=frame.viseme;
+
+          if(fallbackMode&&now-fallbackStartedAt>=fallbackMs){
+            stop();return;
+          }
+          if(!fallbackMode&&now-startedAt>1200&&synth&&!synth.speaking&&!synth.pending){
+            if(!silenceSince)silenceSince=now;
+            if(now-silenceSince>=250){stop();return;}
+          }else{
+            silenceSince=0;
+          }
+        }
+        if(now-startedAt>=safetyCeilingMs){stop();return;}
       }else{
         mouthLevel.current=0;
-      }
-      if(!state.paused&&state.elapsed>=state.totalDurationMs&&!ttsHandledEnd){
-        stop();
-        return;
+        viseme.current='closed';
       }
       state.raf=requestAnimationFrame(animate);
     };
@@ -233,6 +283,7 @@ export function useVoiceDemoPlayer(availableAudio?:readonly string[]) {
     }else{
       current.paused=true;
       mouthLevel.current=0;
+      viseme.current='closed';
       setStatus('paused');
       if(current.kind==='audio'&&current.audio){
         current.audio.pause();
@@ -261,6 +312,7 @@ export function useVoiceDemoPlayer(availableAudio?:readonly string[]) {
     gesture,
     muted,
     mouthLevel,
+    viseme,
     play,
     togglePause,
     toggleMute,

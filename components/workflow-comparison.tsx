@@ -1,17 +1,17 @@
 'use client';
 
 import {useId,useState} from 'react';
-import {AnimatePresence,motion,useReducedMotion} from 'framer-motion';
+import {AnimatePresence,motion} from 'framer-motion';
 import {AlertCircle,Building2,CheckCircle2,ShieldCheck,TrendingUp} from 'lucide-react';
 import {WORKFLOW_COMPARISON_ROWS} from '@/lib/storefront-tools';
 import {AnimatedCard,AnimatedCardGrid} from './animated-card';
-import {MaskedHeadline} from './motion-primitives';
+import {MaskedHeadline,useSafeReducedMotion} from './motion-primitives';
 
 type WorkflowMode='zyntek'|'self';
 
 export function WorkflowComparison() {
   const [mode,setMode]=useState<WorkflowMode>('zyntek');
-  const reduce=useReducedMotion();
+  const reduce=useSafeReducedMotion();
   const headingId=useId();
 
   return <section className="sf-workflow-compare" aria-labelledby={headingId}>

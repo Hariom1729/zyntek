@@ -1,40 +1,43 @@
 'use client';
 
 import {useEffect,useRef,useState,type FormEvent} from 'react';
-import {ArrowRight,Ellipsis,MessageCircle,Mic,MicOff,Pause,PhoneOff,Play,RotateCcw,Send,Sparkles,Volume2,VolumeX,X} from 'lucide-react';
+import {motion} from 'framer-motion';
+import {useSafeReducedMotion} from './motion-primitives';
+import {ArrowRight,Ellipsis,MessageCircle,Mic,MicOff,PhoneOff,Send,Volume2,VolumeX,X} from 'lucide-react';
 import {track} from './interactive';
 import {trackCrmActivity} from './crm-popup';
 import {assistantGreeting,voiceLabels,voiceLocales,type VoiceLocale,type VoicePreference} from '../lib/assistant-language';
 import {LOCALE_CHANGE_EVENT,localeToVoiceLocale,type StorefrontLocale} from '../lib/storefront-i18n';
 import {useStorefrontLocale} from './locale-context';
-import {gestureForText,VOICE_DEMOS,type AvatarGesture,type AvatarMood,type VoiceDemoItem} from '../lib/assistant-demos';
+import {gestureForText,type AvatarGesture,type AvatarMood} from '../lib/assistant-demos';
 import {ASK_ZENI_EVENT_NAME} from '../lib/storefront-tools';
 import {AssistantAvatar,AssistantMiniAvatar} from './assistant-avatar';
 import {useVoiceDemoPlayer} from './use-demo-player';
 import {useAssistantVoice,type VoiceState} from './use-assistant-voice';
 
-type Config={name:string;voice:boolean;voiceReady:boolean;chatGreeting?:string;layoutPreview?:boolean;whatsapp?:string;demoAudioFiles?:string[];suggestions:string[]};
+type Config={name:string;voice:boolean;voiceReady:boolean;chatGreeting?:string;layoutPreview?:boolean;whatsapp?:string;suggestions:string[]};
 type WarehouseContext={facility?:string;unit?:string;start?:string;end?:string;quantity?:number;intent?:string};
 type ProductContext={product?:string;variant?:string;choices?:string[]};
 type Breakdown={facility:string;unit:string;start:string;end:string;updatedAt:string}&Record<string,string|number|null>;
 type Turn={id?:string;message:string;answer:string;spoken:string;link?:string;action?:string;actions?:{label:string;href:string}[];locale:VoiceLocale;conversation?:string;context?:WarehouseContext;
-  productContext?:ProductContext;breakdown?:Breakdown;speech?:{expires:number;signature:string};demo?:VoiceDemoItem};
+  productContext?:ProductContext;breakdown?:Breakdown;speech?:{expires:number;signature:string}};
 type Extra={handoff?:boolean;contact?:string;facility?:string;unit?:string;start?:string;end?:string;quantity?:number};
+
 const capacityLabels:Record<string,string>={available:'Available to book',usable:'Usable capacity',occupied:'Physically occupied',empty:'Physically empty',
   percentage:'Occupancy',reserved:'Reserved but empty',held:'Checkout holds',blocked:'Blocked'};
 const actionLabels:Record<string,string>={booking:'Check booking',product:'View product',quote:'Request a quote',catalogue:'Browse products',page:'Open page'};
-const statuses:Partial<Record<VoiceState,string>>={requesting:'Requesting microphone…',connecting:'Connecting…',listening:'Listening…',lookup:'Checking information…',
-  speaking:'',reconnecting:'Reconnecting…',interrupted:'',ended:''};
+const liveStatuses:Partial<Record<VoiceState,string>>={requesting:'Requesting mic…',connecting:'Connecting…',listening:'Listening…',lookup:'Checking…',
+  speaking:'Speaking…',reconnecting:'Reconnecting…',interrupted:'Listening…',ended:'Tap mic to speak'};
 const isUnavailable=(message:string)=>/could not be verified|पुष्टि नहीं कर सकी/i.test(message);
 
 export function ChatbotWidget({config,inline=false}:{config:Config;inline?:boolean}) {
+  const reduce=useSafeReducedMotion();
   const [open,setOpen]=useState(false),[mode,setMode]=useState<'talk'|'chat'>(config.voice&&config.voiceReady?'talk':'chat');
   const [input,setInput]=useState(''),[history,setHistory]=useState<Turn[]>([]);
-  const [preference,setPreference]=useState<VoicePreference>('auto'),[captions,setCaptions]=useState(false);
+  const [preference,setPreference]=useState<VoicePreference>('auto'),[captions,setCaptions]=useState(true);
   const {locale:storefrontLocale,mounted:localeMounted}=useStorefrontLocale();
   const [handoff,setHandoff]=useState(false),[pending,setPending]=useState(false),[error,setError]=useState('');
   const [preview,setPreview]=useState(false);
-  const [showDemos,setShowDemos]=useState(true);
   const [dictating,setDictating]=useState(false);
   const [welcomeWave,setWelcomeWave]=useState(false);
   const dictRec=useRef<{stop:()=>void}|null>(null);
@@ -44,7 +47,8 @@ export function ChatbotWidget({config,inline=false}:{config:Config;inline?:boole
   const latest=history.at(-1);
   const modeRef=useRef(mode);
   const voice=useAssistantVoice((message,locale)=>send(message,{},locale),cancelReply);
-  const demoPlayer=useVoiceDemoPlayer(config.demoAudioFiles);
+  // Preserves talk-to-speech playback when dictating in Chat mode without probing /audio/demos.
+  const chatSpeaker=useVoiceDemoPlayer([]);
   const sendRef=useRef<(message:string,extra?:Extra)=>void>(()=>{});
   sendRef.current=(msg,extra)=>send(msg,extra);
   const greetLocale=preference==='hi-IN'?'hi-IN':'en-IN';
@@ -69,7 +73,7 @@ export function ChatbotWidget({config,inline=false}:{config:Config;inline?:boole
       const prompt=((event as CustomEvent<{prompt?:string}>).detail?.prompt??'').trim();
       if(modeRef.current==='talk'){
         voice.end();
-        demoPlayer.stop();
+        chatSpeaker.stop();
         cancelReply();
         setPreview(false);
         modeRef.current='chat';
@@ -83,7 +87,7 @@ export function ChatbotWidget({config,inline=false}:{config:Config;inline?:boole
     };
     window.addEventListener(ASK_ZENI_EVENT_NAME,onAskZeni);
     return()=>window.removeEventListener(ASK_ZENI_EVENT_NAME,onAskZeni);
-  },[demoPlayer.stop]);
+  },[chatSpeaker.stop]);
 
   useEffect(()=>{
     if(!open)return;
@@ -98,7 +102,7 @@ export function ChatbotWidget({config,inline=false}:{config:Config;inline?:boole
       request.current?.abort();
       request.current=null;
       voice.end();
-      demoPlayer.stop();
+      chatSpeaker.stop();
       setHistory([]);
       setPending(false);
       setError('');
@@ -109,8 +113,8 @@ export function ChatbotWidget({config,inline=false}:{config:Config;inline?:boole
     };
     window.addEventListener('zyntek-workspace-switched',onWorkspaceSwitched);
     return ()=>window.removeEventListener('zyntek-workspace-switched',onWorkspaceSwitched);
-  },[demoPlayer.stop]);
-  useEffect(()=>()=>{request.current?.abort();demoPlayer.stop();try{dictRec.current?.stop();}catch{}},[demoPlayer.stop]);
+  },[chatSpeaker.stop]);
+  useEffect(()=>()=>{request.current?.abort();chatSpeaker.stop();try{dictRec.current?.stop();}catch{}},[chatSpeaker.stop]);
 
   function cancelReply() {
     const running=request.current;request.current=null;
@@ -118,56 +122,32 @@ export function ChatbotWidget({config,inline=false}:{config:Config;inline?:boole
     setPending(false);
   }
   function endTalk() {
-    voice.end();demoPlayer.stop();cancelReply();setPreview(false);
+    voice.end();chatSpeaker.stop();cancelReply();setPreview(false);
   }
   function switchMode(next:'talk'|'chat') {
-    if(modeRef.current==='talk')endTalk();
+    if(modeRef.current==='talk'&&next!=='talk')endTalk();
     if(settings.current)settings.current.open=false;
     voice.setError('');setError('');modeRef.current=next;setMode(next);
   }
   function close() {
-    demoPlayer.stop();
+    chatSpeaker.stop();
     if(modeRef.current==='talk')endTalk();
     setOpen(false);setHandoff(false);
     trigger.current?.focus({preventScroll:true});
   }
-  function playVoiceDemo(demo:VoiceDemoItem) {
-    const turnId=`demo-${demo.id}-${Date.now()}`;
-    const existingDemoTurn=history.find(row=>row.demo?.id===demo.id);
-    if(!existingDemoTurn){
-      setHistory(rows=>[...rows,{
-        id:turnId,
-        message:demo.userPrompt,
-        answer:demo.assistantReply,
-        spoken:demo.assistantReply,
-        locale:demo.locale,
-        demo,
-      }]);
-    }
-    const playTargetId=existingDemoTurn?.id??turnId;
-    setShowDemos(false);
-    void demoPlayer.play({
-      id:playTargetId,
-      text:demo.assistantReply,
-      locale:demo.locale,
-      audioSrc:demo.audioSrc,
-      gestureCue:demo.gestureCue,
-    });
-  }
   function toggleHeaderMute() {
-    demoPlayer.toggleMute();
+    chatSpeaker.toggleMute();
     if(voice.active)voice.toggleSpeaker();
   }
   function send(message:string,extra:Extra={},detectedLocale?:VoiceLocale,speakBack=false) {
     const question=message.trim();
     if(!canSend(question))return;
-    demoPlayer.stop();
+    chatSpeaker.stop();
     const talk=modeRef.current==='talk';
     if(request.current&&!talk)return;
     cancelReply();
     const controller=new AbortController();
     request.current=controller;
-    setShowDemos(false);
     setInput('');setError('');voice.setError('');setPending(true);
     if(talk)voice.checking();
     if(!extra.handoff)lastRequest.current={message:question,extra};
@@ -191,8 +171,8 @@ export function ChatbotWidget({config,inline=false}:{config:Config;inline?:boole
           if(isUnavailable(result.answer))setError(result.answer);
           if(voice.speakerEnabled())void voice.speak({text:result.spoken,locale:result.locale,grant:result.speech});
           else voice.settle();
-        } else if(speakBack&&!demoPlayer.muted) {
-          void demoPlayer.play({
+        } else if(speakBack&&!chatSpeaker.muted) {
+          void chatSpeaker.play({
             id:turnId,
             text:result.spoken||result.answer,
             locale:result.locale,
@@ -223,7 +203,7 @@ export function ChatbotWidget({config,inline=false}:{config:Config;inline?:boole
       return;
     }
     setError('');
-    demoPlayer.stop();
+    chatSpeaker.stop();
     const rec=new SpeechCtor();
     rec.continuous=false;
     rec.interimResults=true;
@@ -277,50 +257,52 @@ export function ChatbotWidget({config,inline=false}:{config:Config;inline?:boole
     send('Please have the team contact me.',{handoff:true,contact:String(new FormData(event.currentTarget).get('contact'))});
     setHandoff(false);
   }
+
   const talk=mode==='talk';
   const opening=['requesting','connecting','reconnecting'].includes(voice.state);
   const notice=voice.error||error;
-  const visibleCaption=captions&&voice.caption?voice.caption:'';
-  const activeDemoTurn=demoPlayer.activeId?history.find(row=>row.id===demoPlayer.activeId):undefined;
-  const status=preview?'Layout preview · microphone off'
-    :demoPlayer.status==='playing'&&activeDemoTurn?activeDemoTurn.answer
-    :demoPlayer.status==='paused'?'Voice demo paused'
-    :visibleCaption||(voice.state==='listening'&&!voice.micOn?'Microphone muted':statuses[voice.state]);
   const action=latest?.link&&['booking','product','quote'].includes(latest.action??'')?latest:undefined;
   const breakdown=latest?.breakdown;
 
-  const isDemoSpeaking=demoPlayer.status==='playing';
-  const isSpeaking=isDemoSpeaking||voice.state==='speaking';
+  const isChatSpeaking=chatSpeaker.status==='playing';
+  const isSpeaking=isChatSpeaking||voice.state==='speaking';
   const avatarMood:AvatarMood=isSpeaking?'speaking'
     :(pending||voice.state==='lookup'||opening)?'thinking'
     :(voice.state==='listening'||dictating||input.trim().length>0)?'listening'
     :'idle';
-  const avatarGesture:AvatarGesture=isDemoSpeaking?demoPlayer.gesture
+  const avatarGesture:AvatarGesture=isChatSpeaking?chatSpeaker.gesture
     :voice.state==='speaking'?gestureForText(latest?.answer??'')
     :welcomeWave?'wave'
     :'idle';
-  const activeMouthRef=isDemoSpeaking?demoPlayer.mouthLevel:voice.mouth;
-  const isMuted=demoPlayer.muted||(voice.active&&!voice.speakerOn);
+  const activeMouthRef=isChatSpeaking?chatSpeaker.mouthLevel:voice.mouth;
+  const activeVisemeRef=isChatSpeaking?chatSpeaker.viseme:voice.viseme;
+  const isMuted=chatSpeaker.muted||(voice.active&&!voice.speakerOn);
 
-  const demoList=<div className="zeni-demos-drawer" role="region" aria-label="Voice demos">
-    <div className="zeni-demos-head">
-      <span><Sparkles size={13} aria-hidden="true"/> Try Voice Demo</span>
-      <small>Click to hear &amp; animate</small>
-    </div>
-    <div className="zeni-demos-grid">
-      {VOICE_DEMOS.map(demo=>{
-        const isThisActive=history.some(row=>row.demo?.id===demo.id&&row.id===demoPlayer.activeId)&&demoPlayer.status==='playing';
-        return <button key={demo.id} type="button" className={'zeni-demo-chip'+(isThisActive?' is-playing':'')}
-          onClick={()=>playVoiceDemo(demo)}>
-          <span className="zeni-demo-chip-top">
-            <strong>{demo.label}</strong>
-            <span className="zeni-demo-lang">{demo.languageTag}</span>
-          </span>
-          <small>{demo.userPrompt}</small>
-        </button>;
-      })}
-    </div>
-  </div>;
+  const liveStatusText=preview?'Preview mode · Mic off'
+    :opening?'Connecting…'
+    :voice.state==='speaking'?'Speaking…'
+    :(voice.state==='lookup'||pending)?'Checking…'
+    :voice.active&&!voice.micOn?'Microphone muted'
+    :voice.active&&voice.state==='listening'?'Listening…'
+    :(liveStatuses[voice.state]||'Tap mic to speak');
+
+  const liveCaptionText=captions
+    ?(voice.caption||(voice.state==='speaking'?(latest?.spoken||latest?.answer):'')||'')
+    :'';
+
+  function handleLiveMicClick() {
+    if(opening)return;
+    if(voice.active){
+      voice.toggleMic();
+    }else{
+      start();
+    }
+  }
+
+  function handleEndCall() {
+    endTalk();
+    switchMode('chat');
+  }
 
   return <div className={'assistant-dock'+(inline?' assistant-inline':'')}>
     {open&&<section ref={panel} tabIndex={-1} className={'assistant-panel zeni-panel '+(talk?'zeni-talk':'zeni-chat')}
@@ -332,92 +314,123 @@ export function ChatbotWidget({config,inline=false}:{config:Config;inline?:boole
         }
       }}>
       <header className="zeni-header">
-        <div className="zeni-identity"><span>{config.name}</span><small>AI assistant</small></div>
-        <button type="button" className={'zeni-demos-pill'+(showDemos?' is-active':'')} aria-pressed={showDemos}
-          onClick={()=>setShowDemos(v=>!v)}>
-          <Sparkles size={13} aria-hidden="true"/> Demos
-        </button>
-        <button type="button" className="zeni-mute-btn" aria-label={isMuted?'Unmute Zeni voice':'Mute Zeni voice'}
-          title={isMuted?'Unmute voice':'Mute voice'} aria-pressed={isMuted} onClick={toggleHeaderMute}>
-          {isMuted?<VolumeX size={16}/>:<Volume2 size={16}/>}
-        </button>
-        {config.voice&&<button type="button" className="zeni-switch" onClick={()=>switchMode(talk?'chat':'talk')}>
-          {talk?<MessageCircle size={15}/>:<Mic size={15}/>} {talk?'Chat':'Talk'}
-        </button>}
-        <details ref={settings} className="zeni-settings">
-          <summary aria-label="Assistant settings" title="Assistant settings"><Ellipsis size={20}/></summary>
-          <div className="zeni-menu">
-            <label>Reply language<select value={preference} onChange={event=>selectLanguage(event.target.value as VoicePreference)}>
-              <option value="auto">{voiceLabels.auto}</option>{voiceLocales.map(locale=><option key={locale} value={locale}>{voiceLabels[locale]}</option>)}
-            </select></label>
-            <label className="zeni-caption-option"><input type="checkbox" checked={captions} onChange={event=>setCaptions(event.target.checked)}/> Live captions</label>
-            {talk&&<button type="button" onClick={()=>switchMode('chat')}>Open transcript</button>}
-            <button type="button" onClick={()=>{switchMode('chat');setHandoff(true);}}>Contact support</button>
-            {config.whatsapp&&<a href={'https://wa.me/'+config.whatsapp}>WhatsApp support</a>}
-            {talk&&config.layoutPreview&&!voice.active&&<button type="button" onClick={()=>start(true)}>Preview call layout</button>}
+        <div className="zeni-header-top">
+          <div className="zeni-identity">
+            <AssistantMiniAvatar speaking={isSpeaking} listening={voice.state==='listening'}/>
+            <div className="zeni-identity-copy">
+              <span>{config.name}</span>
+              <small>AI assistant</small>
+            </div>
           </div>
-        </details>
-      </header>
-      {talk?<div className="zeni-stage">
-        <div className="zeni-stage-art">
-          <AssistantAvatar mood={avatarMood} gesture={avatarGesture} mouthLevelRef={activeMouthRef} statusLabel={avatarMood}/>
+          <div className="zeni-header-actions">
+            <button type="button" className="zeni-mute-btn" aria-label={isMuted?'Unmute Zeni voice':'Mute Zeni voice'}
+              title={isMuted?'Unmute voice':'Mute voice'} aria-pressed={isMuted} onClick={toggleHeaderMute}>
+              {isMuted?<VolumeX size={16}/>:<Volume2 size={16}/>}
+            </button>
+            <details ref={settings} className="zeni-settings">
+              <summary aria-label="Assistant settings" title="Assistant settings"><Ellipsis size={20}/></summary>
+              <div className="zeni-menu">
+                <label>Reply language<select value={preference} onChange={event=>selectLanguage(event.target.value as VoicePreference)}>
+                  <option value="auto">{voiceLabels.auto}</option>{voiceLocales.map(locale=><option key={locale} value={locale}>{voiceLabels[locale]}</option>)}
+                </select></label>
+                <label className="zeni-caption-option"><input type="checkbox" checked={captions} onChange={event=>setCaptions(event.target.checked)}/> Live captions</label>
+                {talk&&<button type="button" onClick={()=>switchMode('chat')}>Open transcript</button>}
+                <button type="button" onClick={()=>{switchMode('chat');setHandoff(true);}}>Contact support</button>
+                {config.whatsapp&&<a href={'https://wa.me/'+config.whatsapp}>WhatsApp support</a>}
+                {talk&&config.layoutPreview&&!voice.active&&<button type="button" onClick={()=>start(true)}>Preview call layout</button>}
+              </div>
+            </details>
+          </div>
         </div>
-        {showDemos&&<div className="zeni-stage-demos">{demoList}</div>}
+        {config.voice&&<div className="zeni-mode-tabs" role="tablist" aria-label="Assistant mode">
+          <button type="button" role="tab" aria-selected={!talk} className={'zeni-mode-tab'+(!talk?' is-active':'')} onClick={()=>switchMode('chat')}>
+            {!talk&&(reduce?<span className="zeni-mode-pill" aria-hidden="true"/>:<motion.span layoutId="zeni-mode-pill" className="zeni-mode-pill" transition={{type:'spring',stiffness:420,damping:34}} aria-hidden="true"/>)}
+            <span className="zeni-mode-label"><MessageCircle size={14} aria-hidden="true"/> Chat</span>
+          </button>
+          <button type="button" role="tab" aria-selected={talk} className={'zeni-mode-tab'+(talk?' is-active':'')} onClick={()=>switchMode('talk')}>
+            {talk&&(reduce?<span className="zeni-mode-pill" aria-hidden="true"/>:<motion.span layoutId="zeni-mode-pill" className="zeni-mode-pill" transition={{type:'spring',stiffness:420,damping:34}} aria-hidden="true"/>)}
+            <span className="zeni-mode-label"><Mic size={14} aria-hidden="true"/> Live Conversation</span>
+          </button>
+        </div>}
+      </header>
+
+      {talk?<div className="zeni-stage">
+        <div className="zeni-stage-top">
+          <span className={'zeni-live-status'+(voice.active&&voice.micOn?' is-live':'')} role="status">
+            <i className="zeni-live-dot" aria-hidden="true"/>
+            {liveStatusText}
+          </span>
+        </div>
+
+        <div className="zeni-stage-art">
+          <AssistantAvatar mood={avatarMood} gesture={avatarGesture} mouthLevelRef={activeMouthRef} visemeRef={activeVisemeRef} statusLabel={liveStatusText}/>
+        </div>
+
         <div className="zeni-stage-caption">
           {notice?<div role="alert" className="zeni-recovery"><p>{notice}</p>
             <button type="button" onClick={()=>error&&!voice.error&&lastRequest.current?retry():switchMode('chat')}>
               {error&&!voice.error&&lastRequest.current?'Try again':'Continue in Chat'}
-            </button></div>:<p role="status" lang={visibleCaption?latest?.locale:undefined}>{status}</p>}
+            </button></div>
+            :liveCaptionText?<p role="status" lang={latest?.locale}>{liveCaptionText}</p>
+            :<p className="zeni-caption-hint">{voice.active?'Speak naturally anytime to ask about ZYNTEK storage or orders.':'Tap the microphone below to start speaking with Zeni.'}</p>}
         </div>
+
         <div className="zeni-call-footer">
           {action&&!notice&&voice.state!=='lookup'&&<a className="zeni-next-action" href={action.link}>{actionLabels[action.action!]} <ArrowRight size={14}/></a>}
-          {voice.active?<div className="zeni-call-pill" role="group" aria-label="Call controls">
-            <button type="button" aria-label={voice.speakerOn?'Turn speaker off':'Turn speaker on'} title={voice.speakerOn?'Turn speaker off':'Turn speaker on'}
-              data-muted={!voice.speakerOn} onClick={voice.toggleSpeaker}>{voice.speakerOn?<Volume2 size={20}/>:<VolumeX size={20}/>}</button>
-            <button type="button" aria-label={voice.micOn?'Mute microphone':'Unmute microphone'} title={voice.micOn?'Mute microphone':'Unmute microphone'}
-              data-muted={!voice.micOn} onClick={voice.toggleMic}>{voice.micOn?<Mic size={20}/>:<MicOff size={20}/>}</button>
-            <button type="button" className="zeni-hangup" aria-label="End call" title="End call" onClick={endTalk}><PhoneOff size={21}/></button>
-          </div>:opening?<button type="button" className="zeni-start secondary" onClick={endTalk}>Cancel</button>:
-            <button type="button" className="zeni-start" onClick={()=>start()}><Mic size={18}/> Start conversation</button>}
+          <div className="zeni-call-pill" role="group" aria-label="Call controls">
+            <button type="button"
+              aria-label={voice.speakerOn?'Mute speaker':'Unmute speaker'}
+              title={voice.speakerOn?'Mute speaker':'Unmute speaker'}
+              data-muted={!voice.speakerOn}
+              onClick={voice.toggleSpeaker}>
+              {voice.speakerOn?<Volume2 size={20}/>:<VolumeX size={20}/>}
+            </button>
+            <button type="button"
+              aria-label={!voice.active?'Start microphone':voice.micOn?'Mute microphone':'Unmute microphone'}
+              title={!voice.active?'Tap mic to speak':voice.micOn?'Mute microphone':'Unmute microphone'}
+              data-active={voice.active&&voice.micOn}
+              data-muted={voice.active&&!voice.micOn}
+              disabled={opening}
+              onClick={handleLiveMicClick}>
+              {voice.active&&!voice.micOn?<MicOff size={20}/>:<Mic size={20}/>}
+            </button>
+            <button type="button"
+              className="zeni-hangup"
+              aria-label="End call"
+              title="End call"
+              onClick={handleEndCall}>
+              <PhoneOff size={20}/>
+            </button>
+          </div>
         </div>
       </div>:<>
         <div className="zeni-chat-avatar-banner">
-          <AssistantAvatar mood={avatarMood} gesture={avatarGesture} mouthLevelRef={activeMouthRef} compact statusLabel={avatarMood}/>
+          <AssistantAvatar mood={avatarMood} gesture={avatarGesture} mouthLevelRef={activeMouthRef} visemeRef={activeVisemeRef} compact statusLabel={avatarMood}/>
           <div className="zeni-chat-avatar-meta">
             <span className="zeni-avatar-badge">{avatarMood==='speaking'?'Speaking':avatarMood==='thinking'?'Thinking':avatarMood==='listening'?'Listening':'Ready'}</span>
-            <small>{isDemoSpeaking&&activeDemoTurn?activeDemoTurn.demo?.label:'Lip-sync & gesture avatar'}</small>
+            <small>Ask about warehouses, pricing &amp; orders</small>
           </div>
         </div>
-        {showDemos&&demoList}
         <div className="zeni-transcript">
           <div className="chat-body" aria-live="polite">
-            {!history.length&&<p className="assistant-message">{greetLocale==='en-IN'&&config.chatGreeting||assistantGreeting(config.name,greetLocale)}</p>}
+            {!history.length&&<div className="zeni-msg-row">
+              <AssistantMiniAvatar speaking={false} listening={false}/>
+              <p className="assistant-message">{greetLocale==='en-IN'&&config.chatGreeting||assistantGreeting(config.name,greetLocale)}</p>
+            </div>}
             {!history.length&&<div className="suggestions">{config.suggestions.map(question=><button type="button" key={question} onClick={()=>send(question)}>{question}</button>)}</div>}
             {history.map((row,index)=>{
               const turnId=row.id??`turn-${index}`;
-              const isPlayingThis=demoPlayer.activeId===turnId&&demoPlayer.status==='playing';
-              const isPausedThis=demoPlayer.activeId===turnId&&demoPlayer.status==='paused';
-              const rowDemo=row.demo;
               return <div className="chat-turn" key={turnId}>
                 <p className="visitor-message">{row.message}</p>
-                <div className={'assistant-message'+(rowDemo?' is-demo-message':'')} lang={row.locale}>
-                  {rowDemo&&<div className="zeni-demo-msg-head">
-                    <span className="zeni-demo-badge">Voice Demo</span>
-                    <span className="zeni-demo-lang">{rowDemo.languageTag}</span>
-                  </div>}
-                  <p>{row.answer}</p>
-                  {rowDemo&&<div className="zeni-demo-msg-controls" role="group" aria-label="Voice demo playback controls">
-                    <button type="button" onClick={()=>demoPlayer.togglePause({id:turnId,text:row.answer,locale:row.locale,audioSrc:rowDemo.audioSrc,gestureCue:rowDemo.gestureCue})}>
-                      {isPlayingThis?<><Pause size={12}/> Pause</>:isPausedThis?<><Play size={12}/> Resume</>:<><Play size={12}/> Play</>}
-                    </button>
-                    <button type="button" onClick={()=>void demoPlayer.play({id:turnId,text:row.answer,locale:row.locale,audioSrc:rowDemo.audioSrc,gestureCue:rowDemo.gestureCue})}>
-                      <RotateCcw size={12}/> Replay
-                    </button>
-                  </div>}
-                  {row.actions&&row.actions.length>0?<div className="zeni-briefing-actions">
-                    {row.actions.slice(0,2).map(act=><a key={act.href+act.label} className="button small secondary" href={act.href}>{act.label} <ArrowRight size={13}/></a>)}
-                  </div>:row.link&&<a className="text-link" href={row.link}>
-                    {actionLabels[row.action??'page']??actionLabels.page} <ArrowRight size={14}/></a>}
+                <div className="zeni-msg-row">
+                  <AssistantMiniAvatar speaking={isChatSpeaking&&chatSpeaker.activeId===turnId} listening={false}/>
+                  <div className="assistant-message" lang={row.locale}>
+                    <p>{row.answer}</p>
+                    {row.actions&&row.actions.length>0?<div className="zeni-briefing-actions">
+                      {row.actions.slice(0,2).map(act=><a key={act.href+act.label} className="button small secondary" href={act.href}>{act.label} <ArrowRight size={13}/></a>)}
+                    </div>:row.link&&<a className="text-link" href={row.link}>
+                      {actionLabels[row.action??'page']??actionLabels.page} <ArrowRight size={14}/></a>}
+                  </div>
                 </div>
               </div>;
             })}

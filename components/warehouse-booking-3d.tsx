@@ -507,10 +507,16 @@ function mountSoftware3DScene(opts:{
   const resizeObserver=new ResizeObserver(()=>{dirty=true;});
   resizeObserver.observe(container);
 
+  const reduceMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;
   let raf=0;
   const tick=(now:number)=>{
     raf=requestAnimationFrame(tick);
-    if(dirty||goal||selectedRef.current.length||!mini)renderFrame(now);
+    if(document.hidden)return;
+    const shouldAnimate=!reduceMotion&&(!mini&&(dirty||goal||selectedRef.current.length>0));
+    if(dirty||goal||shouldAnimate){
+      renderFrame(now);
+      dirty=false;
+    }
   };
   raf=requestAnimationFrame(tick);
 
@@ -1219,10 +1225,16 @@ export function WarehouseBooking3D({
       setHovered(null);
     };
 
+    const onContextLost=(event:Event)=>{
+      event.preventDefault();
+      cancelAnimationFrame(rafId);
+      setAnnouncement('3D GPU context lost — falling back cleanly.');
+    };
     renderer.domElement.addEventListener('pointermove',onPointerMove);
     renderer.domElement.addEventListener('pointerdown',onPointerDown);
     renderer.domElement.addEventListener('pointerup',onPointerUp);
     renderer.domElement.addEventListener('pointerleave',onPointerLeave);
+    renderer.domElement.addEventListener('webglcontextlost',onContextLost);
 
     sceneApiRef.current={
       focusUnit(code:string){
@@ -1321,6 +1333,7 @@ export function WarehouseBooking3D({
       renderer.domElement.removeEventListener('pointerdown',onPointerDown);
       renderer.domElement.removeEventListener('pointerup',onPointerUp);
       renderer.domElement.removeEventListener('pointerleave',onPointerLeave);
+      renderer.domElement.removeEventListener('webglcontextlost',onContextLost);
       controls.dispose();
       for(const g of disposables.geometries)g.dispose();
       for(const m of disposables.materials)m.dispose();

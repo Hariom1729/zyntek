@@ -51,18 +51,69 @@ export function useLiveSpaces(warehouse:string,start:string,end:string,initial?:
     const controller=new AbortController();
     setPending(true);setError('');setConnection('Connecting');
     let source:EventSource|undefined;
+    let reconnectTimer:ReturnType<typeof setTimeout>|undefined;
+    let pollTimer:ReturnType<typeof setInterval>|undefined;
+    let attempt=0;
+
+    const clearTimers=()=>{
+      if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=undefined;}
+      if(pollTimer){clearInterval(pollTimer);pollTimer=undefined;}
+    };
+
+    const connect=()=>{
+      if(controller.signal.aborted)return;
+      source?.close();
+      const es=new EventSource('/api/warehouses/'+pathname('stream'));
+      source=es;
+      es.onopen=()=>{
+        if(controller.signal.aborted)return;
+        attempt=0;
+        setConnection('Live');
+        if(pollTimer){clearInterval(pollTimer);pollTimer=undefined;}
+      };
+      es.addEventListener('availability',message=>{
+        if(controller.signal.aborted)return;
+        try{
+          const next=JSON.parse(message.data) as Snapshot;
+          attempt=0;
+          setSnapshot(next);setPending(false);setConnection('Live');
+          if(pollTimer){clearInterval(pollTimer);pollTimer=undefined;}
+        }catch{}
+      });
+      es.onerror=()=>{
+        if(controller.signal.aborted)return;
+        setConnection('Reconnecting');
+        if(es.readyState===EventSource.CLOSED||attempt>=1){
+          es.close();
+          if(!pollTimer){
+            pollTimer=setInterval(()=>{
+              if(controller.signal.aborted)return;
+              void spaceGet<Snapshot>(pathname('availability'),controller.signal)
+                .then(next=>{if(!controller.signal.aborted)setSnapshot(next);})
+                .catch(()=>{});
+            },10000);
+          }
+          if(!reconnectTimer){
+            const delay=Math.min(15000,1500*Math.pow(2,attempt));
+            attempt++;
+            reconnectTimer=setTimeout(()=>{
+              reconnectTimer=undefined;
+              connect();
+            },delay);
+          }
+        } else {
+          attempt++;
+        }
+      };
+    };
+
     spaceGet<Snapshot>(pathname('availability'),controller.signal).then(value=>{
       if(controller.signal.aborted)return;
       setSnapshot(value);setPending(false);
-      source=new EventSource('/api/warehouses/'+pathname('stream'));
-      source.onopen=()=>setConnection('Live');
-      source.addEventListener('availability',message=>{
-        const next=JSON.parse(message.data) as Snapshot;
-        setSnapshot(next);setPending(false);setConnection('Live');
-      });
-      source.onerror=()=>setConnection('Reconnecting');
-    }).catch(error=>{if(!controller.signal.aborted){setError(error.message);setPending(false);setConnection('Unavailable');}});
-    return ()=>{controller.abort();source?.close();};
+      connect();
+    }).catch(err=>{if(!controller.signal.aborted){setError(err.message);setPending(false);setConnection('Unavailable');}});
+
+    return ()=>{controller.abort();clearTimers();source?.close();};
   },[warehouse,start,end,admin]);
   async function refresh(){if(start&&end&&end>start)setSnapshot(await spaceGet<Snapshot>(pathname('availability')));}
   return {snapshot,pending,connection,error,refresh};

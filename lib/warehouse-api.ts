@@ -45,6 +45,7 @@ export async function warehouseStream(req:Request,warehouse:string,start:string,
       };
       req.signal.addEventListener('abort',stop,{once:true});
       if(req.signal.aborted){stop();return;}
+      controller.enqueue(encoder.encode('retry: 3000\n\n'));
       send(first);
       async function tick() {
         if(closed)return;

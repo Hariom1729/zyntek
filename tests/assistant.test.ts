@@ -5,7 +5,7 @@ import {db,save} from '../lib/db';
 import {dayInIndia,legacyCapacity} from '../lib/commerce';
 import {emptyLayout,newPosition,asDate} from '../lib/space-shared';
 import {assistantSpeech,assistantVoiceSession,signedSpeech,verifySpeech} from '../lib/assistant-speech';
-import {amplitudeToViseme,gestureForText,vocalBandEnergy,VOICE_DEMOS} from '../lib/assistant-demos';
+import {amplitudeToViseme,createSpeechLipSync,gestureForText,vocalBandEnergy,VOICE_DEMOS,wordToVisemeFrames} from '../lib/assistant-demos';
 import {mappedAvailability} from '../lib/warehouse-spaces';
 import {playAssistantAudio} from '../components/assistant-audio';
 import {requestAssistantCompletion} from '../lib/api';
@@ -251,6 +251,36 @@ test('voice demos, vocal band FFT sampling and viseme mapping stay consistent',(
   assert.equal(gestureForText('18% GST and deposit pricing'),'pricing');
   assert.equal(gestureForText('Available pallet racks in Bangalore'),'warehouse');
   assert.equal(gestureForText('Namaste and welcome to ZYNTEK'),'wave');
+});
+
+test('phoneme and boundary lip-sync stays closed until start, tracks spoken vowels, pauses between words, and stops immediately on end',()=>{
+  const framesBook=wordToVisemeFrames('book');
+  assert.equal(framesBook[0]?.viseme,'closed');
+  assert.equal(framesBook.some(f=>f.viseme==='round'),true);
+
+  const framesPark=wordToVisemeFrames('park');
+  assert.equal(framesPark.some(f=>f.viseme==='wide'),true);
+
+  const sync=createSpeechLipSync('Book bay, now.');
+  assert.deepEqual(sync.sample(0),{level:0,viseme:'closed'});
+  sync.onStart(100);
+  sync.onBoundary(0,4,100); // 'Book'
+  const bStart=sync.sample(110);
+  assert.equal(bStart.viseme,'closed');
+  const bMid=sync.sample(175);
+  assert.equal(bMid.viseme,'round');
+  assert.ok(bMid.level>0.4);
+  // After active word finishes, mouth returns to closed rest gap before next word
+  assert.deepEqual(sync.sample(500),{level:0,viseme:'closed'});
+
+  // Immediately closes on pause and on end
+  sync.onBoundary(5,3,600);
+  assert.ok(sync.sample(660).level>0);
+  sync.onPause();
+  assert.deepEqual(sync.sample(670),{level:0,viseme:'closed'});
+  sync.onResume(700);
+  sync.onEnd();
+  assert.deepEqual(sync.sample(710),{level:0,viseme:'closed'});
 });
 
 test('chat routes fallback open-ended questions through configurable OPENAI_BASE_URL',async()=>{

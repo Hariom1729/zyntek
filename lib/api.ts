@@ -67,13 +67,27 @@ async function rawBody(req:Request,limit:number) {
   return Buffer.concat(chunks).toString();
 }
 function origin(req:Request) {
-  const expected=new URL(process.env.APP_URL??req.url).origin;
-  if(req.headers.get('origin')!==expected) throw new Problem('Unrecognised request origin.',403);
+  const expected=new URL(process.env.APP_URL??req.url);
+  const actual=req.headers.get('origin');
+  if(!actual)throw new Problem('Unrecognised request origin.',403);
+  if(actual===expected.origin)return;
+  try{
+    const act=new URL(actual);
+    const loop=(h:string)=>h==='localhost'||h==='127.0.0.1';
+    if(loop(expected.hostname)&&loop(act.hostname)&&act.protocol===expected.protocol&&act.port===expected.port)return;
+  }catch{}
+  throw new Problem('Unrecognised request origin.',403);
+}
+function isConflictError(error:unknown) {
+  const code=typeof error==='object'&&error&&'code' in error?String((error as {code?:unknown}).code):'';
+  const msg=error instanceof Error?error.message:String(error??'');
+  return code==='P2002'||code==='P2034'||/23P01|StorageAllocation_warehouse_position_daterange_excl|exclusion constraint|unique constraint/i.test(msg);
 }
 function failure(error:unknown) {
   if(error instanceof Problem) return response({error:error.message},error.status);
   if(error instanceof z.ZodError) return response({error:error.issues.map(issue=>[issue.path.join('.'),issue.message].filter(Boolean).join(' — ')).join('. ')},422);
   if(error instanceof SyntaxError) return response({error:'Invalid request JSON.'},400);
+  if(isConflictError(error)) return response({error:'This storage slot or resource was just claimed by another request. Please refresh and try again.'},409);
   console.error(error);
   return response({error:'Something went wrong. Please try again.'},500);
 }

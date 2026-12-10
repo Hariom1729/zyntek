@@ -1,12 +1,12 @@
 'use client';
 
 import {useEffect,useId,useMemo,useState,type FormEvent} from 'react';
-import {AnimatePresence,motion,useReducedMotion} from 'framer-motion';
+import {AnimatePresence,motion} from 'framer-motion';
 import {ArrowUpRight,CheckCircle2,Clock3,MapPin,Navigation,PackageCheck,ShieldCheck,Warehouse} from 'lucide-react';
 import Link from 'next/link';
 import {mergeNetworkHubs,resolvePinCodeReach,type FacilitySummary} from '@/lib/storefront-tools';
 import {AnimatedCard,AnimatedCardGrid} from './animated-card';
-import {MaskedHeadline,RollingNumber,ScrollScaleFrame} from './motion-primitives';
+import {MaskedHeadline,RollingNumber,ScrollScaleFrame,useSafeReducedMotion} from './motion-primitives';
 
 function addDaysUtc(days:number) {
   const dt=new Date(Date.now()+days*86400_000);
@@ -31,7 +31,7 @@ export function HubNetworkMap({
   const [availabilityMap,setAvailabilityMap]=useState<Record<string,LiveAvailabilityState>>({});
   const [pinInput,setPinInput]=useState('834001');
   const [checkedPin,setCheckedPin]=useState('834001');
-  const reduce=useReducedMotion();
+  const reduce=useSafeReducedMotion();
   const headingId=useId();
   const pinInputId=useId();
 

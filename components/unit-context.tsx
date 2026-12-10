@@ -7,7 +7,8 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import {motion,useReducedMotion} from 'framer-motion';
+import {motion} from 'framer-motion';
+import {useSafeReducedMotion} from './motion-primitives';
 import {
   SPACE_UNIT_STORAGE_KEY,
   spaceDisplayUnitLabels,
@@ -88,7 +89,7 @@ export function SpaceUnitSwitcher({
   label?:string;
 }) {
   const {unit,setUnit}=useSpaceUnit();
-  const reduce=useReducedMotion();
+  const reduce=useSafeReducedMotion();
 
   return <div className={'sf-unit-switcher-wrap'+(compact?' is-compact':'')}>
     {label&&<span className="sf-unit-switcher-label">{label}</span>}

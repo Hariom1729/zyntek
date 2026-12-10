@@ -446,8 +446,8 @@ export function CartAdd({product,variants=[],minimum=1,service=false,basePrice,d
   const reduce=useReducedMotion();
   const activeVariant=variants.find(v=>v.key===variant);
   return <div className={'cart-add'+(detail?' catalogue-purchase':'')}>{!!variants.length&&<label>Variant<select value={variant} onChange={e=>{setVariant(e.target.value);setAdded(false);onVariantChange?.(e.target.value);}}>{variants.map(v=><option key={v.key} value={v.key} disabled={!v.stock}>{v.title}{!v.stock?' (out of stock)':''}</option>)}</select></label>}
-    {detail&&basePrice!=null&&<motion.strong className="variant-price" key={variant} initial={false} animate={reduce?undefined:{opacity:[.58,1],y:[3,0]}} transition={{duration:.22}}>{money((activeVariant?.price??basePrice)*100)}</motion.strong>}
-    {detail&&activeVariant&&<span key={variant} className="variant-availability" role="status">{activeVariant.stock>=minimum?'In stock':'Unavailable in the minimum quantity'}</span>}
+    {detail&&basePrice!=null&&<motion.strong className="variant-price tabular-nums" initial={false} animate={reduce?undefined:{opacity:[.58,1],y:[3,0]}} transition={{duration:.22}}>{money((activeVariant?.price??basePrice)*100)}</motion.strong>}
+    {detail&&activeVariant&&<span className="variant-availability" role="status">{activeVariant.stock>=minimum?'In stock':'Unavailable in the minimum quantity'}</span>}
     <button type="button" className="button small" disabled={!!variants.length&&(activeVariant?.stock??0)<minimum} onClick={()=>{
       const cart=getCart(),item=cart.find(row=>row.product===product&&!!row.service===service&&row.variant===(variant||undefined));
       if(item&&!service) item.quantity+=minimum;else if(!item) cart.push({product,variant:variant||undefined,service,quantity:minimum});

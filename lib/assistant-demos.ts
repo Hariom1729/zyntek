@@ -96,3 +96,266 @@ export function gestureForText(text:string):DemoGestureCue {
   if(/hello|hi\b|welcome|namaste|bilkul|hey/.test(lower))return 'wave';
   return 'explain';
 }
+
+export type VisemeFrame={
+  viseme:MouthViseme;
+  energy:number;
+  weight:number;
+};
+
+const OPEN_VOWELS=new Set(['a','\u093E','\u0905','\u0906','\u0910']);
+const ROUND_VOWELS=new Set(['o','u','w','\u094B','\u094C','\u0941','\u0942','\u0909','\u090A','\u0913','\u0914']);
+const FRONT_VOWELS=new Set(['e','i','y','\u0947','\u0948','\u093F','\u0940','\u0907','\u0908','\u090F']);
+const BILABIALS=new Set(['p','b','m','\u092A','\u092B','\u092C','\u092D','\u092E']);
+const DIGRAPHS:Record<string,VisemeFrame>={
+  aa:{viseme:'wide',energy:0.9,weight:1.3},
+  ah:{viseme:'wide',energy:0.88,weight:1.3},
+  oo:{viseme:'round',energy:0.75,weight:1.25},
+  ou:{viseme:'round',energy:0.72,weight:1.2},
+  ow:{viseme:'round',energy:0.72,weight:1.2},
+  ee:{viseme:'medium',energy:0.6,weight:1.1},
+  ea:{viseme:'medium',energy:0.62,weight:1.1},
+  ai:{viseme:'wide',energy:0.82,weight:1.2},
+  ay:{viseme:'medium',energy:0.62,weight:1.1},
+  ph:{viseme:'closed',energy:0.04,weight:0.55},
+  bh:{viseme:'closed',energy:0.04,weight:0.55},
+};
+
+/**
+ * Tokenizes a spoken word (English or Hindi/Hinglish) into realistic syllable-level viseme frames.
+ */
+export function wordToVisemeFrames(word:string):VisemeFrame[] {
+  const clean=word.trim().toLowerCase().replace(/^[^a-z0-9\u0900-\u097f]+|[^a-z0-9\u0900-\u097f]+$/gi,'');
+  if(!clean)return [];
+  const raw:VisemeFrame[]=[];
+  let hasOpen=false;
+
+  for(let i=0;i<clean.length;i++){
+    const two=clean.slice(i,i+2);
+    if(DIGRAPHS[two]){
+      const frame={...DIGRAPHS[two]};
+      if(frame.viseme!=='closed'&&frame.viseme!=='small')hasOpen=true;
+      raw.push(frame);
+      i++;
+      continue;
+    }
+    const ch=clean[i];
+    if(BILABIALS.has(ch)){
+      raw.push({viseme:'closed',energy:0.04,weight:0.55});
+    }else if(OPEN_VOWELS.has(ch)){
+      hasOpen=true;
+      raw.push({viseme:'wide',energy:0.88,weight:1.3});
+    }else if(ROUND_VOWELS.has(ch)){
+      hasOpen=true;
+      raw.push({viseme:'round',energy:0.72,weight:1.2});
+    }else if(FRONT_VOWELS.has(ch)){
+      hasOpen=true;
+      raw.push({viseme:'medium',energy:0.58,weight:1.1});
+    }else if(/[0-9]/.test(ch)){
+      hasOpen=true;
+      raw.push({viseme:'medium',energy:0.55,weight:1.0});
+    }else{
+      raw.push({viseme:'small',energy:0.24,weight:0.65});
+    }
+  }
+
+  if(!hasOpen){
+    raw.push({viseme:'small',energy:0.32,weight:0.9});
+  }
+
+  const collapsed:VisemeFrame[]=[];
+  for(const frame of raw){
+    const prev=collapsed[collapsed.length-1];
+    if(prev&&prev.viseme===frame.viseme){
+      prev.weight=Math.min(2.2,prev.weight+frame.weight*0.45);
+      prev.energy=Math.max(prev.energy,frame.energy);
+    }else{
+      collapsed.push({...frame});
+    }
+  }
+  return collapsed;
+}
+
+type WordSchedule={
+  startedAt:number;
+  durationMs:number;
+  pauseAfterMs:number;
+  frames:VisemeFrame[];
+};
+
+function pauseForTrailingPunctuation(trail:string):number {
+  if(/[.?!\u0964]/.test(trail))return 320;
+  if(/[,;:\u2014]/.test(trail))return 190;
+  return 0;
+}
+
+function tokenizeWordsForFallback(text:string):Array<{word:string;frames:VisemeFrame[];durationMs:number;pauseAfterMs:number}> {
+  const matches=text.matchAll(/([^\s.,!?;:\u0964\u2014]+)([.,!?;:\u0964\u2014]*)/g);
+  const out:Array<{word:string;frames:VisemeFrame[];durationMs:number;pauseAfterMs:number}>=[];
+  for(const m of matches){
+    const word=m[1]??'';
+    const trail=m[2]??'';
+    const frames=wordToVisemeFrames(word);
+    if(!frames.length)continue;
+    const totalWeight=frames.reduce((s,f)=>s+f.weight,0);
+    const durationMs=Math.min(460,Math.max(150,Math.round(totalWeight*95)));
+    const pauseAfterMs=pauseForTrailingPunctuation(trail);
+    out.push({word,frames,durationMs,pauseAfterMs});
+  }
+  return out;
+}
+
+function sampleWordFrames(frames:VisemeFrame[],progress:number):{level:number;viseme:MouthViseme} {
+  if(!frames.length)return {level:0,viseme:'closed'};
+  const clamped=Math.max(0,Math.min(0.9999,progress));
+  const totalWeight=frames.reduce((s,f)=>s+f.weight,0);
+  let target=clamped*totalWeight;
+  for(const frame of frames){
+    if(target<=frame.weight){
+      const localProgress=target/Math.max(0.01,frame.weight);
+      // Natural intra-phoneme attack and smooth release
+      const envelope=0.55+0.45*Math.sin(localProgress*Math.PI);
+      const level=Math.max(0,Math.min(1,frame.energy*envelope));
+      return {level,viseme:frame.viseme};
+    }
+    target-=frame.weight;
+  }
+  const last=frames[frames.length-1];
+  return {level:last.energy*0.7,viseme:last.viseme};
+}
+
+export type SpeechLipSyncController={
+  onStart:(now?:number)=>void;
+  onBoundary:(charIndex:number,charLength?:number,now?:number)=>void;
+  onPause:()=>void;
+  onResume:(now?:number)=>void;
+  onEnd:()=>void;
+  sample:(now?:number)=>{level:number;viseme:MouthViseme};
+};
+
+/**
+ * Pure timing controller aligning mouth visemes to SpeechSynthesis lifecycle events
+ * (`onstart` -> `onboundary` word boundaries -> punctuation pauses -> immediate close on `onend`).
+ */
+export function createSpeechLipSync(text:string):SpeechLipSyncController {
+  let started=false;
+  let paused=false;
+  let ended=false;
+  let boundaryDriven=false;
+  let startedAt=0;
+  let pausedAt=0;
+  let lastBoundaryAt=0;
+  let avgWordMs=280;
+  let active:WordSchedule|null=null;
+
+  const fallbackTokens=tokenizeWordsForFallback(text);
+
+  function extractWordAt(charIndex:number,charLength?:number):{word:string;pauseAfterMs:number} {
+    const safeIdx=Math.max(0,Math.min(text.length,charIndex));
+    if(charLength&&charLength>0){
+      const slice=text.slice(safeIdx,Math.min(text.length,safeIdx+charLength));
+      const trail=text.slice(safeIdx+charLength,safeIdx+charLength+3);
+      return {word:slice,pauseAfterMs:pauseForTrailingPunctuation(trail)};
+    }
+    const rest=text.slice(safeIdx);
+    const match=rest.match(/^([^\s.,!?;:\u0964\u2014]+)([.,!?;:\u0964\u2014]*)/);
+    if(match){
+      return {word:match[1],pauseAfterMs:pauseForTrailingPunctuation(match[2]??'')};
+    }
+    return {word:'',pauseAfterMs:0};
+  }
+
+  return {
+    onStart(now=performance.now()){
+      started=true;
+      paused=false;
+      ended=false;
+      startedAt=now;
+      pausedAt=0;
+    },
+    onBoundary(charIndex:number,charLength?:number,now=performance.now()){
+      if(ended)return;
+      if(!started){
+        started=true;
+        startedAt=now;
+      }
+      boundaryDriven=true;
+      if(lastBoundaryAt>0){
+        const delta=now-lastBoundaryAt;
+        if(delta>=80&&delta<=1200){
+          const clampedDelta=Math.max(130,Math.min(520,delta));
+          avgWordMs=avgWordMs*0.65+clampedDelta*0.35;
+        }
+      }
+      lastBoundaryAt=now;
+      const {word,pauseAfterMs}=extractWordAt(charIndex,charLength);
+      const frames=wordToVisemeFrames(word);
+      if(!frames.length){
+        active=null;
+        return;
+      }
+      const totalWeight=frames.reduce((s,f)=>s+f.weight,0);
+      const weightedDuration=Math.round(Math.min(460,Math.max(150,avgWordMs*(0.55+totalWeight*0.18))));
+      active={
+        startedAt:now,
+        durationMs:weightedDuration,
+        pauseAfterMs,
+        frames,
+      };
+    },
+    onPause(){
+      if(paused||ended)return;
+      paused=true;
+      pausedAt=performance.now();
+    },
+    onResume(now=performance.now()){
+      if(!paused||ended)return;
+      const shift=pausedAt?Math.max(0,now-pausedAt):0;
+      paused=false;
+      pausedAt=0;
+      startedAt+=shift;
+      if(lastBoundaryAt)lastBoundaryAt+=shift;
+      if(active)active.startedAt+=shift;
+    },
+    onEnd(){
+      ended=true;
+      paused=false;
+      active=null;
+    },
+    sample(now=performance.now()){
+      if(!started||paused||ended)return {level:0,viseme:'closed'};
+
+      if(boundaryDriven){
+        if(!active)return {level:0,viseme:'closed'};
+        const elapsed=now-active.startedAt;
+        if(elapsed<0||elapsed>=active.durationMs){
+          return {level:0,viseme:'closed'};
+        }
+        return sampleWordFrames(active.frames,elapsed/active.durationMs);
+      }
+
+      const sinceStart=Math.max(0,now-startedAt);
+      if(!fallbackTokens.length)return {level:0,viseme:'closed'};
+
+      if(sinceStart<260){
+        const first=fallbackTokens[0];
+        if(sinceStart>=first.durationMs)return {level:0,viseme:'closed'};
+        return sampleWordFrames(first.frames,sinceStart/first.durationMs);
+      }
+
+      let cursor=0;
+      for(const token of fallbackTokens){
+        const stepGap=65+token.pauseAfterMs;
+        if(sinceStart<cursor+token.durationMs){
+          return sampleWordFrames(token.frames,(sinceStart-cursor)/token.durationMs);
+        }
+        cursor+=token.durationMs;
+        if(sinceStart<cursor+stepGap){
+          return {level:0,viseme:'closed'};
+        }
+        cursor+=stepGap;
+      }
+      return {level:0,viseme:'closed'};
+    },
+  };
+}

@@ -255,7 +255,15 @@ export async function createSpaceHold(warehouse:string,owner:string,raw:unknown,
       ?await client.warehouseSpaceHold.update({where:{id:hold.id},data:{selection,start,end,...(workspaceId&&!hold.workspaceId?{workspaceId}:{})}})
       :await client.warehouseSpaceHold.create({data:{warehouse,ownerId:owner,workspaceId,start,end,expiresAt,state:'held',selection}});
     await client.storageAllocation.deleteMany({where:{holdId:result.id}});
-    await client.storageAllocation.createMany({data:units.map(unit=>({warehouse,position:unit.code,start,end,kind:'hold',holdId:result.id,ownerId:owner,workspaceId}))});
+    try {
+      await client.storageAllocation.createMany({data:units.map(unit=>({warehouse,position:unit.code,start,end,kind:'hold',holdId:result.id,ownerId:owner,workspaceId}))});
+    } catch(err:unknown) {
+      const code=typeof err==='object'&&err&&'code' in err?String((err as {code?:unknown}).code):'';
+      if(code==='P2002'||code==='23P01'||(err instanceof Error&&/StorageAllocation_warehouse_position_daterange_excl|23P01/i.test(err.message))){
+        throw new Problem('Another booking, hold or block already uses one of those positions. Choose another position or change the dates.',409);
+      }
+      throw err;
+    }
     if(!hold&&!facility.previewOnly)await notify(client,owner,'Warehouse positions held',result.id,'Your selected positions are held for ten minutes.');
     if(!hold)void trackUserEventServer(owner,'booking_started',{warehouse,positions:input.codes,start:input.start,end:input.end});
     return presentHold(result);
@@ -319,7 +327,7 @@ export async function priceSpaces(client:Store,facility:Row,design:Layout,input:
   if(!Number.isSafeInteger(amount)||amount<100||amount>500_000_000)throw new Problem('The configured quote is outside online checkout limits.');
   const storageTypes=[...new Set(units.map(unit=>unit.type))];
   return {lines:lines.map(({label,amount,tax})=>({label,amount,tax})),baseAmount,addonAmount,surchargeAmount,storageTypes,subtotal,discount,tax,total,amount,days,months,monthly,deposit:total-amount, size,units,
-    token:JSON.stringify([input.start,input.end,input.codes,input.category,review,subtotal,discount,tax,total,amount])};
+    token:JSON.stringify([input.start,input.end,input.codes,review,subtotal,discount,tax,total,amount])};
 }
 export async function availableReceiving(facility:Row,start:string,end:string,client:Store=db,excludeBooking?:string) {
   const slots=(await list('slot',client)).filter(slot=>active(slot)&&slot.facility===facility.key&&slot.date>=start&&slot.date<end&&!facility.blockedDates?.includes(slot.date)&&
@@ -340,6 +348,7 @@ export async function spaceReview(id:string,owner:string,raw:unknown) {
 }
 export async function prepareSpacePayment(id:string,owner:string,raw:unknown) {
   const data=z.object({review:reviewSchema,customer:bookerSchema,token:z.string().max(16000)}).parse(raw);
+  await expireSpaceHolds();
   return transaction(async client=>{
     await expireSpaceHolds(client);
     const hold=await ownedSpaceHold(id,owner,client);

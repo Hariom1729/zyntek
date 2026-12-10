@@ -1,7 +1,7 @@
 'use client';
 
 import {useId,useMemo,useState} from 'react';
-import {AnimatePresence,motion,useReducedMotion} from 'framer-motion';
+import {AnimatePresence,motion} from 'framer-motion';
 import {ArrowRight,ChevronDown,MessageCircle,Search,Sparkles,X} from 'lucide-react';
 import {
   dispatchAskZeni,
@@ -11,6 +11,7 @@ import {
   type FaqTopic,
 } from '@/lib/storefront-tools';
 import {AnimatedCard,AnimatedCardGrid} from './animated-card';
+import {useSafeReducedMotion} from './motion-primitives';
 
 type RawFaq={key?:string;title:string;answer:string};
 
@@ -18,7 +19,7 @@ export function SmartFaq({rows}:{rows:RawFaq[]}) {
   const [query,setQuery]=useState('');
   const [topic,setTopic]=useState<FaqTopic>('All');
   const [openKey,setOpenKey]=useState<string|null>(null);
-  const reduce=useReducedMotion();
+  const reduce=useSafeReducedMotion();
   const searchId=useId();
 
   const normalized=useMemo(()=>normalizeSmartFaqs(rows),[rows]);

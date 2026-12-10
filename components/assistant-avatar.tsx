@@ -1,13 +1,15 @@
 'use client';
 
 import {useEffect,useState,type RefObject} from 'react';
-import {motion,useReducedMotion} from 'framer-motion';
+import {motion} from 'framer-motion';
+import {useSafeReducedMotion} from './motion-primitives';
 import {amplitudeToViseme,type AvatarGesture,type AvatarMood,type MouthViseme} from '@/lib/assistant-demos';
 
 export type AssistantAvatarProps={
   mood:AvatarMood;
   gesture:AvatarGesture;
   mouthLevelRef:RefObject<number>;
+  visemeRef?:RefObject<MouthViseme|null>;
   compact?:boolean;
   statusLabel?:string;
 };
@@ -15,7 +17,7 @@ export type AssistantAvatarProps={
 const gestureSpring={type:'spring',stiffness:180,damping:20} as const;
 
 export function AssistantMiniAvatar({speaking,listening}:{speaking:boolean;listening:boolean}) {
-  const reduce=useReducedMotion();
+  const reduce=useSafeReducedMotion();
   return <span className={'zeni-mini-avatar'+(speaking?' is-speaking':listening?' is-listening':'')} aria-hidden="true">
     <svg viewBox="0 0 32 32" width="24" height="24" className="zeni-mini-svg">
       <circle cx="16" cy="16" r="14" className="zeni-mini-bg"/>
@@ -62,13 +64,13 @@ function VisemeMouth({viseme,energy}:{viseme:MouthViseme;energy:number}) {
   </g>;
 }
 
-export function AssistantAvatar({mood,gesture,mouthLevelRef,compact=false,statusLabel}:AssistantAvatarProps) {
-  const reduce=useReducedMotion();
+export function AssistantAvatar({mood,gesture,mouthLevelRef,visemeRef,compact=false,statusLabel}:AssistantAvatarProps) {
+  const reduce=useSafeReducedMotion();
   const [viseme,setViseme]=useState<MouthViseme>('closed');
   const [energy,setEnergy]=useState(0);
   const [blinking,setBlinking]=useState(false);
 
-  // Sample mouth energy at 60fps during speech for expressive 5-state viseme lip-sync
+  // Sample mouth visemes/amplitude at 60fps during speech for expressive 5-state lip-sync
   useEffect(()=>{
     if(mood!=='speaking'){
       setViseme('closed');
@@ -79,15 +81,16 @@ export function AssistantAvatar({mood,gesture,mouthLevelRef,compact=false,status
     const started=performance.now();
     const tick=(now:number)=>{
       const raw=Math.max(0,Math.min(1,mouthLevelRef.current??0));
+      const directViseme=visemeRef?.current??null;
       const phase=(now-started)/120;
-      const nextViseme=amplitudeToViseme(raw,phase);
-      setEnergy(prev=>Math.abs(prev-raw)>0.03?raw:prev);
+      const nextViseme:MouthViseme=directViseme??(raw<0.06?'closed':amplitudeToViseme(raw,phase));
+      setEnergy(prev=>Math.abs(prev-raw)>0.02?raw:prev);
       setViseme(prev=>prev===nextViseme?prev:nextViseme);
       raf=requestAnimationFrame(tick);
     };
     raf=requestAnimationFrame(tick);
     return ()=>cancelAnimationFrame(raf);
-  },[mood,mouthLevelRef]);
+  },[mood,mouthLevelRef,visemeRef]);
 
   // Natural randomized eye blinking every 3–5 seconds
   useEffect(()=>{

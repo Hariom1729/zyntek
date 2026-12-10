@@ -1,10 +1,10 @@
 'use client';
 
 import {useId,useMemo,useState} from 'react';
-import {motion,useReducedMotion} from 'framer-motion';
+import {motion} from 'framer-motion';
 import Link from 'next/link';
 import {ArrowUpRight} from 'lucide-react';
-import {CurtainImage,MaskedHeadline,RevealSection,RollingNumber,ScrollScaleFrame,SpotlightCard,SpotlightCardGroup} from './motion-primitives';
+import {CurtainImage,MaskedHeadline,RevealSection,RollingNumber,ScrollScaleFrame,SpotlightCard,SpotlightCardGroup,useSafeReducedMotion} from './motion-primitives';
 import {
   BRAND_CASE_STUDIES,
   CASE_STUDY_FILTERS,
@@ -13,7 +13,7 @@ import {
 
 export function ImpactWall({limit}:{limit?:number}) {
   const [filter,setFilter]=useState<CaseStudyPlatform>('All');
-  const reduce=useReducedMotion();
+  const reduce=useSafeReducedMotion();
   const headingId=useId();
 
   const items=useMemo(()=>{

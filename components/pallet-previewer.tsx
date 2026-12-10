@@ -94,7 +94,17 @@ function PalletStackCanvas({result}:{result:PalletStackResult}) {
     const scene=new THREE.Scene();
     const camera=new THREE.PerspectiveCamera(42,Math.max(1,container.clientWidth)/Math.max(1,container.clientHeight),0.1,40);
 
-    const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:'low-power'});
+    let renderer:THREE.WebGLRenderer;
+    try{
+      renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:'low-power'});
+    }catch{
+      try{
+        renderer=new THREE.WebGLRenderer({antialias:false,alpha:true});
+      }catch{
+        setWebglReady(false);
+        return;
+      }
+    }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
     renderer.setSize(container.clientWidth,container.clientHeight);
     renderer.outputColorSpace=THREE.SRGBColorSpace;
@@ -131,6 +141,7 @@ function PalletStackCanvas({result}:{result:PalletStackResult}) {
     const instances=generateStackedBoxPositions(result,480);
     let boxGeo:THREE.BoxGeometry|null=null;
     let boxMat:THREE.MeshStandardMaterial|null=null;
+    let instancedMesh:THREE.InstancedMesh|null=null;
 
     if(instances.length>0) {
       const bL=result.boxFootprintMm.length*0.001-0.008;
@@ -139,6 +150,7 @@ function PalletStackCanvas({result}:{result:PalletStackResult}) {
       boxGeo=new THREE.BoxGeometry(Math.max(0.02,bL),Math.max(0.02,bH),Math.max(0.02,bW));
       boxMat=new THREE.MeshStandardMaterial({color:0xd8b48a,roughness:0.68,metalness:0.04});
       const instanced=new THREE.InstancedMesh(boxGeo,boxMat,instances.length);
+      instancedMesh=instanced;
       const dummy=new THREE.Object3D();
       const tint=new THREE.Color();
       instances.forEach((pos,idx)=>{
@@ -187,9 +199,14 @@ function PalletStackCanvas({result}:{result:PalletStackResult}) {
     };
     const onPointerUp=()=>{dragging=false;};
 
+    const onContextLost=(event:Event)=>{
+      event.preventDefault();
+      setWebglReady(false);
+    };
     const dom=renderer.domElement;
     dom.style.touchAction='none';
     dom.addEventListener('pointerdown',onPointerDown);
+    dom.addEventListener('webglcontextlost',onContextLost);
     window.addEventListener('pointermove',onPointerMove);
     window.addEventListener('pointerup',onPointerUp);
 
@@ -207,8 +224,10 @@ function PalletStackCanvas({result}:{result:PalletStackResult}) {
     return ()=>{
       observer.disconnect();
       dom.removeEventListener('pointerdown',onPointerDown);
+      dom.removeEventListener('webglcontextlost',onContextLost);
       window.removeEventListener('pointermove',onPointerMove);
       window.removeEventListener('pointerup',onPointerUp);
+      instancedMesh?.dispose();
       palletGeo.dispose();
       palletMat.dispose();
       runnerGeo.dispose();

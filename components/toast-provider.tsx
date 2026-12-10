@@ -1,6 +1,7 @@
 'use client';
 import {createContext,useCallback,useContext,useEffect,useState,type ReactNode} from 'react';
-import {AnimatePresence,motion,useReducedMotion} from 'framer-motion';
+import {AnimatePresence,motion} from 'framer-motion';
+import {useSafeReducedMotion} from './motion-primitives';
 import {AlertCircle,CheckCircle2,Info,X} from 'lucide-react';
 
 export type ToastPayload={
@@ -40,7 +41,7 @@ export function useToast() {
 
 export function ToastProvider({children}:{children:ReactNode}) {
   const [toasts,setToasts]=useState<ActiveToast[]>([]);
-  const reduce=useReducedMotion();
+  const reduce=useSafeReducedMotion();
 
   const dismissToast=useCallback((id:string)=>{
     setToasts(cur=>cur.filter(t=>t.id!==id));

@@ -2,7 +2,7 @@
 
 import {useEffect,useMemo,useState} from 'react';
 import Link from 'next/link';
-import {motion,useReducedMotion} from 'framer-motion';
+import {motion} from 'framer-motion';
 import {
   ArrowLeft,
   ArrowRight,
@@ -20,13 +20,13 @@ import {
   type PlaybookTopic,
   type SellerPlaybook,
 } from '@/lib/playbooks-data';
-import {CurtainImage,SpotlightCard,SpotlightCardGroup} from './motion-primitives';
+import {CurtainImage,SpotlightCard,SpotlightCardGroup,useSafeReducedMotion} from './motion-primitives';
 import {pushToast} from './toast-provider';
 
 export function BlogPlaybookIndex({playbooks}:{playbooks:SellerPlaybook[]}) {
   const [topic,setTopic]=useState<PlaybookTopic>('All');
   const [query,setQuery]=useState('');
-  const reduce=useReducedMotion();
+  const reduce=useSafeReducedMotion();
 
   const filtered=useMemo(()=>{
     const q=query.trim().toLowerCase();

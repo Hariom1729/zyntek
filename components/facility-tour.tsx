@@ -1,7 +1,7 @@
 'use client';
 
 import {useEffect,useId,useMemo,useState,type FormEvent} from 'react';
-import {AnimatePresence,motion,useReducedMotion} from 'framer-motion';
+import {AnimatePresence,motion} from 'framer-motion';
 import {
   Boxes,
   CalendarDays,
@@ -15,7 +15,7 @@ import {
   Truck,
 } from 'lucide-react';
 import {AnimatedCard} from './animated-card';
-import {RollingNumber} from './motion-primitives';
+import {RollingNumber,useSafeReducedMotion} from './motion-primitives';
 import {SpaceUnitSwitcher,useSpaceUnit} from './unit-context';
 import {convertBetweenSpaceUnits,indiaDate} from '@/lib/space-shared';
 import {pushToast} from './toast-provider';
@@ -201,7 +201,7 @@ export function FacilityTour({
   const [bookedRef,setBookedRef]=useState('');
 
   const {unit}=useSpaceUnit();
-  const reduce=useReducedMotion();
+  const reduce=useSafeReducedMotion();
   const headingId=useId();
 
   useEffect(()=>{

@@ -3,6 +3,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import type {SpeechRecognizer} from 'microsoft-cognitiveservices-speech-sdk';
 import {assistantGreeting,isVoiceLocale,type VoiceLocale,type VoicePreference} from '../lib/assistant-language';
+import {createSpeechLipSync,type MouthViseme} from '../lib/assistant-demos';
 import {playAssistantAudio,type Playback} from './assistant-audio';
 
 export type VoiceState='idle'|'requesting'|'connecting'|'listening'|'lookup'|'speaking'|'reconnecting'|'interrupted'|'ended';
@@ -60,7 +61,7 @@ export function useAssistantVoice(onMessage:(message:string,locale?:VoiceLocale)
   const [caption,setCaption]=useState(''),[error,setError]=useState('');
   const [speakerOn,setSpeaker]=useState(true),[micOn,setMic]=useState(true);
   const [active,setActive]=useState(false);
-  const session=useRef<Session|null>(null),mouth=useRef(0);
+  const session=useRef<Session|null>(null),mouth=useRef(0),viseme=useRef<MouthViseme|null>(null);
   const stateRef=useRef<VoiceState>('idle'),speaker=useRef(true),microphone=useRef(true);
   const onMessageRef=useRef(onMessage),onInterruptRef=useRef(onInterrupt);
   useEffect(()=>{onMessageRef.current=onMessage;onInterruptRef.current=onInterrupt;});
@@ -78,6 +79,7 @@ export function useAssistantVoice(onMessage:(message:string,locale?:VoiceLocale)
       try{window.speechSynthesis.cancel();}catch{}
     }
     mouth.current=0;
+    viseme.current=null;
   },[]);
 
   const end=useCallback(()=>{
@@ -101,16 +103,27 @@ export function useAssistantVoice(onMessage:(message:string,locale?:VoiceLocale)
     move('speaking');
     setCaption(reply.text);
 
+    const sync=createSpeechLipSync(reply.text);
+    mouth.current=0;
+    viseme.current='closed';
+
     const wordCount=Math.max(5,reply.text.trim().split(/\s+/).length);
-    const totalMs=Math.min(18000,Math.max(2400,wordCount*340));
+    const safetyCeilingMs=Math.max(12000,wordCount*950);
+    const fallbackMs=Math.max(2400,wordCount*360);
     const startedAt=performance.now();
-    let lastTick=startedAt,elapsed=0,spike=0.7;
+    let ttsStarted=false;
+    let fallbackMode=false;
+    let fallbackStartedAt=0;
+    let silenceSince=0;
 
     await new Promise<void>(resolve=>{
       let settled=false;
       const done=()=>{
         if(settled)return;
         settled=true;
+        sync.onEnd();
+        mouth.current=0;
+        viseme.current='closed';
         if(call.browserRaf)cancelAnimationFrame(call.browserRaf);
         call.browserRaf=undefined;
         resolve();
@@ -127,9 +140,39 @@ export function useAssistantVoice(onMessage:(message:string,locale?:VoiceLocale)
           const matched=voices.find(v=>v.lang.toLowerCase().startsWith(reply.locale.toLowerCase()))
             ??voices.find(v=>v.lang.toLowerCase().startsWith(reply.locale.slice(0,2)));
           if(matched)utterance.voice=matched;
-          utterance.onboundary=()=>{spike=0.92;};
+          utterance.onstart=()=>{
+            if(!valid())return;
+            ttsStarted=true;
+            sync.onStart(performance.now());
+          };
+          utterance.onboundary=(event)=>{
+            if(!valid())return;
+            const now=performance.now();
+            if(!ttsStarted){
+              ttsStarted=true;
+              sync.onStart(now);
+            }
+            sync.onBoundary(event.charIndex??0,event.charLength,now);
+          };
+          utterance.onpause=()=>{
+            sync.onPause();
+            mouth.current=0;
+            viseme.current='closed';
+          };
+          utterance.onresume=()=>{
+            sync.onResume(performance.now());
+          };
           utterance.onend=()=>{
-            if(performance.now()-startedAt>=1200)done();
+            if(ttsStarted){
+              mouth.current=0;
+              viseme.current='closed';
+              done();
+            }
+          };
+          utterance.onerror=()=>{
+            mouth.current=0;
+            viseme.current='closed';
+            if(ttsStarted)done();
           };
           window.speechSynthesis.speak(utterance);
         }catch{}
@@ -137,15 +180,32 @@ export function useAssistantVoice(onMessage:(message:string,locale?:VoiceLocale)
 
       const tick=(now:number)=>{
         if(!valid()){done();return;}
-        const dt=Math.min(60,Math.max(0,now-lastTick));
-        lastTick=now;
-        elapsed+=dt;
-        const syllabic=Math.abs(Math.sin(elapsed*0.011))*0.48+Math.abs(Math.sin(elapsed*0.023+0.9))*0.3;
-        const phrasePause=Math.sin(elapsed*0.0022)>-0.78?1:0.12;
-        spike=Math.max(0,spike-dt*0.0032);
-        const target=Math.min(1,Math.max(0,(syllabic*phrasePause)+spike*0.45));
-        mouth.current=mouth.current+(target-mouth.current)*0.48;
-        if(elapsed>=totalMs){done();return;}
+        const synth=typeof window!=='undefined'&&'speechSynthesis' in window?window.speechSynthesis:null;
+
+        if(!ttsStarted){
+          if(now-startedAt>650&&(!synth||(!synth.speaking&&!synth.pending))){
+            ttsStarted=true;
+            fallbackMode=true;
+            fallbackStartedAt=now;
+            sync.onStart(now);
+          }
+        } else {
+          const frame=sync.sample(now);
+          mouth.current=frame.level;
+          viseme.current=frame.viseme;
+
+          if(fallbackMode&&now-fallbackStartedAt>=fallbackMs){
+            done();return;
+          }
+          if(!fallbackMode&&now-startedAt>1200&&synth&&!synth.speaking&&!synth.pending){
+            if(!silenceSince)silenceSince=now;
+            if(now-silenceSince>=250){done();return;}
+          }else{
+            silenceSince=0;
+          }
+        }
+
+        if(now-startedAt>=safetyCeilingMs){done();return;}
         call.browserRaf=requestAnimationFrame(tick);
       };
       call.browserRaf=requestAnimationFrame(tick);
@@ -153,7 +213,7 @@ export function useAssistantVoice(onMessage:(message:string,locale?:VoiceLocale)
 
     if(valid()){
       call.output=undefined;call.replyText=undefined;
-      mouth.current=0;move('listening');setCaption('');
+      mouth.current=0;viseme.current=null;move('listening');setCaption('');
       if(microphone.current&&call.browserRec){
         try{call.browserRec.start();}catch{}
       }
@@ -183,6 +243,7 @@ export function useAssistantVoice(onMessage:(message:string,locale?:VoiceLocale)
       if(!valid())return;
       await call.audio.resume();
       if(!valid())return;
+      viseme.current=null;
       call.playback=playAssistantAudio(call.audio,audio,{
         signal:controller.signal,
         onPlaying:()=>{if(valid()){move('speaking');setCaption(reply.text);}},
@@ -409,6 +470,6 @@ export function useAssistantVoice(onMessage:(message:string,locale?:VoiceLocale)
     }
     if(!microphone.current&&stateRef.current==='listening')setCaption('');
   }
-  return {state,caption,error,setError,active,speakerOn,micOn,mouth,start,end,speak,checking,settle,toggleSpeaker,toggleMic,
+  return {state,caption,error,setError,active,speakerOn,micOn,mouth,viseme,start,end,speak,checking,settle,toggleSpeaker,toggleMic,
     isActive:()=>Boolean(session.current?.stream||session.current?.browserMode),speakerEnabled:()=>speaker.current};
 }

@@ -24,6 +24,18 @@ import {
 
 export const ZYNTEK_EASE=[0.22,1,0.36,1] as const;
 
+/**
+ * Hydration-safe wrapper around Framer Motion's `useReducedMotion`.
+ * Returns `false` on SSR and initial hydration pass so DOM structure and text nodes
+ * never diverge (`React #418`), then reflects the user's `prefers-reduced-motion` setting.
+ */
+export function useSafeReducedMotion():boolean {
+  const reduced=useReducedMotion();
+  const [mounted,setMounted]=useState(false);
+  useEffect(()=>{setMounted(true);},[]);
+  return mounted&&Boolean(reduced);
+}
+
 function useDesktopFinePointer() {
   const [fine,setFine]=useState(false);
   useEffect(()=>{
@@ -156,7 +168,7 @@ export function RevealSection({
   delay?:number;
 }) {
   const ref=useRef<HTMLDivElement>(null);
-  const reduce=useReducedMotion();
+  const reduce=useSafeReducedMotion();
   const revealed=useRevealInView(ref);
   if(reduce)return <div className={className}>{children}</div>;
   return <motion.div
@@ -179,7 +191,7 @@ export function StaggerGrid({
   className?:string;
 }&HTMLAttributes<HTMLDivElement>) {
   const ref=useRef<HTMLDivElement>(null);
-  const reduce=useReducedMotion();
+  const reduce=useSafeReducedMotion();
   const revealed=useRevealInView(ref);
   if(reduce)return <div className={className} {...rest}>{children}</div>;
   return <motion.div
@@ -201,7 +213,7 @@ export function StaggerItem({
   children:ReactNode;
   className?:string;
 }) {
-  const reduce=useReducedMotion();
+  const reduce=useSafeReducedMotion();
   if(reduce)return <div className={className}>{children}</div>;
   return <motion.div className={className} variants={itemVariants}>
     {children}
@@ -209,7 +221,7 @@ export function StaggerItem({
 }
 
 export function InteractiveSheenController() {
-  const reduce=useReducedMotion();
+  const reduce=useSafeReducedMotion();
   const fine=useDesktopFinePointer();
 
   useEffect(()=>{
@@ -279,7 +291,7 @@ export function CurtainImage({
   style?:CSSProperties;
 }&HTMLAttributes<HTMLDivElement>) {
   const frameRef=useRef<HTMLDivElement>(null);
-  const reduce=useReducedMotion();
+  const reduce=useSafeReducedMotion();
   const revealed=useRevealInView(frameRef,{immediate});
 
   if(reduce) {
@@ -349,7 +361,7 @@ export function SpotlightCardGroup({
   const groupRef=useRef<HTMLElement>(null);
   const frameRef=useRef(0);
   const pointerRef=useRef({x:0,y:0});
-  const reduce=useReducedMotion();
+  const reduce=useSafeReducedMotion();
   const fine=useDesktopFinePointer();
 
   const flushSpotlight=useCallback(()=>{
@@ -422,7 +434,7 @@ export function SpotlightCard({
   interactive?:boolean;
   layout?:boolean;
 }&HTMLAttributes<HTMLElement>) {
-  const reduce=useReducedMotion();
+  const reduce=useSafeReducedMotion();
   const fine=useDesktopFinePointer();
   const groupCtx=useContext(SpotlightGroupContext);
   const cardRef=useRef<HTMLElement>(null);
@@ -534,7 +546,7 @@ export function ScrollScaleFrame({
   variant?:'section'|'hero';
 }) {
   const ref=useRef<HTMLDivElement>(null);
-  const reduce=useReducedMotion();
+  const reduce=useSafeReducedMotion();
   const compact=useCompactViewport();
 
   const {scrollYProgress}=useScroll({
@@ -587,7 +599,7 @@ export function MaskedHeadline({
   immediate?:boolean;
 }) {
   const headlineRef=useRef<HTMLElement>(null);
-  const reduce=useReducedMotion();
+  const reduce=useSafeReducedMotion();
   const revealed=useRevealInView(headlineRef,{immediate});
   const Tag=as;
 
@@ -647,7 +659,7 @@ export function RollingNumber({
   className?:string;
 }) {
   const ref=useRef<HTMLSpanElement>(null);
-  const reduce=useReducedMotion();
+  const reduce=useSafeReducedMotion();
   const [mounted,setMounted]=useState(false);
   useEffect(()=>{setMounted(true);},[]);
 
@@ -706,7 +718,7 @@ export function MagneticButton({
   disabled?:boolean;
 }) {
   const ref=useRef<HTMLSpanElement>(null);
-  const reduce=useReducedMotion();
+  const reduce=useSafeReducedMotion();
   const fine=useDesktopFinePointer();
 
   const x=useMotionValue(0);
@@ -800,7 +812,7 @@ export function PlatformMarquee({
   label?:string;
   className?:string;
 }) {
-  const reduce=useReducedMotion();
+  const reduce=useSafeReducedMotion();
   const list=platforms.length?platforms:['Amazon','Flipkart','Meesho','Myntra','JioMart','All Online Platforms'];
 
   const renderTrack=(duplicate:boolean)=><ul

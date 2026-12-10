@@ -11,6 +11,10 @@
     "db:deploy": "prisma migrate deploy && node --env-file-if-exists=.env --import tsx scripts/seed.ts",
     "db:local": "node scripts/local-db.mjs",
     "test": "node --env-file-if-exists=.env --import tsx --test tests/*.test.ts",
+    "test:concurrency": "node --env-file-if-exists=.env --import tsx --test tests/concurrency.test.ts",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
+    "test:all": "npm test && npm run test:e2e",
     "typecheck": "tsc --noEmit",
     "owner:local": "node --env-file-if-exists=.env --import tsx scripts/local-owner.ts",
     "seed:warehouse-preview": "node --env-file-if-exists=.env --import tsx scripts/seed-space-preview.ts",
@@ -39,6 +43,7 @@
     "zod": "^4"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^22",
     "@types/qrcode": "^1.5.6",

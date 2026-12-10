@@ -10,9 +10,9 @@ import {
   type HTMLAttributes,
   type ReactNode,
 } from 'react';
+import {useSafeReducedMotion} from './motion-primitives';
 import {
   motion,
-  useReducedMotion,
   useScroll,
   useTransform,
   type Variants,
@@ -151,7 +151,7 @@ export function AnimatedCardGrid({
   disableParallax?:boolean;
   amount?:number;
 }&HTMLAttributes<HTMLElement>) {
-  const reduce=useReducedMotion();
+  const reduce=useSafeReducedMotion();
   const isPortal=variant==='portal';
   const ctxValue:GridContextValue={
     inGrid:!reduce,
@@ -207,7 +207,7 @@ export function AnimatedCard({
   interactive?:boolean;
   layout?:boolean;
 }&HTMLAttributes<HTMLElement>) {
-  const reduce=useReducedMotion();
+  const reduce=useSafeReducedMotion();
   const gridCtx=useContext(AnimatedCardGridContext);
   const resolvedVariant=variant??gridCtx.variant;
   const isPortal=resolvedVariant==='portal';
@@ -279,7 +279,7 @@ export function AnimatedCardBadge({
   children:ReactNode;
   className?:string;
 }&HTMLAttributes<HTMLSpanElement>) {
-  const reduce=useReducedMotion();
+  const reduce=useSafeReducedMotion();
   const merged=`animated-card-badge ${className}`.trim();
   if(reduce) {
     return <span className={merged} {...rest}>{children}</span>;
@@ -316,7 +316,7 @@ export function ParallaxCardImage({
   style?:CSSProperties;
 }&HTMLAttributes<HTMLDivElement>) {
   const frameRef=useRef<HTMLDivElement>(null);
-  const reduce=useReducedMotion();
+  const reduce=useSafeReducedMotion();
   const isCompact=useIsCompactViewport();
   const cardMediaCtx=useContext(AnimatedCardMediaContext);
 
