@@ -7,16 +7,21 @@ datasource db {
 }
 
 model User {
-  id              String         @id @default(uuid())
-  email           String         @unique
-  passwordHash    String
-  name            String
-  role            String         @default("customer")
-  emailVerifiedAt DateTime?
-  phoneVerifiedAt DateTime?
-  createdAt       DateTime       @default(now())
-  sessions        Session[]
-  sellerProfile   SellerProfile?
+  id                  String               @id @default(uuid())
+  email               String               @unique
+  passwordHash        String
+  name                String
+  role                String               @default("customer")
+  emailVerifiedAt     DateTime?
+  phoneVerifiedAt     DateTime?
+  createdAt           DateTime             @default(now())
+  sessions            Session[]
+  sellerProfile       SellerProfile?
+  orders              Order[]
+  warehouseBookings   WarehouseBooking[]
+  paymentTransactions PaymentTransaction[]
+  auditLogs           AuditLog[]
+  authTokens          AuthToken[]
 }
 
 model SellerProfile {
@@ -42,13 +47,20 @@ model SellerProfile {
 }
 
 model Session {
-  tokenHash         String   @id
+  tokenHash         String    @id
+  id                String    @unique @default(uuid())
   expiresAt         DateTime
   userId            String
   activeWorkspaceId String?
-  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ipAddress         String?
+  userAgent         String?
+  lastActiveAt      DateTime  @default(now())
+  revokedAt         DateTime?
+  createdAt         DateTime  @default(now())
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([expiresAt])
+  @@index([userId, revokedAt])
 }
 
 model Entry {
@@ -78,8 +90,9 @@ model WarehouseLayout {
   published   Json?
   version     Int      @default(0)
   updatedAt   DateTime @updatedAt
-  versions    WarehouseLayoutVersion[]
-  positions   StoragePosition[]
+  versions          WarehouseLayoutVersion[]
+  positions         StoragePosition[]
+  warehouseBookings WarehouseBooking[]
 }
 
 model WarehouseLayoutVersion {
@@ -129,6 +142,7 @@ model StorageAllocation {
   start                  DateTime @db.Date
   end                    DateTime @db.Date
   kind                   String
+  bookingId              String?
   holdId                 String?
   bookingKey             String?
   blockKey               String?
@@ -138,7 +152,9 @@ model StorageAllocation {
   note                   String?
   positionRow            StoragePosition @relation(fields: [warehouse, position], references: [warehouse, code], onDelete: Restrict)
   hold                   WarehouseSpaceHold? @relation(fields: [holdId], references: [id], onDelete: SetNull)
+  booking                WarehouseBooking?   @relation(fields: [bookingId], references: [id], onDelete: SetNull)
   @@index([warehouse, start, end])
+  @@index([bookingId])
   @@index([holdId])
   @@index([bookingKey])
   @@index([blockKey])
@@ -193,6 +209,8 @@ model CrmCustomer {
   consents      ConsentRecord[]
   activities    CustomerActivity[]
   notes         CrmNote[]
+  orders            Order[]
+  warehouseBookings WarehouseBooking[]
 
   @@index([userId])
   @@index([leadStatus, archived, createdAt])
@@ -730,4 +748,164 @@ model NotificationLog {
   @@index([eventType, createdAt])
   @@index([channel, createdAt])
   @@index([createdAt])
+}
+
+model Order {
+  id                  String               @id @default(uuid())
+  orderNumber         String               @unique
+  userId              String?
+  crmCustomerId       String?
+  status              String               @default("PENDING_PAYMENT")
+  subtotalPaise       Int
+  discountPaise       Int                  @default(0)
+  gstPaise            Int                  @default(0)
+  shippingPaise       Int                  @default(0)
+  totalPaise          Int
+  currency            String               @default("INR")
+  couponCode          String?
+  shippingAddressJson Json?
+  billingGstin        String?
+  customerEmail       String?
+  customerPhone       String?
+  receiptNumber       String?
+  carrier             String?
+  trackingCode        String?
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  user                User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
+  crmCustomer         CrmCustomer?         @relation(fields: [crmCustomerId], references: [id], onDelete: SetNull)
+  items               OrderItem[]
+  payments            PaymentTransaction[]
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@index([orderNumber])
+}
+
+model OrderItem {
+  id             String  @id @default(uuid())
+  orderId        String
+  productSlug    String
+  sku            String?
+  title          String
+  variantLabel   String?
+  quantity       Int
+  unitPricePaise Int
+  gstRateBps     Int     @default(0)
+  lineTotalPaise Int
+  order          Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+}
+
+model WarehouseBooking {
+  id               String               @id @default(uuid())
+  bookingKey       String               @unique
+  userId           String?
+  crmCustomerId    String?
+  warehouseId      String?
+  warehouseKey     String
+  facilityName     String?
+  status           String               @default("PENDING_PAYMENT")
+  startDate        DateTime             @db.Date
+  endDate          DateTime             @db.Date
+  baseRentPaise    Int                  @default(0)
+  addonsPaise      Int                  @default(0)
+  depositPaise     Int                  @default(0)
+  gstPaise         Int                  @default(0)
+  totalPaise       Int
+  addonsJson       Json?
+  positionCodes    Json?
+  customerName     String?
+  customerEmail    String?
+  customerPhone    String?
+  companyName      String?
+  gstin            String?
+  receiptNumber    String?
+  receivingAddress String?
+  appointmentDate  String?
+  appointmentTime  String?
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+  user             User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
+  crmCustomer      CrmCustomer?         @relation(fields: [crmCustomerId], references: [id], onDelete: SetNull)
+  warehouseLayout  WarehouseLayout?     @relation(fields: [warehouseId], references: [warehouse], onDelete: SetNull)
+  allocations      StorageAllocation[]
+  payments         PaymentTransaction[]
+
+  @@index([userId, createdAt])
+  @@index([warehouseId, startDate, endDate])
+  @@index([status, createdAt])
+  @@index([bookingKey])
+}
+
+model PaymentTransaction {
+  id                  String            @id @default(uuid())
+  idempotencyKey      String            @unique
+  type                String
+  orderId             String?
+  bookingId           String?
+  userId              String?
+  provider            String            @default("RAZORPAY")
+  razorpayOrderId     String?           @unique
+  razorpayPaymentId   String?           @unique
+  receiptNumber       String?
+  amountPaise         Int
+  refundedPaise       Int               @default(0)
+  currency            String            @default("INR")
+  status              String            @default("CREATED")
+  signatureVerifiedAt DateTime?
+  webhookVerifiedAt   DateTime?
+  method              String?
+  failureReason       String?
+  rawMetaJson         Json?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  order               Order?            @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  booking             WarehouseBooking? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  user                User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([orderId])
+  @@index([bookingId])
+  @@index([status, createdAt])
+  @@index([razorpayOrderId])
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  actorUserId String?
+  actorEmail  String?
+  actorRole   String?
+  action      String
+  entityType  String
+  entityId    String
+  beforeJson  Json?
+  afterJson   Json?
+  ipAddress   String?
+  requestId   String?
+  createdAt   DateTime @default(now())
+  actor       User?    @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@index([action, createdAt])
+  @@index([actorUserId, createdAt])
+}
+
+model AuthToken {
+  id          String    @id @default(uuid())
+  userId      String
+  purpose     String
+  tokenHash   String    @unique
+  target      String
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(5)
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose, consumedAt])
+  @@index([expiresAt])
 }

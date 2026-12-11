@@ -172,10 +172,64 @@ export async function lookupPublicTracking(raw:unknown):Promise<PublicTrackResul
   let type:'booking'|'order'='booking';
 
   for(const candidate of candidates) {
-    const b=await get('booking',candidate);
-    if(b){row=b;type='booking';break;}
-    const o=await get('order',candidate);
-    if(o){row=o;type='order';break;}
+    const normB=await db.warehouseBooking.findUnique({
+      where:{bookingKey:candidate},
+      include:{allocations:true,payments:true},
+    });
+    const legB=await get('booking',candidate);
+    if(normB||legB){
+      row=normB
+        ?({
+          ...(legB??{}),
+          key:normB.bookingKey,
+          ownerId:normB.userId,
+          status:legB?.status??normB.status.toLowerCase(),
+          facility:normB.warehouseKey,
+          facilityName:normB.facilityName??legB?.facilityName,
+          start:normB.startDate.toISOString().slice(0,10),
+          end:normB.endDate.toISOString().slice(0,10),
+          amount:normB.payments[0]?.amountPaise??legB?.amount??normB.totalPaise,
+          total:normB.totalPaise,
+          name:normB.customerName??legB?.name,
+          company:normB.companyName??legB?.company,
+          email:normB.customerEmail??legB?.email,
+          phone:normB.customerPhone??legB?.phone,
+          receipt:normB.receiptNumber??normB.payments[0]?.receiptNumber??legB?.receipt,
+          razorpayPaymentId:normB.payments[0]?.razorpayPaymentId??legB?.razorpayPaymentId,
+          receivingAddress:normB.receivingAddress??legB?.receivingAddress,
+          appointmentDate:normB.appointmentDate??legB?.appointmentDate,
+          time:normB.appointmentTime??legB?.time,
+          positionCodes:Array.isArray(normB.positionCodes)?normB.positionCodes.map(String):normB.allocations.map(a=>a.position),
+        } as Row)
+        :legB;
+      type='booking';
+      break;
+    }
+    const normO=await db.order.findUnique({
+      where:{orderNumber:candidate},
+      include:{payments:true,items:true},
+    });
+    const legO=await get('order',candidate);
+    if(normO||legO){
+      row=normO
+        ?({
+          ...(legO??{}),
+          key:normO.orderNumber,
+          ownerId:normO.userId,
+          status:legO?.status??normO.status.toLowerCase(),
+          amount:normO.totalPaise,
+          total:normO.totalPaise,
+          email:normO.customerEmail??legO?.email,
+          phone:normO.customerPhone??legO?.phone,
+          receipt:normO.receiptNumber??normO.payments[0]?.receiptNumber??legO?.receipt,
+          razorpayPaymentId:normO.payments[0]?.razorpayPaymentId??legO?.razorpayPaymentId,
+          carrier:normO.carrier??legO?.carrier,
+          tracking:normO.trackingCode??legO?.tracking,
+        } as Row)
+        :legO;
+      type='order';
+      break;
+    }
   }
 
   if(!row) {

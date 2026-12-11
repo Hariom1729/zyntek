@@ -1,5 +1,6 @@
 import {acceptMappedCapture,failMappedPayment,onMappedRefund,ownedSpaceHold,prepareSpacePayment} from './warehouse-spaces';
 import {notifyBookingConfirmed,notifyOrderConfirmed} from './notifications';
+import {syncOrderRecord,syncPaymentTransactionRecord,syncWarehouseBookingRecord,writeAuditLog} from './normalized-commerce';
 import {assertRazorpayHmac,createRazorpayOrderApi,getRazorpayConfig,razorpayApiRequest,signLocalSandboxPayment,verifyLocalSandboxPayment} from './razorpay-server';
 import {revalidateStorefront} from './revalidate';
 import {randomUUID} from 'node:crypto';
@@ -173,22 +174,39 @@ export async function openCheckout(kind:'booking'|'order',owner:string,input:Boo
     if(quoteToken(quote)!==displayed) throw new Problem('Your quote has changed. Review the latest amount before paying.',409);
     if(kind==='order'&&(input as CartInput).items.some(item=>!item.service)&&!(input as CartInput).address) throw new Problem('Enter a delivery address.');
     const reference=ref(kind==='booking'?'ZB':'ZO');
-    return save(client,kind,reference,{...input,...quote,status:'pending',expiresAt:new Date(Date.now()+holdMs).toISOString(),
+    const saved=await save(client,kind,reference,{...input,...quote,status:'pending',expiresAt:new Date(Date.now()+holdMs).toISOString(),
       history:[{type:'Checkout started',at:new Date().toISOString()}]},owner);
+    if(kind==='order')await syncOrderRecord(client,saved);
+    else await syncWarehouseBookingRecord(client,saved);
+    return saved;
   });
   try {
     const provider=await razor('orders',{amount:record.amount,currency:'INR',receipt:record.key});
     const updated=await transaction(async client=>{
       const latest=(await get(kind,record.key,client))!;
       await save(client,'provider-order',provider.id,{targetKind:kind,reference:record.key},owner);
-      return save(client,kind,record.key,{...latest,providerOrder:provider.id},owner);
+      const next=await save(client,kind,record.key,{...latest,providerOrder:provider.id},owner);
+      await syncPaymentTransactionRecord(client,{
+        idempotencyKey:`rzp-order:${provider.id}`,
+        type:kind==='booking'?'WAREHOUSE_BOOKING':'PRODUCT_ORDER',
+        orderNumber:kind==='order'?record.key:null,
+        bookingKey:kind==='booking'?record.key:null,
+        userId:owner,
+        provider:'RAZORPAY',
+        razorpayOrderId:provider.id,
+        amountPaise:record.amount,
+        status:'CREATED',
+      });
+      return next;
     });
     void trackUserEventServer(owner,'payment_started',{reference:record.key,amount:record.amount,order:provider.id});
     return checkoutPayload(updated);
   } catch(error) {
     await transaction(async client=>{
       const latest=(await get(kind,record.key,client))!;
-      await save(client,kind,record.key,{...latest,status:'failed'},owner);
+      const failed=await save(client,kind,record.key,{...latest,status:'failed'},owner);
+      if(kind==='order')await syncOrderRecord(client,failed);
+      else await syncWarehouseBookingRecord(client,failed);
     });
     throw error;
   }
@@ -204,6 +222,16 @@ export async function openMappedCheckout(hold:string,owner:string,input:unknown)
       if(!latest)throw new Problem('Booking not found.',404);
       await save(client,'provider-order',provider.id,{targetKind:'booking',reference:record.key},owner);
       await save(client,'booking',record.key,{...latest,providerOrder:provider.id},owner);
+      await syncPaymentTransactionRecord(client,{
+        idempotencyKey:`rzp-order:${provider.id}`,
+        type:'WAREHOUSE_BOOKING',
+        bookingKey:record.key,
+        userId:owner,
+        provider:'RAZORPAY',
+        razorpayOrderId:provider.id,
+        amountPaise:record.amount,
+        status:'CREATED',
+      });
       if(latest.status!=='payment_started'||Date.parse(latest.expiresAt)<=Date.now())return {...latest,providerOrder:undefined} as Row;
       return {...latest,providerOrder:provider.id} as Row;
     });
@@ -272,6 +300,16 @@ export async function openWarehouseRazorpayOrder(holdId:string,owner:string,raw:
       if(!latest)throw new Problem('Booking not found.',404);
       await save(client,'provider-order',provider.id,{targetKind:'booking',reference:record.key,sandbox:provider.sandbox},owner);
       await save(client,'booking',record.key,{...latest,providerOrder:provider.id,razorpayOrderId:provider.id,sandbox:provider.sandbox},owner);
+      await syncPaymentTransactionRecord(client,{
+        idempotencyKey:`rzp-order:${provider.id}`,
+        type:'WAREHOUSE_BOOKING',
+        bookingKey:record.key,
+        userId:owner,
+        provider:provider.sandbox?'SANDBOX_DEV':'RAZORPAY',
+        razorpayOrderId:provider.id,
+        amountPaise:record.amount,
+        status:'CREATED',
+      });
       if(latest.status!=='payment_started'||Date.parse(latest.expiresAt)<=Date.now())return {...latest,providerOrder:undefined} as Row;
       return {...latest,providerOrder:provider.id,razorpayOrderId:provider.id,sandbox:provider.sandbox} as Row;
     });
@@ -376,12 +414,39 @@ export async function confirmPayment(payment:RecordData,eventId?:string) {
         receivingAddress:status==='confirmed'?facility?.address:undefined,
         arrival:status==='confirmed'?facility?.arrival:undefined,history:[...(record.history??[]),{type:status==='resolution'?'Payment needs review':'Payment confirmed',at,note:payment.id}]},record.ownerId);
     }
+    if(kind==='order')await syncOrderRecord(client,latestRecord);
+    else await syncWarehouseBookingRecord(client,latestRecord);
     const seller=await get('settings','website',client);
     const invoice={number:record.mapped?receipt.replace('ZR-','ZI-'):undefined,lines:record.lines,subtotal:record.subtotal,discount:record.discount,tax:record.tax,shipping:record.shipping,
       deposit:record.deposit,total:record.total,facilityName:record.facilityName,positionCodes:record.positionCodes,start:record.start,end:record.end,razorpayPaymentId:payment.id,
       merchant:seller?.brand,merchantAddress:seller?.address,merchantGST:seller?.gst,customer:record.company,customerGST:record.gst};
     const entry=await save(client,'payment',payment.id,{reference,receipt,eventId,workspaceId:record.workspaceId,razorpayPaymentId:payment.id,razorpayOrderId:payment.order_id,method:payment.method??'razorpay',amount:payment.amount,status:'captured',currency:'INR',paidAt:at,
       invoice,refunded:0},record.ownerId);
+    const isWebhookEvent=Boolean(eventId&&!eventId.startsWith('verify:'));
+    await syncPaymentTransactionRecord(client,{
+      idempotencyKey:`pay:${payment.id}`,
+      type:kind==='booking'?'WAREHOUSE_BOOKING':'PRODUCT_ORDER',
+      orderNumber:kind==='order'?reference:null,
+      bookingKey:kind==='booking'?reference:null,
+      userId:record.ownerId,
+      provider:record.sandbox?'SANDBOX_DEV':'RAZORPAY',
+      razorpayOrderId:payment.order_id?String(payment.order_id):null,
+      razorpayPaymentId:String(payment.id),
+      receiptNumber:receipt,
+      amountPaise:Number(payment.amount),
+      status:'CAPTURED',
+      signatureVerifiedAt:new Date(at),
+      webhookVerifiedAt:isWebhookEvent?new Date(at):null,
+      method:String(payment.method??'razorpay'),
+      rawMetaJson:{reference,receipt,eventId,invoice},
+    });
+    await writeAuditLog(client,{
+      actorUserId:record.ownerId,
+      action:kind==='booking'?'BOOKING_CONFIRMED':'ORDER_CONFIRMED',
+      entityType:kind,
+      entityId:reference,
+      afterJson:{status,receipt,razorpayPaymentId:payment.id,amountPaise:payment.amount},
+    });
     await save(client,'notification',receipt,{reference,title:status==='resolution'?'Payment needs review':'Payment confirmed',message:note||'Your confirmation and receipt are available in your account.',phone:record.whatsappConsent?record.phone:undefined,status:'pending'},record.ownerId);
     if(record.ownerId)void trackUserEventServer(record.ownerId,'payment_completed',{reference,amount:payment.amount,receipt,razorpayPaymentId:payment.id});
     if(kind==='booking')revalidateStorefront('warehouse',record.facility);
@@ -406,6 +471,19 @@ export async function applyRefundUpdate(remote:RecordData) {
     if(intent?.payment===payment.key) await save(client,'refund-intent',requestKey,{...intent,status:state},payment.ownerId);
     const refunded=previous?.status==='processed'||state!=='processed'?payment.refunded:payment.refunded+remote.amount;
     if(refunded===payment.amount&&payment.refunded!==refunded)await onMappedRefund(client,payment);
+    await syncPaymentTransactionRecord(client,{
+      idempotencyKey:`pay:${payment.key}`,
+      type:String(payment.reference??'').startsWith('ZB-')?'WAREHOUSE_BOOKING':'PRODUCT_ORDER',
+      orderNumber:String(payment.reference??'').startsWith('ZO-')?String(payment.reference):null,
+      bookingKey:String(payment.reference??'').startsWith('ZB-')?String(payment.reference):null,
+      userId:payment.ownerId,
+      razorpayPaymentId:payment.key,
+      razorpayOrderId:payment.razorpayOrderId?String(payment.razorpayOrderId):null,
+      receiptNumber:payment.receipt?String(payment.receipt):null,
+      amountPaise:Number(payment.amount??0),
+      refundedPaise:Number(refunded??0),
+      status:refunded===payment.amount?'REFUNDED':'CAPTURED',
+    });
     return save(client,'payment',payment.key,{...payment,refunded,status:refunded===payment.amount?'refunded':refunded?'partially refunded':'captured'},payment.ownerId);
   });
 }

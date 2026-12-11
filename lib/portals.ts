@@ -6,6 +6,14 @@ import {active,db,get,list,save,transaction,type Row} from './db';
 import {buildBookingGatePass} from './gate-pass';
 import {listAsns,listDispatchRequests,listDockAppointments} from './logistics';
 import {getLogisticsOverview} from './marketplace-sync';
+import {
+  listUserBookingsNormalized,
+  listUserOrdersNormalized,
+  listUserPaymentsNormalized,
+  syncOrderRecord,
+  syncWarehouseBookingRecord,
+  writeAuditLog,
+} from './normalized-commerce';
 import {notifySellerKycReviewed} from './notifications';
 import {
   BUSINESS_TYPES,
@@ -56,18 +64,18 @@ export async function getCustomerPortalData(userId:string) {
   if(!account)throw new Problem('Account not found.',404);
   const [profile,orders,payments,leads,tickets,bookings,crmCustomer]=await Promise.all([
     get('profile',userId),
-    list('order',db,userId),
-    list('payment',db,userId),
+    listUserOrdersNormalized(userId),
+    listUserPaymentsNormalized(userId),
     list('lead',db,userId),
     list('ticket',db,userId),
-    list('booking',db,userId),
+    listUserBookingsNormalized(userId),
     db.crmCustomer.findFirst({
       where:{OR:[{userId},{email:account.email.toLowerCase()}]},
       include:{addresses:true},
     }),
   ]);
   const paymentByRef=new Map(payments.map(p=>[p.reference,p]));
-  const enrichedOrders=orders.map((o:Row)=>{
+  const enrichedOrders=orders.map(o=>{
     const pay=paymentByRef.get(o.key);
     return {
       key:o.key,
@@ -76,10 +84,10 @@ export async function getCustomerPortalData(userId:string) {
       amount:o.amount!=null?Number(o.amount):undefined,
       createdAt:o.createdAt,
       paidAt:o.paidAt?String(o.paidAt):undefined,
-      paymentId:(pay?.razorpayPaymentId??o.razorpayPaymentId) as string|undefined,
+      paymentId:(pay?.razorpayPaymentId??o.paymentId) as string|undefined,
       receipt:(pay?.receipt??o.receipt) as string|undefined,
-      paymentVerified:Boolean(pay?.status==='captured'||o.paidAt),
-      invoiceNumber:pay?.invoice?.number as string|undefined,
+      paymentVerified:Boolean(o.paymentVerified||pay?.status==='captured'||o.paidAt),
+      invoiceNumber:(pay?.invoice?.number??o.invoiceNumber) as string|undefined,
       items:Array.isArray(o.items)?o.items:undefined,
     };
   });
@@ -367,7 +375,7 @@ export async function getSellerHubData(userId:string,activeWorkspaceId?:string|n
     listDispatchRequests({ownerId:userId}),
     listDockAppointments({ownerId:userId}),
     list('booking'),
-    list('payment',db,userId),
+    listUserPaymentsNormalized(userId),
   ]);
   const bookings=allBookings.filter(b=>
     b.reconciliationRequired!==true&&
@@ -547,6 +555,16 @@ export async function reviewSellerKyc(adminActor:Actor,sellerUserId:string,raw:u
       after:nextStatus,
       notes:input.notes,
     },adminActor.id);
+    await writeAuditLog(client,{
+      actorUserId:adminActor.id,
+      actorEmail:adminActor.email,
+      actorRole:adminActor.role,
+      action:input.action==='APPROVE'?'SELLER_KYC_APPROVED':input.action==='REJECT'?'SELLER_KYC_REJECTED':'SELLER_KYC_SUSPENDED',
+      entityType:'seller_profile',
+      entityId:sellerUserId,
+      beforeJson:{verificationStatus:existing.verificationStatus},
+      afterJson:{verificationStatus:nextStatus,notes:input.notes??null},
+    });
     return {
       profile:serializeSellerProfile(updated),
       notify:{
@@ -593,6 +611,18 @@ export async function reconcilePendingRecord(adminActor:Actor,raw:unknown) {
       after:input.status,
       note:input.note,
     },adminActor.id);
+    await writeAuditLog(client,{
+      actorUserId:adminActor.id,
+      actorEmail:adminActor.email,
+      actorRole:adminActor.role,
+      action:'PAYMENT_RECONCILED',
+      entityType:input.kind,
+      entityId:input.key,
+      beforeJson:{status:prev},
+      afterJson:{status:input.status,paymentRef:input.paymentRef??null,note:input.note},
+    });
+    if(input.kind==='order')await syncOrderRecord(client,updated);
+    else await syncWarehouseBookingRecord(client,updated);
     return updated;
   });
 }

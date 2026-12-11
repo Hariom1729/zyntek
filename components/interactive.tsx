@@ -311,10 +311,10 @@ export function AuthForm({register,next}:{register:boolean;next?:string}) {
         <label>Preferred warehouse city<input name="warehouseCity" maxLength={80} placeholder="Ranchi / Bangalore"/></label>
       </div>
     </>}
-    <label>Email<input name="email" type="email" autoComplete="email" required/></label><label>Password<input name="password" type="password" minLength={register?12:undefined} required autoComplete={register?'new-password':'current-password'}/></label>
-    {register&&<p className="muted">Use at least 12 characters.</p>}
+    <label>Email<input name="email" type="email" autoComplete="email" required/></label><label>Password<input name="password" type="password" minLength={register?8:undefined} required autoComplete={register?'new-password':'current-password'}/></label>
+    {register&&<p className="muted">Use at least 8 characters including a letter and a number.</p>}
     <button className="button" disabled={job.busy}>{job.busy?'Please wait…':register?(accountType==='seller'?'Create seller account':'Create account'):'Sign in'}<ArrowRight size={16}/></button>
-    <Status job={job}/><p><a className="text-link" href={(register?'/login':'/register')+(next?'?next='+encodeURIComponent(next):'')}>{register?'Already have an account? Sign in':'New here? Create an account'}</a></p></form>;
+    <Status job={job}/><p style={{display:'flex',justifyContent:'space-between',gap:12,flexWrap:'wrap'}}><a className="text-link" href={(register?'/login':'/register')+(next?'?next='+encodeURIComponent(next):'')}>{register?'Already have an account? Sign in':'New here? Create an account'}</a>{!register&&<a className="text-link" href="/forgot-password">Forgot password?</a>}</p></form>;
 }
 export function PrintReceipt() {
   return <Button variant="secondary" onClick={()=>window.print()}>Print receipt</Button>;

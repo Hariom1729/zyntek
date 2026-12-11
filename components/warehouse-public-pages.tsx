@@ -2,6 +2,7 @@ import Link from 'next/link';
 import {notFound,redirect} from 'next/navigation';
 import {ArrowUpRight,Warehouse} from 'lucide-react';
 import {db,get} from '@/lib/db';
+import {getOwnedBookingNormalized} from '@/lib/normalized-commerce';
 import {paymentMode} from '@/lib/commerce';
 import {getRazorpayConfig} from '@/lib/razorpay-server';
 import {publicMedia} from '@/lib/media';
@@ -109,7 +110,7 @@ export async function WarehousePublic({path,query,current}:{path:string[];query:
   }
   if(id==='confirmation'&&view) {
     if(!current)redirect('/login?next='+encodeURIComponent('/warehouse-booking/confirmation/'+view));
-    const booking=await get('booking',view);
+    const booking=await getOwnedBookingNormalized(view,current.id,false).catch(()=>null);
     if(!booking?.mapped||booking.ownerId!==current.id)notFound();
     const confirmed=['confirmed','rescheduled','active','completed'].includes(booking.status);
     const [mappedInfo,liveAvail]=await Promise.all([

@@ -16,6 +16,7 @@ import {SmartFaq} from '@/components/smart-faq';
 import {TrackLookup} from '@/components/track-lookup';
 import {BlogPlaybookArticle,BlogPlaybookIndex} from '@/components/blog-playbooks';
 import {AuthForm,Cart,CookieChoices} from '@/components/interactive';
+import {ForgotPasswordForm,ResetPasswordForm} from '@/components/auth-recovery';
 import {ContactPage,PageIntro,PublicFrame,ServiceIndex,Steps,cleanRows} from '@/components/public';
 import {buildBreadcrumbNode} from '@/lib/seo-helpers';
 import {buildCompanySchema,buildRouteMetadata,getCrossSellProducts,getRouteShellData,JsonLdScript,routeTitles} from '@/lib/page-loaders';
@@ -126,6 +127,10 @@ export default async function StorefrontCatchAllPage({params,searchParams}:Args)
   } else if(section==='login'||section==='register') {
     if(current)redirect(homePathForRole(current.role));
     content=<><PageIntro title={section==='login'?'Sign in':'Create an account'}/><section className="shell section"><AuthForm register={section==='register'} next={query.next}/></section></>;
+  } else if(section==='forgot-password') {
+    content=<><PageIntro title="Password recovery" description="Reset access to your ZYNTEK account cleanly."/><section className="shell section"><ForgotPasswordForm/></section></>;
+  } else if(section==='reset-password') {
+    content=<><PageIntro title="Reset password" description="Choose a strong new password for your account."/><section className="shell section"><ResetPasswordForm initialToken={query.token??''}/></section></>;
   } else if(['ecommerce-services-india','warehouse-services-ranchi'].includes(section)) {
     content=<><PageIntro title={routeTitles[section]} description={section==='warehouse-services-ranchi'?'Discuss warehouse storage and fulfillment with the Ranchi-based ZYNTEK team.':'Explore marketplace management, ecommerce growth and warehouse operations for Indian sellers.'}/><section className="shell section"><AnimatedCardGrid as="ul" className="benefits" disableParallax>{site.benefits.map((item:string)=><AnimatedCard as="li" key={item} disableParallax><Check size={17}/><span>{item}</span></AnimatedCard>)}</AnimatedCardGrid><div className="actions"><Link className="button" href="/services">Explore services</Link><Link className="button secondary" href="/contact">Contact ZYNTEK</Link></div></section></>;
   } else notFound();

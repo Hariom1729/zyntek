@@ -37,6 +37,7 @@ export interface MaintenanceJobsReport {
     sessionPruner: {
       sessionsDeleted: number;
       rateLimitsDeleted: number;
+      authTokensDeleted?: number;
       conversationsDeleted: number;
     } | null;
   };
@@ -153,9 +154,18 @@ export async function runNotificationRetryWorker(options?: { force?: boolean; li
  */
 export async function runSessionAndRateLimitPruner() {
   const now = new Date();
-  const [sessions, rateLimits, config] = await Promise.all([
-    db.session.deleteMany({ where: { expiresAt: { lt: now } } }),
+  const [sessions, rateLimits, authTokens, config] = await Promise.all([
+    db.session.deleteMany({
+      where: {
+        OR: [{ expiresAt: { lt: now } }, { revokedAt: { lt: new Date(Date.now() - 7 * 86400_000) } }],
+      },
+    }),
     db.rateLimit.deleteMany({ where: { expiresAt: { lt: now } } }),
+    db.authToken.deleteMany({
+      where: {
+        OR: [{ expiresAt: { lt: now } }, { consumedAt: { lt: new Date(Date.now() - 7 * 86400_000) } }],
+      },
+    }),
     get('chatbot', 'settings').catch(() => null),
   ]);
   const retentionDays = Number(config?.retentionDays ?? 30);
@@ -166,6 +176,7 @@ export async function runSessionAndRateLimitPruner() {
   return {
     sessionsDeleted: sessions.count,
     rateLimitsDeleted: rateLimits.count,
+    authTokensDeleted: authTokens.count,
     conversationsDeleted: conversations.count,
   };
 }

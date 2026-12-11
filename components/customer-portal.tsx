@@ -5,6 +5,7 @@ import {ArrowRight,ArrowUpRight,BadgeCheck,Building2,CheckCircle2,Command,Downlo
 import {BUSINESS_TYPES,isAdminRole,isSellerRole,roleLabel,type SellerProfileDto} from '@/lib/portal-shared';
 import type {GatePassClientData} from '@/lib/logistics-shared';
 import {ThemeToggle,useThemeMode} from './theme-toggle';
+import {AccountSecurityCard} from './account-security';
 import {GatePassCard} from './gate-pass';
 import {money,post,ProfileForm,SignOut} from './interactive';
 import {FieldHint,HelpModeToggle,InfoTip,PageGuideCard,SectionHeader} from './dashboard-clarity';
@@ -425,6 +426,12 @@ export function CustomerPortal({
               {!data.addresses.length?<p className="muted">Addresses used during checkout are saved automatically here.</p>:
               <ul className="portal-address-list">{data.addresses.map(a=><li key={a.id}><strong>{a.city}, {a.state} {a.pincode}</strong> — {a.address}</li>)}</ul>}
             </section>
+            <AccountSecurityCard
+              email={data.user.email}
+              emailVerifiedAt={data.user.emailVerifiedAt}
+              phoneVerifiedAt={data.user.phoneVerifiedAt}
+              onVerified={(patch)=>setData(cur=>({...cur,user:{...cur.user,...patch}}))}
+            />
           </div>}
 
           {section==='bookings'&&<div className="portal-grid">

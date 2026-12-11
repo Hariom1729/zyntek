@@ -1,11 +1,21 @@
 import {cookies} from 'next/headers';
 import {compare,hash} from 'bcryptjs';
 import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
+import {z} from 'zod';
 import {db,get} from './db';
 import {isCloudProduction} from './env';
 import {homePathForRole,isAdminRole,isSellerRole} from './portal-shared';
 export const sessionName='zyntek_session';
 const sha=(value:string)=>createHash('sha256').update(value).digest('hex');
+export const passwordPolicySchema=z.string()
+  .min(8,'Password must be at least 8 characters.')
+  .refine(v=>Buffer.byteLength(v)<=72,'Password must be 72 bytes or fewer.')
+  .refine(v=>/[A-Za-z]/.test(v)&&/\d/.test(v),'Password must include at least one letter and one number.');
+export async function currentSessionTokenHash():Promise<string|null> {
+  const token=(await cookies()).get(sessionName)?.value;
+  if(!token||!/^[a-f0-9]{64}$/.test(token))return null;
+  return sha(token);
+}
 export const roles:Record<string,string[]>={
   'super-admin':['*'],'operations-manager':['warehouse','slot','booking','order','customer','analytics'],
   'warehouse-manager':['warehouse','slot','booking'],'sales-manager':['lead','customer','coupon','analytics'],
@@ -19,7 +29,11 @@ export async function user() {
   const token=(await cookies()).get(sessionName)?.value;
   if(!token||!/^[a-f0-9]{64}$/.test(token)) return null;
   const session=await db.session.findUnique({where:{tokenHash:sha(token)},include:{user:true}});
-  if(!session||session.expiresAt<=new Date()) return null;
+  const now=new Date();
+  if(!session||session.revokedAt||session.expiresAt<=now) return null;
+  if(now.getTime()-session.lastActiveAt.getTime()>60_000) {
+    void db.session.updateMany({where:{tokenHash:session.tokenHash,revokedAt:null},data:{lastActiveAt:now}}).catch(()=>{});
+  }
   const {id,name,email,role,emailVerifiedAt,phoneVerifiedAt}=session.user;
   return {
     id,
@@ -74,7 +88,12 @@ export type RegisterOptions=string|{
   gstin?:string;
   warehouseCity?:string;
 };
-export async function signIn(email:string,password:string,registerInput?:RegisterOptions) {
+export async function signIn(
+  email:string,
+  password:string,
+  registerInput?:RegisterOptions,
+  meta?:{ipAddress?:string;userAgent?:string},
+) {
   const address=email.toLowerCase();
   const existing=await db.user.findUnique({where:{email:address}});
   const reg=typeof registerInput==='string'
@@ -91,7 +110,7 @@ export async function signIn(email:string,password:string,registerInput?:Registe
           name:reg.name,
           role,
           passwordHash,
-          emailVerifiedAt:new Date(),
+          emailVerifiedAt:null,
         },
       });
       if(role==='seller') {
@@ -149,6 +168,9 @@ export async function signIn(email:string,password:string,registerInput?:Registe
       tokenHash:sha(token),
       userId:account.id,
       activeWorkspaceId:firstMembership?.workspaceId??null,
+      ipAddress:meta?.ipAddress?.slice(0,120)??null,
+      userAgent:meta?.userAgent?.slice(0,300)??null,
+      lastActiveAt:new Date(),
       expiresAt,
     },
   });

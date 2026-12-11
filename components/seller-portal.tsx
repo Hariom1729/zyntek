@@ -23,6 +23,7 @@ import {
 } from '@/lib/logistics-shared';
 import {indiaDate} from '@/lib/space-shared';
 import {AccountInventoryPortal} from './account-inventory';
+import {AccountSecurityCard} from './account-security';
 import {GatePassCard} from './gate-pass';
 import {money,post} from './interactive';
 import {SellerShell} from './seller-shell';
@@ -473,6 +474,9 @@ export function SellerPortal({
 
     {section==='team'&&<SellerTeamPanel/>}
 
-    {section==='settings'&&<SellerNotificationsAndIntegrationsPanel/>}
+    {section==='settings'&&<div className="portal-grid">
+      <SellerNotificationsAndIntegrationsPanel/>
+      <AccountSecurityCard email={initial.user.email}/>
+    </div>}
   </SellerShell>;
 }

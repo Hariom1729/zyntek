@@ -501,3 +501,87 @@ export function buildBookingExpiryReminderTemplate(input: {
     },
   };
 }
+
+export function buildPasswordResetTemplate(input: {
+  resetUrl: string;
+  expiresMinutes: number;
+}): RenderedTemplate {
+  const subject = 'Reset your ZYNTEK account password';
+  const text = [
+    'We received a request to reset your ZYNTEK password.',
+    `Use this one-time link within ${input.expiresMinutes} minutes:`,
+    input.resetUrl,
+    'If you did not request this, you can safely ignore this message.',
+  ].join('\n\n');
+
+  const html = renderZyntekEmailHtml({
+    preheader: `Reset your password (expires in ${input.expiresMinutes} minutes)`,
+    heading: 'Reset your password',
+    badge: 'Security Alert',
+    bodyLines: [
+      `A password reset was requested for your ZYNTEK account. Click below within ${input.expiresMinutes} minutes to set a new password.`,
+      'Once your password is updated, all existing active sessions across every device will be signed out immediately.',
+    ],
+    details: [
+      { label: 'Link Expiry', value: `${input.expiresMinutes} minutes` },
+      { label: 'Scope', value: 'Single use · Revokes active sessions' },
+    ],
+    ctaLabel: 'Set New Password',
+    ctaUrl: input.resetUrl,
+    footerNote: 'If you did not request a password reset, no action is needed and your current password remains unchanged.',
+  });
+
+  return {
+    subject,
+    html,
+    text,
+    whatsappText: text,
+    payload: {
+      resetUrl: input.resetUrl,
+      expiresMinutes: input.expiresMinutes,
+      html,
+      text,
+    },
+  };
+}
+
+export function buildOtpVerificationTemplate(input: {
+  code: string;
+  purpose: 'EMAIL_VERIFY' | 'PHONE_OTP';
+  expiresMinutes: number;
+}): RenderedTemplate {
+  const isPhone = input.purpose === 'PHONE_OTP';
+  const channelLabel = isPhone ? 'phone number' : 'email address';
+  const subject = `Your ZYNTEK verification code: ${input.code}`;
+  const text = `Your ZYNTEK ${channelLabel} verification code is ${input.code}. It expires in ${input.expiresMinutes} minutes. Do not share this code with anyone.`;
+
+  const html = renderZyntekEmailHtml({
+    preheader: `${input.code} is your ZYNTEK verification code`,
+    heading: `Verify your ${channelLabel}`,
+    badge: '6-Digit OTP',
+    bodyLines: [
+      `Enter the 6-digit verification code below to confirm your ${channelLabel} on ZYNTEK.`,
+    ],
+    details: [
+      { label: 'Verification Code', value: input.code },
+      { label: 'Valid For', value: `${input.expiresMinutes} minutes` },
+      { label: 'Max Attempts', value: '5 tries' },
+    ],
+    footerNote: 'Never share this verification code with anyone.',
+  });
+
+  const whatsappText = `*ZYNTEK Verification Code*\nYour 6-digit code is *${input.code}* (valid ${input.expiresMinutes} min). Do not share this code.`;
+
+  return {
+    subject,
+    html,
+    text,
+    whatsappText,
+    payload: {
+      purpose: input.purpose,
+      expiresMinutes: input.expiresMinutes,
+      html,
+      text,
+    },
+  };
+}

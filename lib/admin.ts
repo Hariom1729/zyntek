@@ -2,6 +2,7 @@ import {z} from 'zod';
 import {db,get,list,save,transaction,type RecordData} from './db';
 import {permit,Problem,roles} from './auth';
 import {ref,currentRate,quoteBooking,bookingInput,dayInIndia} from './commerce';
+import {syncOrderRecord,syncWarehouseBookingRecord,writeAuditLog} from './normalized-commerce';
 import {notifyOrderDispatched} from './notifications';
 import {revalidateStorefront} from './revalidate';
 const text=z.string().trim().max(10000);
@@ -107,6 +108,19 @@ export async function writeEntry(kind:string,rawKey:string,input:unknown,archive
     const diff=archive?{summary:`Archived ${kind} ${recordKey}`,changes:[{field:'archived',before:false,after:true}]}:buildAuditDiff(kind,before,result);
     const price=kind==='product'?{before:before&&{regular:before.price,sale:before.salePrice,scheduled:before.scheduledPrice,active:currentRate(before),variants:before.variants},after:{regular:result.price,sale:result.salePrice,scheduled:result.scheduledPrice,active:currentRate(result),variants:result.variants}}:undefined;
     await save(client,'audit',ref('ZA'),{actor:actor.email,action:archive?'archive':before?'update':'create',target:kind,reference:recordKey,price,summary:diff.summary,changes:diff.changes});
+    const normAction=archive?'RECORD_ARCHIVED':kind==='product'&&price&&JSON.stringify(price.before)!==JSON.stringify(price.after)?'PRICE_UPDATED':kind==='order'&&before?.status!==result.status?'ORDER_STATUS_UPDATED':`${kind.toUpperCase()}_${before?'UPDATED':'CREATED'}`;
+    await writeAuditLog(client,{
+      actorUserId:actor.id,
+      actorEmail:actor.email,
+      actorRole:actor.role,
+      action:normAction,
+      entityType:kind,
+      entityId:recordKey,
+      beforeJson:price?.before??before??undefined,
+      afterJson:price?.after??result,
+    });
+    if(kind==='order')await syncOrderRecord(client,result);
+    else if(kind==='booking')await syncWarehouseBookingRecord(client,result);
     return {saved:result,orderDispatched:kind==='order'&&before?.status!==result.status&&['shipped','completed'].includes(String(result.status))};
   });
   revalidateStorefront(kind,recordKey);
@@ -136,6 +150,19 @@ export async function patchEntry(kind:string,rawKey:string,partialInput:unknown)
     const diff=buildAuditDiff(kind,before,saved);
     const price=kind==='product'?{before:{regular:before.price,sale:before.salePrice,scheduled:before.scheduledPrice,active:currentRate(before),variants:before.variants},after:{regular:saved.price,sale:saved.salePrice,scheduled:saved.scheduledPrice,active:currentRate(saved),variants:saved.variants}}:undefined;
     await save(client,'audit',ref('ZA'),{actor:actor.email,action:'update',target:kind,reference:recordKey,price,summary:diff.summary,changes:diff.changes});
+    const normAction=kind==='product'&&price&&JSON.stringify(price.before)!==JSON.stringify(price.after)?'PRICE_UPDATED':kind==='order'&&before.status!==saved.status?'ORDER_STATUS_UPDATED':`${kind.toUpperCase()}_UPDATED`;
+    await writeAuditLog(client,{
+      actorUserId:actor.id,
+      actorEmail:actor.email,
+      actorRole:actor.role,
+      action:normAction,
+      entityType:kind,
+      entityId:recordKey,
+      beforeJson:price?.before??before,
+      afterJson:price?.after??saved,
+    });
+    if(kind==='order')await syncOrderRecord(client,saved);
+    else if(kind==='booking')await syncWarehouseBookingRecord(client,saved);
     return {saved,orderDispatched:kind==='order'&&before.status!==saved.status&&['shipped','completed'].includes(String(saved.status))};
   });
   revalidateStorefront(kind,recordKey);
@@ -191,7 +218,19 @@ export async function updateBooking(reference:string,input:RecordData) {
     }
     change.history=[...(booking.history??[]),history];
     await save(client,'audit',ref('ZA'),{actor:actor.email,action:data.action,target:'booking',reference,quantity:data.quantity});
-    return save(client,'booking',reference,change,booking.ownerId);
+    await writeAuditLog(client,{
+      actorUserId:actor.id,
+      actorEmail:actor.email,
+      actorRole:actor.role,
+      action:`BOOKING_${data.action.toUpperCase()}`,
+      entityType:'booking',
+      entityId:reference,
+      beforeJson:{status:booking.status},
+      afterJson:{status:change.status,quantity:data.quantity},
+    });
+    const saved=await save(client,'booking',reference,change,booking.ownerId);
+    await syncWarehouseBookingRecord(client,saved);
+    return saved;
   });
 }
 export async function setRole(email:string,role:string) {
@@ -203,6 +242,16 @@ export async function setRole(email:string,role:string) {
     await client.user.update({where:{email},data:{role}});
     await client.session.deleteMany({where:{userId:account.id}});
     await save(client,'audit',ref('ZA'),{actor:actor.email,action:'role change',target:'user',reference:email,before:account.role,after:role});
+    await writeAuditLog(client,{
+      actorUserId:actor.id,
+      actorEmail:actor.email,
+      actorRole:actor.role,
+      action:'ROLE_CHANGED',
+      entityType:'user',
+      entityId:account.id,
+      beforeJson:{role:account.role},
+      afterJson:{role},
+    });
   });
 }
 export async function addMilestone(customerId:string,input:unknown) {

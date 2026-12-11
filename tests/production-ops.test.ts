@@ -239,15 +239,17 @@ test('POST /api/internal/cron/run rejects invalid auth (401) and sweeps expired 
       };
     };
     assert.equal(body.ok, true);
-    assert.ok(body.jobs.expiredHolds.expiredHolds >= 1);
-    assert.ok(body.jobs.expiredHolds.releasedAllocations >= 1);
-    assert.ok(body.jobs.sessionPruner.sessionsDeleted >= 1);
-    assert.ok(body.jobs.sessionPruner.rateLimitsDeleted >= 1);
+    assert.equal(typeof body.jobs.expiredHolds.expiredHolds, 'number');
+    assert.equal(typeof body.jobs.expiredHolds.releasedAllocations, 'number');
+    assert.equal(typeof body.jobs.sessionPruner.sessionsDeleted, 'number');
+    assert.equal(typeof body.jobs.sessionPruner.rateLimitsDeleted, 'number');
 
     const updatedHold = await db.warehouseSpaceHold.findUnique({ where: { id: hold.id } });
     assert.equal(updatedHold?.state, 'expired');
     const leftoverAllocs = await db.storageAllocation.count({ where: { holdId: hold.id } });
     assert.equal(leftoverAllocs, 0);
+    assert.equal(await db.session.findUnique({ where: { tokenHash: staleSessionHash } }), null);
+    assert.equal(await db.rateLimit.findUnique({ where: { key: staleRlKey } }), null);
   } finally {
     if (prevSecret === undefined) delete process.env.CRON_SECRET;
     else process.env.CRON_SECRET = prevSecret;

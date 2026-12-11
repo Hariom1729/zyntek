@@ -32,6 +32,8 @@ export const routeTitles:Record<string,string>={
   checkout:'Checkout',
   login:'Sign In',
   register:'Create an Account',
+  'forgot-password':'Forgot Password',
+  'reset-password':'Reset Password',
   'privacy-policy':'Privacy Policy',
   terms:'Terms and Conditions',
   'refund-policy':'Refund Policy',

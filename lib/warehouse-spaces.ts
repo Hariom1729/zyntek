@@ -5,6 +5,7 @@ import {Problem} from './auth';
 import {trackUserEventServer} from './crm';
 import {active,db,get,list,save,transaction,type Row,type Store,type RecordData} from './db';
 import {mediaVisual,publicMedia} from './media';
+import {syncWarehouseBookingRecord,writeAuditLog} from './normalized-commerce';
 import {revalidateStorefront} from './revalidate';
 import {asDate,bookerSchema,cubicFeet,daysBetween,emptyLayout,indiaDate,iso,layoutSchema,rangeSchema,resolveUnitHierarchy,reviewSchema,selectionSchema,squareFeet,unitOverrideSchema,type Layout,type Position,type PositionInventory,type Review,type Selection,type UnitState} from './space-shared';
 
@@ -44,8 +45,18 @@ function assertDates(facility:Row,start:string,end:string,publicRequest=true) {
   if(publicRequest&&facility.blockedDates?.some((date:string)=>date>=start&&date<end))throw new Problem('The warehouse is closed during part of this period.',409);
   return days;
 }
-function audit(client:Store,actor:Actor,event:string,warehouse:string,data:RecordData={}) {
-  return save(client,'audit',ref('ZA'),{actor:actor.email,actorId:actor.id,action:event,target:'warehouse-layout',reference:warehouse,...data},actor.id);
+async function audit(client:Store,actor:Actor,event:string,warehouse:string,data:RecordData={}) {
+  const row=await save(client,'audit',ref('ZA'),{actor:actor.email,actorId:actor.id,action:event,target:'warehouse-layout',reference:warehouse,...data},actor.id);
+  await writeAuditLog(client,{
+    actorUserId:actor.id,
+    actorEmail:actor.email,
+    action:event.toUpperCase().replace(/[^A-Z0-9]+/g,'_'),
+    entityType:'warehouse-layout',
+    entityId:warehouse,
+    beforeJson:data.before??undefined,
+    afterJson:data.after??data,
+  });
+  return row;
 }
 async function notify(client:Store,owner:string,title:string,reference:string,message:string,phone?:string) {
   return save(client,'notification',ref('ZN'),{title,reference,message,phone,status:'pending'},owner);
@@ -82,7 +93,10 @@ export async function expireSpaceHolds(client:Store=db):Promise<{expiredCount:nu
   await client.warehouseSpaceHold.updateMany({where:{id:{in:ids}},data:{state:'expired'}});
   for(const hold of expiring)if(hold.bookingKey){
     const booking=await get('booking',hold.bookingKey,client);
-    if(booking?.status==='payment_started')await save(client,'booking',booking.key,{...booking,status:'expired'},booking.ownerId);
+    if(booking?.status==='payment_started'){
+      const expiredBooking=await save(client,'booking',booking.key,{...booking,status:'expired'},booking.ownerId);
+      await syncWarehouseBookingRecord(client,expiredBooking);
+    }
   }
   return {
     expiredCount:expiring.length,
@@ -430,6 +444,7 @@ export async function prepareSpacePayment(id:string,owner:string,raw:unknown) {
     },owner);
     await client.warehouseSpaceHold.update({where:{id},data:{state:'payment_started',bookingKey:reference,expiresAt:extendedExpiry}});
     await client.storageAllocation.updateMany({where:{holdId:id},data:{bookingKey:reference}});
+    await syncWarehouseBookingRecord(client,record);
     return {record,existing:false};
   });
 }
@@ -437,7 +452,8 @@ export async function failMappedPayment(client:Store,booking:Row,reason:string) 
   if(!booking.mapped||booking.status!=='payment_started')return;
   await client.storageAllocation.deleteMany({where:{holdId:booking.spaceHold,kind:'hold'}});
   await client.warehouseSpaceHold.updateMany({where:{id:booking.spaceHold,state:'payment_started'},data:{state:'payment_failed'}});
-  await save(client,'booking',booking.key,{...booking,status:'payment_failed',history:[...(booking.history??[]),{type:'Payment failed',at:new Date().toISOString(),note:reason}]},booking.ownerId);
+  const failed=await save(client,'booking',booking.key,{...booking,status:'payment_failed',history:[...(booking.history??[]),{type:'Payment failed',at:new Date().toISOString(),note:reason}]},booking.ownerId);
+  await syncWarehouseBookingRecord(client,failed);
   if(booking.ownerId)await notify(client,booking.ownerId,'Warehouse payment failed',booking.key,'The positions were released. Choose them again to retry.',booking.whatsappConsent?booking.phone:undefined);
 }
 export async function acceptMappedCapture(client:Store,booking:Row,eventId?:string) {
@@ -650,6 +666,7 @@ export async function mutateMappedBooking(warehouse:string,reference:string,acto
       return {ok:true};
     }
     const result=await save(client,'booking',booking.key,{...booking,...updates},booking.ownerId);
+    await syncWarehouseBookingRecord(client,result);
     await audit(client,actor,input.action+' mapped booking',warehouse,{booking:reference,note:input.note,before:booking.positionCodes,after:result.positionCodes,discount:result.discount});
     if(booking.ownerId)await notify(client,booking.ownerId,input.action==='cancel'?'Warehouse booking cancelled':'Warehouse booking changed',reference,'Review the latest booking information in your account.',booking.whatsappConsent?booking.phone:undefined);
     return result;
@@ -707,7 +724,8 @@ export async function completeMappedBooking(warehouse:string,reference:string,ac
     if(!booking?.mapped||booking.facility!==warehouse||!['confirmed','rescheduled','active'].includes(booking.status)||(booking.balance??0)>0)
       throw new Problem('Only a confirmed warehouse booking with no stock remaining may be completed.',409);
     await client.storageAllocation.deleteMany({where:{bookingKey:reference}});
-    await save(client,'booking',booking.key,{...booking,status:'completed',history:[...(booking.history??[]),{type:'Warehouse booking completed',at:new Date().toISOString()}]},booking.ownerId);
+    const completed=await save(client,'booking',booking.key,{...booking,status:'completed',history:[...(booking.history??[]),{type:'Warehouse booking completed',at:new Date().toISOString()}]},booking.ownerId);
+    await syncWarehouseBookingRecord(client,completed);
     await audit(client,actor,'complete warehouse booking',warehouse,{booking:reference});
     return {ok:true};
   });

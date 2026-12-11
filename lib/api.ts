@@ -26,8 +26,28 @@ import {captureException,captureMessage} from './error-tracking';
 import {runAllMaintenanceJobs} from './jobs';
 import {logger} from './logger';
 import {retryFailedNotificationLogs,retryNotificationLog} from './notifications';
+import {
+  changeUserPassword,
+  confirmContactOtp,
+  confirmPasswordReset,
+  listUserSessions,
+  requestContactOtp,
+  requestPasswordReset,
+  revokeAllUserSessions,
+  revokeUserSession,
+} from './auth-security';
+import {
+  getOwnedBookingNormalized,
+  getOwnedOrderNormalized,
+  getOwnedPaymentByReceiptNormalized,
+  listNormalizedAuditLogs,
+  listUserBookingsNormalized,
+  listUserOrdersNormalized,
+  listUserPaymentsNormalized,
+} from './normalized-commerce';
+import {isAdminRole} from './portal-shared';
 import {DEFAULT_MAX_UPLOAD_BYTES,validateUploadedFileBytes} from './upload-security';
-import {permit,Problem,requireAdminSession,requireCustomerSession,requireSellerSession,requireUser,signIn,signOut,throttle,user,equal} from './auth';
+import {currentSessionTokenHash,passwordPolicySchema,permit,Problem,requireAdminSession,requireCustomerSession,requireSellerSession,requireUser,sessionName,signIn,signOut,throttle,user,equal} from './auth';
 import {bookDockAppointment,createAsn,createDispatchRequest} from './logistics';
 import {applyForSellerAccount,createCustomerTicket,getAdminVerificationsData,getCustomerPortalData,getSellerHubData,listSegmentedUsers,reconcilePendingRecord,replyCustomerTicket,reviewSellerKyc,submitSellerKyc,verifyCustomerContact} from './portals';
 import {applyRefundUpdate,assertSignature,bookingInput,cartInput,checkoutPayload,confirmPayment,openCheckout,paymentMode,quoteBooking,quoteCart,quoteToken,reconcilePayment,ref,refundPayment,verifyCheckout} from './commerce';
@@ -422,9 +442,17 @@ async function handleInner(req:Request,path:string[],requestId:string):Promise<R
       if(action==='account') {
         const current=await requireCustomerSession();
         if(item==='overview')return response(await getCustomerPortalData(current.id));
+        if(item==='order')return response(key?await getOwnedOrderNormalized(key,current.id,false):await listUserOrdersNormalized(current.id));
+        if(item==='booking')return response(key?await getOwnedBookingNormalized(key,current.id,false):await listUserBookingsNormalized(current.id));
+        if(item==='payment')return response(key?await owned('payment',key):await listUserPaymentsNormalized(current.id));
         const allowed=['booking','order','payment','lead','ticket','conversation','notification','document','milestone'];
         if(!allowed.includes(item)) throw new Problem('Unknown record type.',404);
         return response(key?await owned(item,key):await list(item,db,current.id));
+      }
+      if(action==='auth'&&item==='sessions') {
+        const current=await requireUser();
+        const tokenHash=await currentSessionTokenHash();
+        return response(await listUserSessions(current.id,tokenHash));
       }
       if(action==='seller') {
         const {user:sellerUser}=await requireSellerSession();
@@ -438,7 +466,10 @@ async function handleInner(req:Request,path:string[],requestId:string):Promise<R
       }
       if(action==='download'&&['booking','payment','invoice'].includes(item)&&key) {
         const current=await requireUser();
-        const row=item==='booking'?await owned('booking',key):(await list('payment',db,current.id)).find(payment=>payment.receipt===key);
+        const admin=isAdminRole(current.role);
+        const row=item==='booking'
+          ?await getOwnedBookingNormalized(key,current.id,admin)
+          :await getOwnedPaymentByReceiptNormalized(key,current.id,admin);
         if(!row||(item==='invoice'&&!row.invoice?.number)||(item==='booking'&&(!row.receipt||!row.receivingAddress)))throw new Problem('Confirmation not found.',404);
         const pdf=await receiptPdf(row,item==='booking'?'booking':item==='invoice'?'invoice':'payment');
         return new Response(new Uint8Array(pdf),{headers:{'Content-Type':'application/pdf','Content-Disposition':'attachment; filename="zyntek-'+key.replace(/[^a-z0-9-]/gi,'')+'.pdf"','Cache-Control':'private, no-store'}});
@@ -506,6 +537,18 @@ async function handleInner(req:Request,path:string[],requestId:string):Promise<R
           })),
           recentRuns:auditRows,
         });
+      }
+      if(action==='admin'&&item==='audit-logs') {
+        await requireAdminSession('audit');
+        const query=new URL(req.url).searchParams;
+        return response(await listNormalizedAuditLogs({
+          page:Number(query.get('page')??1)||1,
+          pageSize:Number(query.get('pageSize')??25)||25,
+          action:query.get('action')??undefined,
+          entityType:query.get('entityType')??undefined,
+          actor:query.get('actor')??undefined,
+          q:query.get('q')??undefined,
+        }));
       }
       if(action==='admin'&&item==='analytics') {
         await permit('analytics');
@@ -583,6 +626,20 @@ async function handleInner(req:Request,path:string[],requestId:string):Promise<R
     }
     origin(req);
     await throttle('request:'+clientAddress(req),120,60);
+    if(req.method==='DELETE') {
+      if(action==='auth'&&item==='sessions'&&key) {
+        const current=await requireUser();
+        const tokenHash=await currentSessionTokenHash();
+        const resData=await revokeUserSession(current.id,z.uuid().parse(key),tokenHash,{
+          ipAddress:clientAddress(req),
+          requestId,
+        });
+        const res=response(resData);
+        if(resData.revokedCurrent)res.cookies.delete(sessionName);
+        return res;
+      }
+      throw new Problem('Not found.',404);
+    }
     if(action==='media-library'&&item!=='assign'&&item!=='archive'&&item!=='gallery') {
       await throttle('media:'+clientAddress(req),25,600);
       return response(await writeMedia(req,item),item?200:201);
@@ -685,10 +742,52 @@ async function handleInner(req:Request,path:string[],requestId:string):Promise<R
       }
       throw new Problem('CRM endpoint not found.',404);
     }
+    if(action==='auth') {
+      if(item==='forgot-password') {
+        await throttle('forgot-pwd:'+clientAddress(req),8,900);
+        return response(await requestPasswordReset(input,{ipAddress:clientAddress(req),requestId}));
+      }
+      if(item==='reset-password') {
+        await throttle('reset-pwd:'+clientAddress(req),10,900);
+        return response(await confirmPasswordReset(input,{ipAddress:clientAddress(req),requestId}));
+      }
+      if(item==='verify'&&key==='request') {
+        const current=await requireUser();
+        await throttle('otp-req:'+current.id,6,600);
+        return response(await requestContactOtp(current.id,input,{ipAddress:clientAddress(req),requestId}));
+      }
+      if(item==='verify'&&key==='confirm') {
+        const current=await requireUser();
+        await throttle('otp-confirm:'+current.id,15,600);
+        return response(await confirmContactOtp(current.id,input,{ipAddress:clientAddress(req),requestId}));
+      }
+      if(item==='sessions'&&key==='revoke-all') {
+        const current=await requireUser();
+        const tokenHash=await currentSessionTokenHash();
+        const body=z.object({includeCurrent:z.boolean().optional().default(false)}).parse(input??{});
+        const result=await revokeAllUserSessions(current.id,tokenHash,body.includeCurrent,{
+          ipAddress:clientAddress(req),
+          requestId,
+        });
+        const res=response(result);
+        if(result.revokedCurrent)res.cookies.delete(sessionName);
+        return res;
+      }
+      if(item==='change-password') {
+        const current=await requireUser();
+        await throttle('change-pwd:'+current.id,8,900);
+        const tokenHash=await currentSessionTokenHash();
+        return response(await changeUserPassword(current.id,tokenHash,input,{
+          ipAddress:clientAddress(req),
+          requestId,
+        }));
+      }
+      throw new Problem('Unknown authentication action.',404);
+    }
     if(action==='login'||action==='register') {
       const credentials=z.object({
         email:z.email().max(180),
-        password:z.string().min(action==='register'?12:1).refine(v=>Buffer.byteLength(v)<=72),
+        password:action==='register'?passwordPolicySchema:z.string().min(1).refine(v=>Buffer.byteLength(v)<=72),
         name:short.optional(),
         accountType:z.enum(['customer','seller']).optional(),
         businessName:z.string().trim().max(160).optional(),
@@ -709,6 +808,7 @@ async function handleInner(req:Request,path:string[],requestId:string):Promise<R
             warehouseCity:credentials.warehouseCity,
           }
           :undefined,
+        {ipAddress:clientAddress(req),userAgent:req.headers.get('user-agent')??undefined},
       ));
     }
     if(action==='logout') {await signOut();return response({ok:true});}

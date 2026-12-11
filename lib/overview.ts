@@ -26,7 +26,13 @@ export async function getOverview(role:string,filters:{start?:string;end?:string
   const reportDays=Math.max(1,Math.min(366,Math.floor((Date.parse(through)-Date.parse(recent))/86400_000)+1));
   const previous=dayInIndia(new Date(Date.parse(recent)-reportDays*86400_000));
   const paid=payment.filter(inside);
-  const current=paid.reduce((total,row)=>total+(row.amount??0)-(row.refunded??0),0);
+  const entryRevenue=paid.reduce((total,row)=>total+(row.amount??0)-(row.refunded??0),0);
+  const normRevAgg=visible.has('payment')?await db.paymentTransaction.aggregate({
+    where:{status:{in:['CAPTURED','REFUNDED']},createdAt:{gte:new Date(recent+'T00:00:00Z'),lte:new Date(through+'T23:59:59Z')}},
+    _sum:{amountPaise:true,refundedPaise:true},
+  }):null;
+  const normRevenue=(normRevAgg?._sum.amountPaise??0)-(normRevAgg?._sum.refundedPaise??0);
+  const current=Math.max(entryRevenue,normRevenue);
   const previousRevenue=payment.filter(row=>{const day=dayInIndia(new Date(row.createdAt));return day>=previous&&day<recent;})
     .reduce((total,row)=>total+(row.amount??0)-(row.refunded??0),0);
   const selectedBookings=booking.filter(inside), selectedOrders=order.filter(inside), selectedEvents=event.filter(inside), selectedLeads=lead.filter(inside);
