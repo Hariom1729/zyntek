@@ -1,7 +1,8 @@
 'use client';
 import dynamic from 'next/dynamic';
 import {useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
-import {AnimatePresence,motion,useReducedMotion} from 'framer-motion';
+import {AnimatePresence,motion} from 'framer-motion';
+import {useSafeReducedMotion} from './motion-primitives';
 import {ArrowRight,Box,Check,ChevronUp,Circle,Clock3,Grid3X3,LocateFixed,Lock,MapPin,Minus,Plus,Search,ShieldAlert,Warehouse,X} from 'lucide-react';
 import {asDate,cubicFeet,formatRatePerSpaceUnit,formatSpaceArea,formatSpaceDimensions,indiaDate,inr,iso,recommendContiguousSlots,resolveUnitHierarchy,squareFeet,statusLabel,storageTypes,typeLabel,type Layout,type Position,type PositionInventory,type Selection,type SpaceSnapshot,type StorageRequirements,type UnitState,type VolumetricResult} from '@/lib/space-shared';
 import {SpaceUnitSwitcher,useSpaceUnit} from './unit-context';
@@ -213,7 +214,7 @@ export function StorageLocationPreview({warehouse,title,layout,selectedCodes,occ
   return <section className="storage-location-preview" aria-label="Your exact storage location">
     <div className="storage-preview-header">
       <div>
-        <span className="kicker"><MapPin size={12}/> Your exact storage location</span>
+        <small className="card-meta-inline" style={{display:'inline-flex',alignItems:'center',gap:5}}><MapPin size={12}/> Your exact storage location</small>
         {hierarchy&&<p className="storage-preview-path">{hierarchy.path}</p>}
       </div>
       <div className="view-mode-switch is-compact" role="group" aria-label="Location preview view">
@@ -249,7 +250,7 @@ function SpaceFacts({unit,dates,image,layout,warehouseTitle,stock}:{unit:ViewUni
   const sqft=squareFeet(unit);
   return <div className="space-facts">
     {image&&<img src={image.src} alt={image.alt}/>}
-    <div className="space-facts-heading"><div><span className="kicker">{hierarchy.zone} · {hierarchy.rack}</span><strong>{unit.code}</strong></div><span className={'space-status state-'+unit.status}>{statusLabel[unit.status]}</span></div>
+    <div className="space-facts-heading"><div><small className="card-meta-inline">{hierarchy.zone} · {hierarchy.rack}</small><strong>{unit.code}</strong></div><span className={'space-status state-'+unit.status}>{statusLabel[unit.status]}</span></div>
     <p className="muted" style={{fontSize:'.75rem'}}>{hierarchy.path}</p>
     <p className="tabular-nums">{typeLabel[unit.type]} · {formatSpaceDimensions(unit.width,unit.length,unit.height,displayUnit)}</p>
     <dl className="tabular-nums"><div><dt>Area / Space</dt><dd>{formatSpaceArea(sqft,displayUnit,1)}</dd></div><div><dt>Volume</dt><dd>{cubicFeet(unit)} cu ft</dd></div>
@@ -295,7 +296,7 @@ export function SpaceMapPicker({warehouse,title,layout,version,assets,initial,si
   const [recommendNotice,setRecommendNotice]=useState('');
   const [review,setReview]=useState<Pick<SpaceQuoteResult,'total'|'baseAmount'|'addonAmount'|'surchargeAmount'|'tax'|'size'>>();
   const [reviewError,setReviewError]=useState('');
-  const reduce=useReducedMotion();
+  const reduce=useSafeReducedMotion();
   const autoRecommendedRef=useRef(false);
   const live=useLiveSpaces(warehouse,preview?'':selection.start,preview?'':selection.end);
   const states=live.snapshot?.states??{};
@@ -485,7 +486,7 @@ export function SpaceMapPicker({warehouse,title,layout,version,assets,initial,si
   const total=review?.total;
 
   const details=<>
-    <div className="space-summary-title"><div><span className="kicker">Selected units</span><h2>{selected.length} {selected.length===1?'position':'positions'}</h2></div>{hold&&<HoldCountdown expiresAt={hold.expiresAt} onExpire={clearExpired}/>}</div>
+    <div className="space-summary-title"><div><small className="card-meta-inline">Selected units</small><h2>{selected.length} {selected.length===1?'position':'positions'}</h2></div>{hold&&<HoldCountdown expiresAt={hold.expiresAt} onExpire={clearExpired}/>}</div>
     <p>{title} · {selection.start} to {selection.end} ({durationDays}d)</p>
     {selected.length>0?<ul className="selected-positions">{selected.map(code=><li key={code}><button type="button" className="text-link" onClick={()=>{setActiveCode(code);setFocused3D(code);}} style={{width:'auto'}}>{code}</button><button type="button" aria-label={'Remove '+code} disabled={busy} onClick={()=>setUnits(selected.filter(value=>value!==code))}><X size={14}/></button></li>)}</ul>:<p className="muted">Select an available unit on the map to view specifications and pricing.</p>}
     {review&&<dl className="space-review-list space-map-price">

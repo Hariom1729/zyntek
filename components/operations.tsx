@@ -84,7 +84,7 @@ export function OperationsShell({entries,area,title,brand,account,noticeCount,gu
       </header>
       <div className="ops-content dashboard-content" id="admin-content" tabIndex={-1}>
         <div className="ops-crumb"><a href="/admin">Workspace</a><span>/</span><span>{title}</span></div>
-        <SectionHeader guideId={resolvedGuideId} kicker={`${brand} operations`} title={title}/>
+        <SectionHeader guideId={resolvedGuideId} title={title}/>
         <PageGuideCard guideId={resolvedGuideId}/>
         {children}
       </div>
@@ -160,16 +160,16 @@ export function OperationsOverview({data,exportLink}:{data:Overview;exportLink:b
       {show('warehouse')&&<a className="button secondary small" href="/admin/warehouses?mode=new"><Warehouse size={14}/> New Warehouse</a>}
     </div>
     <AnimatedCardGrid variant="portal" disableParallax className="ops-metrics">
-      {show('payment')&&<AnimatedCard variant="portal" disableParallax className="ops-card ops-kpi-card"><div className="ops-kpi-top"><span className="kpi-label-inline">Money Collected <InfoTip tipKey="admin.kpi.netRevenue"/></span><Wallet size={16}/></div>
+      {show('payment')&&<AnimatedCard variant="portal" interactive disableParallax className="ops-card ops-kpi-card"><div className="ops-kpi-top"><span className="kpi-label-inline">Money Collected <InfoTip tipKey="admin.kpi.netRevenue"/></span><Wallet size={16}/></div>
         <p className="ops-value"><RollingNumber value={Math.round(data.revenue/100)} prefix="₹"/></p>
         {delta!=null?<p className={'ops-change'+(delta<0?' negative':'')}>{delta>=0?<ArrowUpRight size={14}/>:<ArrowDownRight size={14}/>} {Math.abs(delta).toFixed(1)}% vs prior period</p>:<p className="ops-caption">Net captured payments</p>}</AnimatedCard>}
-      {show('booking')&&<AnimatedCard variant="portal" disableParallax className="ops-card ops-kpi-card"><div className="ops-kpi-top"><span className="kpi-label-inline">Active Storage Leases <InfoTip tipKey="admin.kpi.bookings"/></span><CalendarDays size={16}/></div>
+      {show('booking')&&<AnimatedCard variant="portal" interactive disableParallax className="ops-card ops-kpi-card"><div className="ops-kpi-top"><span className="kpi-label-inline">Active Storage Leases <InfoTip tipKey="admin.kpi.bookings"/></span><CalendarDays size={16}/></div>
         <p className="ops-value"><RollingNumber value={activeBookings}/></p>
         <p className="ops-kpi-note">{data.bookings.pending} awaiting payment</p></AnimatedCard>}
-      {show('warehouse')&&<AnimatedCard variant="portal" disableParallax className="ops-card ops-kpi-card"><div className="ops-kpi-top"><span className="kpi-label-inline">Warehouse Space Used <InfoTip tipKey="admin.kpi.occupancy"/></span><Warehouse size={16}/></div>
+      {show('warehouse')&&<AnimatedCard variant="portal" interactive disableParallax className="ops-card ops-kpi-card"><div className="ops-kpi-top"><span className="kpi-label-inline">Warehouse Space Used <InfoTip tipKey="admin.kpi.occupancy"/></span><Warehouse size={16}/></div>
         <p className="ops-value"><RollingNumber value={occupancyPct} suffix="%"/></p>
         <p className="ops-kpi-note">{totalUsed} / {totalCap} units occupied</p></AnimatedCard>}
-      {show('customer')&&<AnimatedCard variant="portal" disableParallax className="ops-card ops-kpi-card"><div className="ops-kpi-top"><span className="kpi-label-inline">Total Customers <InfoTip tipKey="admin.kpi.customers"/></span><Users size={16}/></div>
+      {show('customer')&&<AnimatedCard variant="portal" interactive disableParallax className="ops-card ops-kpi-card"><div className="ops-kpi-top"><span className="kpi-label-inline">Total Customers <InfoTip tipKey="admin.kpi.customers"/></span><Users size={16}/></div>
         <p className="ops-value"><RollingNumber value={data.customerCount}/></p>
         <p className="ops-change"><ArrowUpRight size={14}/> +{data.newCustomers} new in period</p></AnimatedCard>}
     </AnimatedCardGrid>
@@ -217,14 +217,14 @@ export function OperationsOverview({data,exportLink}:{data:Overview;exportLink:b
           {show('event')&&<ScrollReveal><AnimatedChart label="Assistant opens" data={data.charts.assistant} compactOnly/></ScrollReveal>}
           <a href="/admin/transcripts" className="text-link">View transcripts <ArrowUpRight size={15}/></a>
         </PremiumMetricCard>}
-        {(show('product')||show('service'))&&<article className="ops-card"><header style={{justifyContent:'space-between'}}>
+        {(show('product')||show('service'))&&<AnimatedCard variant="portal" disableParallax className="ops-card"><header style={{justifyContent:'space-between'}}>
           <div style={{display:'flex',alignItems:'center',gap:8}}><span className="ops-card-icon"><Package size={18}/></span><h2>{topTab==='products'?'Top products':'Top services'}</h2></div>
           <div className="ops-tabs" role="tablist" aria-label="Top performers">
             {show('product')&&<button type="button" role="tab" aria-selected={topTab==='products'} onClick={()=>setTopTab('products')}>Products</button>}
             {show('service')&&<button type="button" role="tab" aria-selected={topTab==='services'} onClick={()=>setTopTab('services')}>Services</button>}
           </div></header>
           <ScrollReveal key={topTab}>{topTab==='products'?(data.products.length?<div className="product-performance table-wrap"><table><thead><tr><th>Product</th><th>Sold</th><th>Stock</th><th>Price</th></tr></thead><tbody>{data.products.map(row=><tr key={row.key}><td><a href={'/admin/products?record='+row.key}><span className="performance-photo"><ImageFrame image={row.image} sizes="45px"/></span>{row.title}</a></td><td>{row.sold}</td><td>{row.stock??'—'}</td><td>{row.price}</td></tr>)}</tbody></table></div>:<p className="ops-empty-copy">No product sales in this period.</p>):
-            (data.services.length?<div className="product-performance table-wrap"><table><thead><tr><th>Service</th><th>Views</th><th>Leads</th></tr></thead><tbody>{data.services.map(row=><tr key={row.key}><td><a href={'/admin/services?record='+row.key}><span className="performance-photo"><ImageFrame image={row.image} sizes="45px"/></span>{row.title}</a></td><td>{show('event')?row.views:'—'}</td><td>{show('lead')?row.leads:'—'}</td></tr>)}</tbody></table></div>:<p className="ops-empty-copy">No published service activity.</p>)}</ScrollReveal></article>}
+            (data.services.length?<div className="product-performance table-wrap"><table><thead><tr><th>Service</th><th>Views</th><th>Leads</th></tr></thead><tbody>{data.services.map(row=><tr key={row.key}><td><a href={'/admin/services?record='+row.key}><span className="performance-photo"><ImageFrame image={row.image} sizes="45px"/></span>{row.title}</a></td><td>{show('event')?row.views:'—'}</td><td>{show('lead')?row.leads:'—'}</td></tr>)}</tbody></table></div>:<p className="ops-empty-copy">No published service activity.</p>)}</ScrollReveal></AnimatedCard>}
       </div>
     </details>
   </>;

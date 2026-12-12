@@ -37,6 +37,7 @@ import {
   type ShippingTier,
 } from '@/lib/seller-calculators';
 import {useSafeReducedMotion} from './motion-primitives';
+import {AnimatedCard,AnimatedCardGrid} from './animated-card';
 import {pushToast} from './toast-provider';
 import {FreeAuditTriggerButton} from './free-audit-modal';
 import {mapPlatformSlugToAuditMarketplace} from '@/lib/free-audit-shared';
@@ -129,31 +130,33 @@ export function SellerCalculatorsHub({
     </div>
 
     {/* Platform Cards */}
-    {filteredPlatforms.length>0?<div className="calc-platform-grid">
+    {filteredPlatforms.length>0?<AnimatedCardGrid key={`${activeGroup}-${query}`} className="calc-platform-grid" disableParallax>
       {filteredPlatforms.map(platform=>{
         const Icon=groupIcon(platform.group);
         const groupLabel=CALCULATOR_GROUPS.find(g=>g.id===platform.group)?.label??'';
-        return <Link key={platform.slug} href={`/calculators/${platform.slug}`} className="panel calc-platform-card">
-          <div className="calc-platform-card-head">
-            <span className="calc-platform-icon" aria-hidden="true"><Icon size={18}/></span>
-            <small className="card-meta-inline tabular-nums">
-              {platform.currency} · {platform.defaultTaxRatePct}% {platform.currency==='AED'?'VAT':'GST'}
-            </small>
-          </div>
-          <div className="calc-platform-card-body">
-            <small className="card-category">{groupLabel}</small>
-            <h3>{platform.name} Calculator</h3>
-            <p>{platform.tagline}</p>
-          </div>
-          <ul className="calc-highlight-list">
-            {platform.feeHighlights.slice(0,3).map(h=><li key={h}>{h}</li>)}
-          </ul>
-          <span className="text-link calc-card-cta">
-            Open calculator <ArrowUpRight size={15}/>
-          </span>
-        </Link>;
+        return <AnimatedCard key={platform.slug} as="div" interactive={false} disableParallax className="calc-card-slot">
+          <Link href={`/calculators/${platform.slug}`} className="panel layer-interactive calc-platform-card">
+            <div className="calc-platform-card-head">
+              <span className="calc-platform-icon" aria-hidden="true"><Icon size={18}/></span>
+              <small className="card-meta-inline tabular-nums">
+                {platform.currency} · {platform.defaultTaxRatePct}% {platform.currency==='AED'?'VAT':'GST'}
+              </small>
+            </div>
+            <div className="calc-platform-card-body">
+              {activeGroup==='all'&&<small className="card-meta-inline">{groupLabel}</small>}
+              <h3>{platform.name} Calculator</h3>
+              <p>{platform.tagline}</p>
+            </div>
+            <ul className="calc-highlight-list">
+              {platform.feeHighlights.slice(0,3).map(h=><li key={h}>{h}</li>)}
+            </ul>
+            <span className="text-link calc-card-cta">
+              Open calculator <ArrowUpRight size={15}/>
+            </span>
+          </Link>
+        </AnimatedCard>;
       })}
-    </div>:<div className="panel calc-empty-state">
+    </AnimatedCardGrid>:<div className="panel calc-empty-state">
       <Calculator size={24}/>
       <h3>No calculators match &ldquo;{query}&rdquo;</h3>
       <p className="muted">Try searching for Amazon, Flipkart, Meesho, Blinkit, Zepto, Instamart, or Noon.</p>
@@ -698,14 +701,14 @@ export function SellerPlatformCalculator({
       <div className="calc-section-head">
         <h2 id="calc-formula-title">{platform.name} Fee &amp; Profit Formula Guide</h2>
       </div>
-      <div className="calc-formula-grid">
-        {platform.formulaSteps.map((step,idx)=><article key={step.label} className="panel calc-formula-card">
+      <AnimatedCardGrid className="calc-formula-grid" disableParallax>
+        {platform.formulaSteps.map((step,idx)=><AnimatedCard key={step.label} className="panel calc-formula-card" disableParallax>
           <span className="calc-formula-step tabular-nums">0{idx+1}</span>
           <h3>{step.label}</h3>
           <code className="calc-formula-expr">{step.expression}</code>
           <p className="muted">{step.note}</p>
-        </article>)}
-      </div>
+        </AnimatedCard>)}
+      </AnimatedCardGrid>
     </section>
 
     {/* Platform FAQs */}

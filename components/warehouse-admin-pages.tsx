@@ -19,6 +19,7 @@ import {getLogisticsOverview} from '@/lib/marketplace-sync';
 import {LayoutBuilder} from './layout-builder';
 import {WarehousePricingManager} from './warehouse-pricing';
 import {InfoTip} from './dashboard-clarity';
+import {AnimatedCard,AnimatedCardGrid} from './animated-card';
 
 type Identity={id:string;name:string;email:string;role:string};
 type Query=Record<string,string|undefined>;
@@ -79,7 +80,7 @@ async function WarehouseOverview({facility,layout,states,capacity,finance,bookke
     ['Net revenue',finance?inr(revenue):'—',`${customerIds.length} active customer(s)`,'admin.kpi.netRevenue'],
   ] as const;
   return <div className="warehouse-admin-page">
-    <div className="metric-cards">{metrics.map(([label,value,sub,tipKey])=><article className="panel ops-kpi-card" key={label}><span className="kicker kpi-label-inline">{label} <InfoTip tipKey={tipKey}/></span><strong>{value}</strong><small className="muted">{sub}</small></article>)}</div>
+    <AnimatedCardGrid variant="portal" disableParallax className="metric-cards">{metrics.map(([label,value,sub,tipKey])=><AnimatedCard variant="portal" interactive disableParallax className="panel ops-kpi-card" key={label}><span className="kpi-label-inline">{label} <InfoTip tipKey={tipKey}/></span><strong>{value}</strong><small className="muted">{sub}</small></AnimatedCard>)}</AnimatedCardGrid>
     <div className="chart-grid">
       <PremiumMetricCard title="Live warehouse map preview" icon={<Grid3X3 size={18}/>} tipKey="admin.wh.states">
         <div className="mini-map-preview" style={{height:Math.round(layout.height*previewScale)+4,overflowX:'auto',overflowY:'hidden',position:'relative',borderRadius:10,border:'1px solid var(--ops-border,var(--layer-edge))',background:'var(--layer-canvas)'}}>

@@ -62,14 +62,14 @@ export function MarketplaceNetworkGrid({compact=false,catalog}:{compact?:boolean
     </div>
 
     {/* Animated Impact Counters */}
-    {!compact&&<div className="mkt-impact-strip tabular-nums">
-      {counters.map(stat=><div key={stat.label} className="panel mkt-impact-tile">
+    {!compact&&<AnimatedCardGrid className="mkt-impact-strip tabular-nums" disableParallax>
+      {counters.map(stat=><AnimatedCard key={stat.label} className="panel mkt-impact-tile" disableParallax>
         <strong>
           <RollingNumber value={stat.value}/>{stat.suffix}
         </strong>
         <span>{stat.label}</span>
-      </div>)}
-    </div>}
+      </AnimatedCard>)}
+    </AnimatedCardGrid>}
 
     {/* Segmented Tabs */}
     <div className="mkt-seg-bar" role="tablist" aria-label="Marketplace network segments">
@@ -98,7 +98,7 @@ export function MarketplaceNetworkGrid({compact=false,catalog}:{compact?:boolean
           <strong>{ch.name}</strong>
           <small className="card-meta-inline">{ch.region}</small>
         </div>
-        <small className="card-category">{ch.specialty}</small>
+        <small className="card-meta-inline">{ch.specialty}</small>
         <p className="muted">{ch.serviceFocus}</p>
         <div className="mkt-channel-links">
           <Link href={ch.actionHref} className="text-link">
@@ -115,7 +115,7 @@ export function MarketplaceNetworkGrid({compact=false,catalog}:{compact?:boolean
 
 export function QuickCommerceHomeStrip() {
   return <section className="shell section" aria-labelledby="qc-home-title">
-    <div className="panel qc-home-banner">
+    <AnimatedCard as="div" interactive={false} disableParallax className="panel qc-home-banner">
       <div className="qc-home-copy">
         <h2 id="qc-home-title">Launch &amp; Replenish 10-Minute Dark Stores Without Aging Penalties</h2>
         <p className="muted">Onboard cleanly onto Blinkit, Zepto, Swiggy Instamart, Flipkart Minutes, Amazon Now, and JioMart—backed by ZYNTEK mother-warehouse pallet bays and live margin calculators.</p>
@@ -134,7 +134,7 @@ export function QuickCommerceHomeStrip() {
           <Warehouse size={15}/> Book Mother-Hub Bays
         </Link>
       </div>
-    </div>
+    </AnimatedCard>
   </section>;
 }
 
@@ -144,7 +144,7 @@ export function QuickCommerceHub({catalog}:{catalog?:MarketplaceCatalogConfig}) 
   return <div className="mkt-hub-stack">
     {/* 3-Step Workflow Strip */}
     <AnimatedCardGrid className="mkt-pillar-grid" disableParallax>
-      {workflowPillars.map(p=><AnimatedCard key={p.step+p.title} interactive={false} className="panel mkt-pillar-card" disableParallax>
+      {workflowPillars.map(p=><AnimatedCard key={p.step+p.title} className="panel mkt-pillar-card" disableParallax>
         <span className="calc-formula-step tabular-nums">{p.step}</span>
         <h3>{p.title}</h3>
         <p className="muted">{p.detail}</p>
@@ -279,7 +279,7 @@ export function ReconciliationHub({catalog}:{catalog?:MarketplaceCatalogConfig})
     </div>
 
     <AnimatedCardGrid className="recon-pillar-grid" disableParallax>
-      {pillars.map(pillar=><AnimatedCard key={pillar.id} interactive={false} className="panel recon-pillar-card" disableParallax>
+      {pillars.map(pillar=><AnimatedCard key={pillar.id} className="panel recon-pillar-card" disableParallax>
         <div className="qc-card-head">
           <span className="calc-formula-step tabular-nums">{pillar.code}</span>
           <small className="card-meta-inline tabular-nums">{pillar.typicalLeakage}</small>
@@ -301,8 +301,8 @@ export function ReconciliationHub({catalog}:{catalog?:MarketplaceCatalogConfig})
       <h2>Reconciliation Across All {platforms.length} Core Seller Channels</h2>
     </div>
 
-    <div className="mkt-channel-grid">
-      {platforms.map(p=><article key={p.id} className="panel layer-interactive mkt-channel-card">
+    <AnimatedCardGrid className="mkt-channel-grid" disableParallax>
+      {platforms.map(p=><AnimatedCard key={p.id} className="panel mkt-channel-card" disableParallax>
         <div className="mkt-channel-top">
           <strong>{p.name}</strong>
           <small className="card-meta-inline tabular-nums">{p.settlementCycle}</small>
@@ -316,8 +316,8 @@ export function ReconciliationHub({catalog}:{catalog?:MarketplaceCatalogConfig})
             <Calculator size={13}/> Fee Calculator
           </Link>}
         </div>
-      </article>)}
-    </div>
+      </AnimatedCard>)}
+    </AnimatedCardGrid>
 
     {/* 3PL Integration CTA */}
     <div className="panel calc-cta-banner">

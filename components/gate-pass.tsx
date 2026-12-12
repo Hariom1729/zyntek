@@ -58,7 +58,7 @@ export function GatePassCard({
     <div className="gate-pass-details">
       <div className="gate-pass-head">
         <div>
-          <span className="kicker"><QrCode size={12} aria-hidden="true"/> Digital Gate Pass · {pass.type.toUpperCase()}</span>
+          <small className="card-meta-inline" style={{display:'inline-flex',alignItems:'center',gap:5}}><QrCode size={12} aria-hidden="true"/> Digital Gate Pass · {pass.type.toUpperCase()}</small>
           <h3>{pass.id}</h3>
         </div>
         <span className="status positive">{pass.ref}</span>

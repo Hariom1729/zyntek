@@ -2,7 +2,7 @@
 
 import {useId,useMemo,useState,type FormEvent} from 'react';
 import Link from 'next/link';
-import {motion,useReducedMotion} from 'framer-motion';
+import {motion} from 'framer-motion';
 import {ArrowRight,ArrowUpRight,Award,CheckCircle2,Loader2,Send,SlidersHorizontal} from 'lucide-react';
 import {
   buildGraderContactHref,
@@ -14,7 +14,7 @@ import {
   type GraderPillarId,
 } from '@/lib/readiness-grader';
 import {AnimatedCard} from './animated-card';
-import {RollingNumber} from './motion-primitives';
+import {RollingNumber,useSafeReducedMotion} from './motion-primitives';
 import {pushToast} from './toast-provider';
 
 const LEVEL_LABELS:Record<1|2|3|4|5,string>={
@@ -46,7 +46,7 @@ export function MarketplaceGrader({title,config}:{title?:string;config?:GraderCu
   const [submittedRef,setSubmittedRef]=useState('');
   const [formError,setFormError]=useState('');
 
-  const reduce=useReducedMotion();
+  const reduce=useSafeReducedMotion();
   const headingId=useId();
 
   const result=useMemo(()=>evaluateMarketplaceReadiness({marketplaces,scores},config),[marketplaces,scores,config]);
@@ -174,9 +174,9 @@ export function MarketplaceGrader({title,config}:{title?:string;config?:GraderCu
         </div>
 
         <div className="sf-grader-tier-box">
-          <span className="sf-grader-tier-pill">
-            <Award size={14} aria-hidden="true"/> {result.tier}
-          </span>
+          <h3 className="sf-grader-tier-title">
+            <Award size={15} aria-hidden="true"/> {result.tier}
+          </h3>
           <p>{result.tierSummary}</p>
         </div>
 

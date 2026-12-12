@@ -42,6 +42,14 @@ export const UNIQUE_MANAGED_MEDIA:readonly ManagedStaticMediaSpec[]=[
     staticPath:'/images/categories/category-warehouse-fulfillment.webp',
   },
   {
+    key:'unique-category-quick-commerce',
+    title:'Quick Commerce Dark-Store Rapid Pick & Reconciliation Desk',
+    alt:'Logistics operator scanning a sealed kraft delivery pouch in a high-velocity dark-store picking aisle with modular shelf bins',
+    folder:'Category visuals',
+    tags:['category','quick-commerce'],
+    staticPath:'/images/categories/category-quick-commerce.webp',
+  },
+  {
     key:'unique-service-intl-expansion',
     title:'International Marketplace & Cross-Border Freight Operations',
     alt:'Aerial view of intermodal container port cranes staging export cargo shipments for cross-border ecommerce trade',
@@ -217,6 +225,7 @@ export const SITE_SLOT_DEFAULT_MEDIA_KEYS:Readonly<Record<string,string>>={
   marketplace:'unique-category-marketplace-ops',
   growth:'unique-category-growth-analytics',
   warehouse:'unique-category-warehouse-fulfillment',
+  quickCommerce:'unique-category-quick-commerce',
   resources:'unique-resources-editorial-cover',
   warehouseBooking:'stock-warehouse-supplies',
 };

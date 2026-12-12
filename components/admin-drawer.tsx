@@ -54,7 +54,7 @@ export function AdminDrawer({
     <aside className="cc-drawer" role="dialog" aria-modal="true" aria-label={title}>
       <header className="cc-drawer-head">
         <div className="cc-drawer-title">
-          {subtitle&&<span className="kicker">{subtitle}</span>}
+          {subtitle&&<small className="card-meta-inline">{subtitle}</small>}
           <h2>{title}</h2>
         </div>
         <div className="cc-drawer-head-actions">

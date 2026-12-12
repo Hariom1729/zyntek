@@ -1,7 +1,7 @@
 'use client';
 
 import {useId,useMemo,useState} from 'react';
-import {motion,useReducedMotion} from 'framer-motion';
+import {motion} from 'framer-motion';
 import Link from 'next/link';
 import {ArrowRight,Calculator,Clock,IndianRupee,Package,RotateCcw,Sparkles} from 'lucide-react';
 import {
@@ -12,7 +12,7 @@ import {
   type SavingsModelOverrides,
 } from '@/lib/storefront-tools';
 import {AnimatedCard,AnimatedCardGrid} from './animated-card';
-import {MagneticButton,MaskedHeadline,RollingNumber,ScrollScaleFrame} from './motion-primitives';
+import {MagneticButton,MaskedHeadline,RollingNumber,ScrollScaleFrame,useSafeReducedMotion} from './motion-primitives';
 
 function inr(value:number) {
   return new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(value);
@@ -23,7 +23,7 @@ export function SavingsCalculator({compact=false,rates}:{compact?:boolean;rates?
   const [monthlyOrders,setMonthlyOrders]=useState(1800);
   const [cartons,setCartons]=useState(140);
   const [returnRatePct,setReturnRatePct]=useState(12);
-  const reduce=useReducedMotion();
+  const reduce=useSafeReducedMotion();
   const headingId=useId();
 
   const result=useMemo(

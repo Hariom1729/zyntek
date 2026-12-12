@@ -12,6 +12,7 @@ import {WarehouseControlManager} from './control-center-warehouse';
 import {AuditTrailPanel,StorefrontManager} from './control-center-storefront';
 import {SiteModulesCmsManager} from './control-center-cms-modules';
 import {InfoTip} from './dashboard-clarity';
+import {AnimatedCard,AnimatedCardGrid} from './animated-card';
 
 type TabId='global-pricing'|'services'|'products'|'warehouses'|'bulk-pricing'|'storefront'|'cms-modules'|'audit';
 
@@ -54,28 +55,28 @@ export function ControlCenter({initial,initialTab}:{initial:ControlCenterData;in
   const activeCoupons=initial.coupons.filter(c=>c.published).length;
 
   return <div className="cc-root">
-    <div className="cc-summary">
-      <article className="ops-card ops-kpi-card">
+    <AnimatedCardGrid variant="portal" disableParallax className="cc-summary">
+      <AnimatedCard variant="portal" interactive disableParallax className="ops-card ops-kpi-card">
         <div className="ops-kpi-top"><span className="kpi-label-inline">Published services <InfoTip tipKey="admin.cc.liveEdit"/></span><Layers3 size={15}/></div>
         <p className="ops-value">{publishedServices}</p>
         <p className="ops-kpi-note">{initial.groups.length} featured categories</p>
-      </article>
-      <article className="ops-card ops-kpi-card">
+      </AnimatedCard>
+      <AnimatedCard variant="portal" interactive disableParallax className="ops-card ops-kpi-card">
         <div className="ops-kpi-top"><span className="kpi-label-inline">Published products <InfoTip tipKey="admin.cc.liveEdit"/></span><Package size={15}/></div>
         <p className="ops-value">{publishedProducts}</p>
         <p className="ops-kpi-note">{initial.products.length} total SKUs</p>
-      </article>
-      <article className="ops-card ops-kpi-card">
+      </AnimatedCard>
+      <AnimatedCard variant="portal" interactive disableParallax className="ops-card ops-kpi-card">
         <div className="ops-kpi-top"><span className="kpi-label-inline">Warehouse positions <InfoTip tipKey="admin.wh.states"/></span><Warehouse size={15}/></div>
         <p className="ops-value">{totalUnits}</p>
         <p className="ops-kpi-note">{initial.warehouses.length} facilities</p>
-      </article>
-      <article className="ops-card ops-kpi-card">
+      </AnimatedCard>
+      <AnimatedCard variant="portal" interactive disableParallax className="ops-card ops-kpi-card">
         <div className="ops-kpi-top"><span className="kpi-label-inline">Active promo codes <InfoTip tipKey="admin.rbac.audit"/></span><Globe size={15}/></div>
         <p className="ops-value">{activeCoupons}</p>
         <p className="ops-kpi-note">{revisionCount>0?`${revisionCount} session save(s)`:`${initial.audits.length} audit logs`}</p>
-      </article>
-    </div>
+      </AnimatedCard>
+    </AnimatedCardGrid>
 
     <div className="cc-tabs" role="tablist" aria-label="Control Center sections">
       {TABS.map(item=>{

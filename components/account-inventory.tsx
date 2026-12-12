@@ -249,12 +249,12 @@ export function AccountInventoryPortal({initial}:{initial:SellerOpsInitial}) {
   return <div className="seller-ops-shell">
     {(data.restockAlerts.length>0||data.capacityAlerts.length>0)&&<section className="alert-strip" aria-label="Predictive restock and capacity alerts">
       {data.restockAlerts.map(alert=><article key={alert.id} className={'alert-card panel is-'+alert.severity}>
-        <div className="alert-card-head"><AlertTriangle size={16} aria-hidden="true"/><strong>Stockout Risk · {alert.sku}</strong><span className="kicker">{alert.daysOfCover}d cover</span></div>
+        <div className="alert-card-head"><AlertTriangle size={16} aria-hidden="true"/><strong>Stockout Risk · {alert.sku}</strong><small className="card-meta-inline tabular-nums">{alert.daysOfCover}d cover</small></div>
         <p>{alert.message}</p>
         <button type="button" className="button small" onClick={()=>prefillAsnFromAlert(alert)}>Schedule Inbound ASN</button>
       </article>)}
       {data.capacityAlerts.map(alert=><article key={alert.id} className="alert-card panel is-capacity">
-        <div className="alert-card-head"><Package size={16} aria-hidden="true"/><strong>Capacity Alert · {alert.zone}</strong><span className="kicker">{alert.utilizationPct}% used</span></div>
+        <div className="alert-card-head"><Package size={16} aria-hidden="true"/><strong>Capacity Alert · {alert.zone}</strong><small className="card-meta-inline tabular-nums">{alert.utilizationPct}% used</small></div>
         <p>{alert.message}</p>
         <a className="button small secondary" href={alert.deepLink}>Reserve Adjacent Bays <ArrowUpRight size={14}/></a>
       </article>)}
@@ -395,7 +395,7 @@ export function AccountInventoryPortal({initial}:{initial:SellerOpsInitial}) {
         {!data.asns.length?<p className="muted">No inbound ASNs created yet.</p>:
         <div className="asn-list">{data.asns.map(asn=><article key={asn.key} className="asn-card">
           <div className="asn-card-head">
-            <div><span className="kicker">{asn.key} · {asn.warehouseName}</span><strong>{asn.cartonCount} cartons · Arrival {asn.expectedArrival}</strong>
+            <div><small className="card-meta-inline">{asn.key} · {asn.warehouseName}</small><strong>{asn.cartonCount} cartons · Arrival {asn.expectedArrival}</strong>
               <p className="muted">{asn.items.map(i=>`${i.sku} (${i.expectedQty} units)`).join(', ')}{asn.dockWindow?` · ${asn.dockWindow}`:''}</p>
             </div>
             <div className="actions">

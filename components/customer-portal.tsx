@@ -285,7 +285,6 @@ export function CustomerPortal({
         <div className="ops-crumb"><Link href="/account">My Account</Link><span>/</span><span>{pageTitle}</span></div>
         <SectionHeader
           guideId={`account.${section||'overview'}`}
-          kicker="Customer Account"
           title={pageTitle}
           actions={<div className="actions">
             <Link className="button secondary small" href="/products">Shop Products</Link>
@@ -300,10 +299,10 @@ export function CustomerPortal({
         {children??<>
           {!section&&<div className="portal-grid">
             <AnimatedCardGrid variant="portal" disableParallax className="metric-cards">
-              <AnimatedCard variant="portal" disableParallax className="panel ops-kpi-card"><span className="kicker kpi-label-inline">My Orders <InfoTip tipKey="account.kpi.orders"/></span><strong><RollingNumber value={data.orders.length}/></strong><small className="muted">{data.orders.filter(o=>o.paymentVerified).length} paid online</small></AnimatedCard>
-              <AnimatedCard variant="portal" disableParallax className="panel ops-kpi-card"><span className="kicker kpi-label-inline">Service Quotes <InfoTip tipKey="account.kpi.services"/></span><strong><RollingNumber value={data.leads.length}/></strong><small className="muted">Active requests</small></AnimatedCard>
-              <AnimatedCard variant="portal" disableParallax className="panel ops-kpi-card"><span className="kicker kpi-label-inline">Open Help Tickets <InfoTip tipKey="account.kpi.tickets"/></span><strong><RollingNumber value={data.tickets.filter(t=>t.status!=='closed').length}/></strong><small className="muted">{data.tickets.length} total conversations</small></AnimatedCard>
-              <AnimatedCard variant="portal" disableParallax className="panel ops-kpi-card"><span className="kicker kpi-label-inline">Saved Addresses <InfoTip tipKey="account.kpi.addresses"/></span><strong><RollingNumber value={data.addresses.length}/></strong><small className="muted">For quick checkout</small></AnimatedCard>
+              <AnimatedCard variant="portal" interactive disableParallax className="panel ops-kpi-card"><span className="kpi-label-inline">My Orders <InfoTip tipKey="account.kpi.orders"/></span><strong><RollingNumber value={data.orders.length}/></strong><small className="muted">{data.orders.filter(o=>o.paymentVerified).length} paid online</small></AnimatedCard>
+              <AnimatedCard variant="portal" interactive disableParallax className="panel ops-kpi-card"><span className="kpi-label-inline">Service Quotes <InfoTip tipKey="account.kpi.services"/></span><strong><RollingNumber value={data.leads.length}/></strong><small className="muted">Active requests</small></AnimatedCard>
+              <AnimatedCard variant="portal" interactive disableParallax className="panel ops-kpi-card"><span className="kpi-label-inline">Open Help Tickets <InfoTip tipKey="account.kpi.tickets"/></span><strong><RollingNumber value={data.tickets.filter(t=>t.status!=='closed').length}/></strong><small className="muted">{data.tickets.length} total conversations</small></AnimatedCard>
+              <AnimatedCard variant="portal" interactive disableParallax className="panel ops-kpi-card"><span className="kpi-label-inline">Saved Addresses <InfoTip tipKey="account.kpi.addresses"/></span><strong><RollingNumber value={data.addresses.length}/></strong><small className="muted">For quick checkout</small></AnimatedCard>
             </AnimatedCardGrid>
 
             <AnimatedCardGrid variant="portal" disableParallax className="two-col">
@@ -355,7 +354,7 @@ export function CustomerPortal({
               const idx=orderStageIndex(order.status);
               return <article key={order.key} className="panel record">
                 <div className="record-title">
-                  <div><span className="kicker">Order {order.key}</span><h3>{money(order.total??order.amount??0)}</h3></div>
+                  <div><small className="card-meta-inline">Order {order.key}</small><h3>{money(order.total??order.amount??0)}</h3></div>
                   <div className="actions">
                     {order.paymentVerified&&<span className="status positive"><ShieldCheck size={13}/> Payment Verified <InfoTip tipKey="account.verifiedPaid"/></span>}
                     <span className="status">{order.status.replaceAll('_',' ')}</span>
@@ -406,7 +405,7 @@ export function CustomerPortal({
 
             {data.tickets.map(ticket=><article key={ticket.key} className="panel record">
               <div className="record-title">
-                <div><span className="kicker">{ticket.key}{ticket.reference?` · Ref ${ticket.reference}`:''}</span><h3>{ticket.title}</h3></div>
+                <div><small className="card-meta-inline">{ticket.key}{ticket.reference?` · Ref ${ticket.reference}`:''}</small><h3>{ticket.title}</h3></div>
                 <span className={'status '+(ticket.status==='closed'?'positive':'')}>{ticket.status}</span>
               </div>
               <p>{ticket.description}</p>
@@ -439,7 +438,7 @@ export function CustomerPortal({
             data.bookings.map(b=><div key={b.key} className="portal-grid" style={{gap:10}}>
               <article className="panel record">
                 <div className="record-title">
-                  <div><span className="kicker">{b.key}</span><h3>{b.facilityName??'Warehouse Booking'}</h3></div>
+                  <div><small className="card-meta-inline">{b.key}</small><h3>{b.facilityName??'Warehouse Booking'}</h3></div>
                   <span className={'status '+(b.status==='confirmed'?'positive':'')}>{b.status}</span>
                 </div>
                 <div className="metric-row">

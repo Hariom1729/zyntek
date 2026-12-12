@@ -1,7 +1,8 @@
 'use client';
 import {useCallback,useEffect,useRef,useState,type KeyboardEvent,type ReactNode} from 'react';
-import {motion,useReducedMotion} from 'framer-motion';
+import {motion} from 'framer-motion';
 import {ChevronLeft,ChevronRight} from 'lucide-react';
+import {useSafeReducedMotion} from './motion-primitives';
 
 const ease=[.22,1,.36,1] as const;
 
@@ -19,8 +20,8 @@ export function ServicesCarousel({
   label?:string;
 }) {
   const trackRef=useRef<HTMLDivElement>(null);
-  const reduce=useReducedMotion();
-  const [state,setState]=useState({perView:3,page:0,totalPages:Math.max(1,Math.ceil(count/3)),canPrev:false,canNext:count>3});
+  const reduce=useSafeReducedMotion();
+  const [state,setState]=useState({perView:4,page:0,totalPages:Math.max(1,Math.ceil(count/4)),canPrev:false,canNext:count>4});
 
   const measure=useCallback(()=>{
     const track=trackRef.current;
@@ -28,7 +29,7 @@ export function ServicesCarousel({
     const first=track.firstElementChild as HTMLElement|null;
     const width=track.clientWidth;
     const cardW=first?.getBoundingClientRect().width||width;
-    const perView=width>0&&cardW>0?Math.max(1,Math.min(3,Math.round(width/cardW))):1;
+    const perView=width>0&&cardW>0?Math.max(1,Math.min(4,Math.round(width/cardW))):1;
     const totalPages=Math.max(1,Math.ceil(count/perView));
     const maxScroll=Math.max(0,track.scrollWidth-width);
     const left=track.scrollLeft;

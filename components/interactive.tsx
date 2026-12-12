@@ -460,7 +460,7 @@ export function BookingForm({facilities,slots,prefill,paymentReady,sandboxAllowe
     <div className="two-col booking-layout">
       <form ref={form} className="panel form booking-form" noValidate onSubmit={proceed}>
         <motion.div key={step} initial={false} animate={reduce?undefined:{opacity:[.72,1],y:[6,0]}} transition={{duration:.26}}>
-          <span className="kicker">Step {step+1} of {bookingSteps.length}</span><h3 ref={heading} tabIndex={-1}>{['Choose your storage','Set storage dates','Choose optional services','Tell us about your business','Review your quote','Complete payment','Booking confirmed'][step]}</h3></motion.div>
+          <small className="card-meta-inline">Step {step+1} of {bookingSteps.length}</small><h3 ref={heading} tabIndex={-1}>{['Choose your storage','Set storage dates','Choose optional services','Tell us about your business','Review your quote','Complete payment','Booking confirmed'][step]}</h3></motion.div>
         <fieldset hidden={step!==0} data-booking-step="0"><legend className="sr-only">Storage</legend>
           <label>Facility<select name="facility" value={facility} onChange={e=>{const next=facilities.find(row=>row.key===e.target.value);setFacility(e.target.value);setUnit(next?.units[0]?.key??'');}}>{facilities.map(w=><option key={w.key} value={w.key}>{w.title}</option>)}</select></label>
           <div className="split"><label>Storage type<select name="unit" value={unit} onChange={e=>setUnit(e.target.value)} required>{selected?.units.map((u:Data)=><option key={u.key} value={u.key}>{u.title}</option>)}</select></label>

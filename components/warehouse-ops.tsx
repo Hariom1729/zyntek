@@ -156,7 +156,7 @@ export function AsnReceivingOps({warehouse,initialAsns}:{warehouse:string;initia
     <div className="asn-list">{asns.map(asn=><article key={asn.key} className="asn-card">
       <div className="asn-card-head">
         <div>
-          <span className="kicker">{asn.key} · Booking {asn.bookingKey}</span>
+          <small className="card-meta-inline">{asn.key} · Booking {asn.bookingKey}</small>
           <strong>{asn.company} · {asn.cartonCount} cartons · Arrival {asn.expectedArrival}</strong>
           <p className="muted">{asn.items.map(i=>`${i.sku} × ${i.expectedQty} (${i.position})`).join(' · ')}{asn.dockWindow?` · ${asn.dockWindow}`:''}</p>
         </div>

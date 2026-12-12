@@ -145,7 +145,7 @@ export async function WarehousePublic({path,query,current}:{path:string[];query:
     ]);
     return <><PageIntro label="Warehouse booking" title={confirmed?'Booking confirmed':'Warehouse booking status'} description={confirmed?'Keep the confirmation handy for your receiving appointment.':booking.note}/><section className="shell section">
       <div style={{marginBottom:20}}><BookingJourneyStepper currentStep={10}/></div>
-      <AnimatedCard as="div" interactive={false} disableParallax className="receipt-sheet panel"><div className="record-title"><div><span className="kicker">{booking.key}</span><h2>{booking.name} · {booking.facilityName}</h2></div>
+      <AnimatedCard as="div" interactive={false} disableParallax className="receipt-sheet panel"><div className="record-title"><div><small className="card-meta-inline">{booking.key}</small><h2>{booking.name} · {booking.facilityName}</h2></div>
         <span data-status={confirmed?'paid':booking.status} className={'status '+(confirmed?'positive':'')}>{confirmed?'Paid':booking.status.replaceAll('_',' ')}</span></div>
         {booking.razorpayPaymentId&&<p className="muted" style={{fontVariantNumeric:'tabular-nums'}}>Razorpay Payment ID: <strong>{booking.razorpayPaymentId}</strong>{booking.receipt?' · Receipt '+booking.receipt:''}</p>}
         <BookingRecord row={booking} confirmationPage/>

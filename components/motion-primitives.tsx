@@ -449,7 +449,7 @@ export function SpotlightCard({
     const parent=el?.parentElement;
     if(!el||!parent)return;
     const idx=Array.prototype.indexOf.call(parent.children,el);
-    if(idx>=0)setColDelay((idx%3)*0.075);
+    if(idx>=0)setColDelay((idx%4)*0.06);
   },[groupCtx.inGroup,groupCtx.stagger]);
 
   const rx=useMotionValue(0);
@@ -518,9 +518,9 @@ export function SpotlightCard({
     layout={layout||undefined}
     data-spotlight-card="true"
     className={classes}
-    initial={immediateReveal?false:{opacity:0,y:26,scale:0.975}}
-    animate={revealed?{opacity:1,y:0,scale:1}:{opacity:0,y:26,scale:0.975}}
-    transition={{duration:0.56,delay:colDelay,ease:ZYNTEK_EASE}}
+    initial={immediateReveal?false:{opacity:0,y:20,scale:0.985}}
+    animate={revealed?{opacity:1,y:0,scale:1}:{opacity:0,y:20,scale:0.985}}
+    transition={{duration:0.45,delay:colDelay,ease:ZYNTEK_EASE}}
     style={canTilt?{transformPerspective:1000,rotateX:springRx,rotateY:springRy}:undefined}
     onPointerMove={handlePointerMove}
     onPointerLeave={handlePointerLeave}

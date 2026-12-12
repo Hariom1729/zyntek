@@ -207,6 +207,13 @@ export const DEFAULT_SITE_CONFIG:SiteConfig={
         detail:'Per-bay 3D-mapped pallet/rack storage with 10-minute hold & GST invoicing',
         href:'/warehouse-booking',
       },
+      {
+        key:'quick-commerce-recon',
+        title:'Quick Commerce & Audit',
+        monthlyInr:6499,
+        detail:'Blinkit, Zepto & Instamart dark-store PO prep plus weekly settlement & SAFE-T recovery',
+        href:'/quick-commerce',
+      },
     ],
   },
   calculators:{
@@ -372,6 +379,16 @@ export const DEFAULT_SITE_CONFIG:SiteConfig={
         code:'06',
         title:'Audit-Ready GST & Enterprise Security',
         detail:'Every storage booking, product order, and fulfillment fee produces downloadable GST invoices, QR gate passes, and tamper-evident audit trails.',
+      },
+      {
+        code:'07',
+        title:'Role-Based Multi-User Seller Workspaces',
+        detail:'Invite finance, catalog, and operations teammates with strict workspace permissions, invoice downloads, and shared live inventory visibility.',
+      },
+      {
+        code:'08',
+        title:'Pan-India Hub Network & Cutoff Speed',
+        detail:'Position fast-moving SKUs closer to high-demand pin codes to shrink National shipping slabs and keep same-day carrier handovers predictable.',
       },
     ],
   },

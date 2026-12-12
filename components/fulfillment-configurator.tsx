@@ -1,7 +1,7 @@
 'use client';
 
 import {useId,useMemo,useState} from 'react';
-import {motion,useReducedMotion} from 'framer-motion';
+import {motion} from 'framer-motion';
 import Link from 'next/link';
 import {
   ArrowRight,
@@ -21,6 +21,7 @@ import {
   type FulfillmentModuleId,
 } from '@/lib/storefront-tools';
 import {AnimatedCard,AnimatedCardGrid} from './animated-card';
+import {useSafeReducedMotion} from './motion-primitives';
 import {MagneticButton,MaskedHeadline,RollingNumber} from './motion-primitives';
 
 const MODULE_ICONS:Record<FulfillmentModuleId,typeof Box>={
@@ -42,7 +43,7 @@ export function FulfillmentConfigurator({config}:{config?:FulfillmentBundleOverr
     modulesList.filter(m=>m.defaultSelected).map(m=>m.id)
   );
   const [monthlyOrders,setMonthlyOrders]=useState(1200);
-  const reduce=useReducedMotion();
+  const reduce=useSafeReducedMotion();
   const headingId=useId();
   const volumeId=useId();
 

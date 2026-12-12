@@ -89,7 +89,7 @@ export function CompareModalDock({items}:{items:StorefrontCompareItem[]}) {
           >
             <header className="sf-compare-modal-head">
               <div>
-                <span className="kicker">Side-by-Side Comparison</span>
+                <small className="card-meta-inline">Side-by-Side Comparison</small>
                 <h2>Compare selected items ({items.length})</h2>
               </div>
               <button ref={closeRef} type="button" className="icon-btn" aria-label="Close comparison modal" onClick={()=>setModalOpen(false)}>

@@ -11,7 +11,7 @@ import {
   STANDARD_PALLET_MM,
   type PalletStackResult,
 } from '@/lib/pallet-stacking';
-import {AnimatedCard} from './animated-card';
+import {AnimatedCard,AnimatedCardGrid} from './animated-card';
 import {pushToast} from './toast-provider';
 
 const PalletStackCanvas=dynamic(
@@ -181,9 +181,9 @@ export function PalletPreviewer({
           <strong>Compatible Packaging &amp; Barcoding Supplies</strong>
           <Link href="/products" className="text-link">View full catalogue</Link>
         </div>
-        <div className="sf-cross-sell-grid">
+        <AnimatedCardGrid className="sf-cross-sell-grid" disableParallax>
           {crossSellProducts.slice(0,4).map(item=>(
-            <div key={item.key} className="sf-cross-sell-card">
+            <AnimatedCard key={item.key} as="div" className="sf-cross-sell-card" disableParallax>
               {item.imageSrc&&<img src={item.imageSrc} alt={item.imageAlt||item.title} loading="lazy"/>}
               <div className="sf-cross-sell-copy">
                 <small>{item.category||'Packaging'}</small>
@@ -201,9 +201,9 @@ export function PalletPreviewer({
               >
                 {addedKey===item.key?<><Check size={14}/> Added</>:<><ShoppingBag size={14}/> Add to Cart</>}
               </button>
-            </div>
+            </AnimatedCard>
           ))}
-        </div>
+        </AnimatedCardGrid>
       </div>
     )}
   </section>;

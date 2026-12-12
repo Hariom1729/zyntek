@@ -309,7 +309,7 @@ export function AdminAuditLogsPanel() {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
               <div>
-                <span className="kicker">{selected.entityType} · {selected.entityId}</span>
+                <small className="card-meta-inline">{selected.entityType} · {selected.entityId}</small>
                 <h3 id="audit-drawer-title" style={{ margin: '4px 0 0' }}>{selected.action}</h3>
               </div>
               <button

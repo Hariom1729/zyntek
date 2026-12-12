@@ -18,7 +18,7 @@ import {
   SpotlightCardGroup,
 } from './motion-primitives';
 import {visuals,type Visual} from '@/lib/visuals';
-import {ArrowUpRight,ArrowRight,Warehouse,Store,TrendingUp,ChevronDown,MapPin,Layers3,ClipboardCheck,Mail,Phone,Search,Grid3X3,ShieldCheck,Clock3} from 'lucide-react';
+import {ArrowUpRight,ArrowRight,Warehouse,Store,TrendingUp,ChevronDown,MapPin,Layers3,ClipboardCheck,Mail,Phone,Search,Grid3X3,ShieldCheck,Clock3,Zap} from 'lucide-react';
 import {active,sorted,type Row} from '@/lib/db';
 import {groups} from '@/lib/seed-data';
 import {currentRate,amountINR} from '@/lib/commerce';
@@ -102,7 +102,7 @@ export function Header({site,signedIn,userRole}:{site:Row;signedIn:boolean;userR
       </div>
     </div>}
     <StickyHeader><div className="shell header-row"><Brand site={site}/><nav aria-label="Main navigation" className="desktop-nav">
-    <NavLink href={firstNav.href}><NavLabel itemKey={firstNav.key} label={firstNav.label}/></NavLink><div className="services-menu"><NavLink href="/services"><T k="nav.services"/> <ChevronDown size={13}/></NavLink><div className="menu-panel">{navGroups.map(g=><Link key={g.key} href={'/'+g.key}><strong>{g.title}</strong><span>{g.description}</span></Link>)}{dropdownExtras.map(ex=><Link key={ex.href+ex.title} href={ex.href}><strong>{ex.title}</strong><span>{ex.description}</span></Link>)}<Link href="/services">Browse all services <ArrowRight size={15}/></Link></div></div>
+    <NavLink href={firstNav.href}><NavLabel itemKey={firstNav.key} label={firstNav.label}/></NavLink><div className="services-menu"><NavLink href="/services"><T k="nav.services"/> <ChevronDown size={13}/></NavLink><div className="menu-panel">{navGroups.map(g=><Link key={g.key} href={'/'+g.key}><strong>{g.title}</strong><span>{g.description}</span></Link>)}{dropdownExtras.filter(ex=>!navGroups.some(g=>'/'+g.key===ex.href)).map(ex=><Link key={ex.href+ex.title} href={ex.href}><strong>{ex.title}</strong><span>{ex.description}</span></Link>)}<Link href="/services">Browse all services <ArrowRight size={15}/></Link></div></div>
     {restNav.map(item=><NavLink key={item.href+item.label} href={item.href}><NavLabel itemKey={item.key} label={item.label}/></NavLink>)}</nav>
     <div className="header-actions"><CommandPalette userRole={userRole}/><CartPreviewTrigger/><ThemeToggle className="desktop-theme-toggle"/><LocaleToggle variant="compact"/>
       <HeaderAuthControls initialSignedIn={signedIn} initialRole={userRole}/>
@@ -148,11 +148,11 @@ export function PublicFrame({site,signedIn,userRole,assistant,children,checkoutP
       voice:assistant?.voice!==false,voiceReady:speechConfigured(),whatsapp:site.whatsapp,
       layoutPreview:process.env.ZYNTEK_VOICE_LAYOUT_PREVIEW==='1'&&/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(process.env.APP_URL??'')}}/><CustomerLeadPopup signedIn={signedIn} brand={String(site.brand||'ZYNTEK')} logo={site.logo?String(site.logo):undefined} email={site.email?String(site.email):undefined} suppressed={!!(checkoutPage||blockEnquiry)}/><ProductQuickViewHost/><CompareTrayHost/><Consent/></LocaleOverridesProvider>;
 }
-const serviceIcons=[Store,TrendingUp,Warehouse];
+const serviceIcons=[Store,TrendingUp,Warehouse,Zap];
 export function ServiceCard({item,image,eager=false,compareItem,disableTilt=false,immediate=false}:{item:{
   title:string;description:string;href:string;anchor?:string;icon?:number;category?:string;booking?:string;
 };image?:Visual;eager?:boolean;compareItem?:StorefrontCompareItem;scrollDepth?:boolean;disableParallax?:boolean;disableTilt?:boolean;immediate?:boolean}) {
-  const Icon=serviceIcons[item.icon??0];
+  const Icon=serviceIcons[item.icon??0]??Store;
   return <SpotlightCard className="service-card image-card" id={item.anchor} tilt={!disableTilt}>
     <Link href={item.href} className="service-image" aria-label={'Explore '+item.title}>
       <CurtainImage
@@ -165,7 +165,7 @@ export function ServiceCard({item,image,eager=false,compareItem,disableTilt=fals
       </CurtainImage>
     </Link>
     <div className="image-card-body">
-      {item.category&&<small className="card-category">{item.category}</small>}
+      {item.category&&<small className="card-meta-inline">{item.category}</small>}
       <h3><Link href={item.href}>{item.title}</Link></h3>
       <p className="service-card-desc">{item.description}</p>
       <div className="card-actions sf-card-actions-split">
@@ -200,7 +200,7 @@ export function CatalogueServiceCard({item,eager=false,disableTilt=false}:{item:
   }}/>;
 }
 function ServiceGroups({images,categories}:{images:Visual[];categories?:typeof groups}) {
-  const list=categories?.length?categories.slice(0,3):groups;
+  const list=categories?.length?categories.slice(0,4):groups;
   return <SpotlightCardGroup className="featured-service-grid">
     {list.map((group,index)=><ServiceCard
       key={group.key}
@@ -215,7 +215,7 @@ export function FAQ({rows}:{rows:Row[]}) {
 }
 export function Steps({steps}:{steps:string[]}) {
   const icons=[ClipboardCheck,Store,Warehouse,TrendingUp];
-  return <AnimatedCardGrid className="steps" disableParallax>{steps.map((step,i)=>{const Icon=icons[i%icons.length];return <AnimatedCard key={i} interactive={false} disableParallax><AnimatedCardBadge className="service-icon"><Icon size={22}/></AnimatedCardBadge><h3>{step}</h3></AnimatedCard>;})}</AnimatedCardGrid>;
+  return <AnimatedCardGrid className="steps" disableParallax>{steps.map((step,i)=>{const Icon=icons[i%icons.length];return <AnimatedCard key={i} disableParallax><AnimatedCardBadge className="service-icon"><Icon size={22}/></AnimatedCardBadge><h3>{step}</h3></AnimatedCard>;})}</AnimatedCardGrid>;
 }
 export function ProductCard({item,disableTilt=false}:{item:Row;disableParallax?:boolean;disableTilt?:boolean}) {
   const available=item.variants?.some((variant:Row)=>variant.stock>0)||item.stock>0;
@@ -256,7 +256,7 @@ export function ProductCard({item,disableTilt=false}:{item:Row;disableParallax?:
       </CurtainImage>
     </Link>
     <div className="product-card-body">
-      {item.category&&<small className="card-category">{item.category}</small>}
+      {item.category&&<small className="card-meta-inline">{item.category}</small>}
       <h3><Link href={href}>{item.title}</Link></h3>
       <p className="card-price">{priceLabel}{item.priceType!=='quote'&&item.salePrice!=null&&currentRate(item)===item.salePrice&&<s>{amountINR(item.price*100)}</s>}</p>
       <p className={'stock-indicator'+(available?' is-in-stock':'')}><i aria-hidden="true"/>{available?'In stock':'Availability on request'}</p>
@@ -293,7 +293,7 @@ export function Home({
   const featured=products.filter(row=>row.featured).slice(0,8);
   const media=site.visuals??{};
   const workflow=site.workflow?.length?site.workflow:(site.steps as string[]).map(name=>({name,detail:''}));
-  const serviceImages=[media.marketplace??visuals.marketplace,media.growth??media.catalogue??visuals.marketplace,media.warehouse??visuals.hero];
+  const serviceImages=[media.marketplace??visuals.marketplace,media.growth??media.catalogue??visuals.marketplace,media.warehouse??visuals.hero,media.quickCommerce??visuals.fulfillment];
   const secondaryServices=services.filter(row=>row.featured).slice(0,12);
   const bookingVisual=media.warehouseBooking??media.fulfillment??visuals.fulfillment;
   const workflowVisual=media.fulfillment??visuals.fulfillment;
@@ -310,7 +310,7 @@ export function Home({
       ...(slide.ctaLabel&&slide.ctaHref?{cta:{label:slide.ctaLabel,href:slide.ctaHref}}:{}),
     }))
     :OPERATIONS_SLIDES;
-  const customSlides=Array.isArray(site.heroSlides)?site.heroSlides.filter((s:Row)=>s?.src).map((s:Row,idx:number)=>({id:'custom-'+idx,src:String(s.src),alt:String(s.alt||site.heroAlt||'ZYNTEK warehouse'),eyebrow:'Featured',title:String(s.caption||s.alt||site.brand||'ZYNTEK warehouse'),subtitle:String(s.caption||''),caption:s.caption?String(s.caption):undefined})):[];
+  const customSlides=Array.isArray(site.heroSlides)?site.heroSlides.filter((s:Row)=>s?.src).map((s:Row,idx:number)=>({id:'custom-'+idx,src:String(s.src),alt:String(s.alt||site.heroAlt||'ZYNTEK warehouse'),eyebrow:'',title:String(s.caption||s.alt||site.brand||'ZYNTEK warehouse'),subtitle:String(s.caption||''),caption:s.caption?String(s.caption):undefined})):[];
   const opsIds=new Set(OPERATIONS_SLIDES.map(s=>s.id));
   const heroSlides=[...customSlides,...HERO_3D_SLIDES,...homepageHeroSlides(heroOverride,[
     ...serviceImages.flatMap(image=>[image.src,image.mobile]),bookingVisual.src,bookingVisual.mobile,workflowVisual.src,workflowVisual.mobile,
@@ -320,7 +320,7 @@ export function Home({
   ]).filter(s=>!opsIds.has(s.id))];
   return <>
     <AnimatedHero headline={site.headline} description={site.description} primary={site.primaryCTA} secondary={site.secondaryCTA} slides={heroSlides}/>
-    {!!site.statistics?.length&&<section className="shell section"><SpotlightCardGroup className="steps">{site.statistics.slice(0,4).map((stat:Row)=><SpotlightCard key={stat.label} tilt={false} interactive={false}><strong className="stat">{/^\d+$/.test(stat.value)?<RollingNumber value={Number(stat.value)}/>:<RollingNumber value={String(stat.value)}/>}</strong><p>{stat.label}</p></SpotlightCard>)}</SpotlightCardGroup></section>}
+    {!!site.statistics?.length&&<section className="shell section"><SpotlightCardGroup className="steps">{site.statistics.slice(0,4).map((stat:Row)=><SpotlightCard key={stat.label} tilt={false}><strong className="stat">{/^\d+$/.test(stat.value)?<RollingNumber value={Number(stat.value)}/>:<RollingNumber value={String(stat.value)}/>}</strong><p>{stat.label}</p></SpotlightCard>)}</SpotlightCardGroup></section>}
     <SectionNavigation sections={[['services','Services'],['inside-zyntek','Inside ZYNTEK'],['storage','Warehouse'],...(featured.length?[['products','Products'] as const]:[]),['how-it-works','How it works'],['questions','FAQs']]}/>
     <section className="shell section service-editorial" id="services">
       <RevealSection className="section-head services-head">
@@ -400,7 +400,7 @@ export function Home({
       pillars={(site.siteConfig as SiteConfig|undefined)?.storefront?.trustPillars}
       leadership={cmsModules?.tech_stack_leadership?.leadership}
     />
-    <div className="shell section"><LazyImpactWall limit={6} caseStudies={cmsModules?.network_cases_workflow?.caseStudies}/></div>
+    <div className="shell section"><LazyImpactWall limit={4} caseStudies={cmsModules?.network_cases_workflow?.caseStudies}/></div>
     <ClientStoriesCarousel testimonials={testimonials}/>
     <FreeAuditSection/>
     <SplitFaqSection rows={faqs.slice(0,8).map((row,idx)=>({key:String(row.key||idx),title:String(row.title??''),answer:String(row.answer??'')}))} showAllLink/>

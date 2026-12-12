@@ -58,6 +58,7 @@ export default async function HomePage() {
     (site.visuals.marketplace??visuals.marketplace).src,
     (site.visuals.growth??assets.get('stock-growth')??visuals.marketplace).src,
     (site.visuals.warehouse??assets.get('stock-racks')??visuals.hero).src,
+    (site.visuals.quickCommerce??visuals.fulfillment).src,
     (site.visuals.warehouseBooking??site.visuals.fulfillment??visuals.fulfillment).src,
   ];
   const featuredList=dedupeServiceVisuals(svc.filter(row=>row.featured).slice(0,12),assets,featuredGroupSrcs);

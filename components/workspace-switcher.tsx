@@ -102,7 +102,7 @@ export function WorkspaceSwitcher({
       <ChevronDown size={13}/>
     </button>
     {open&&<div className="panel ws-menu" style={{position:'absolute',top:'calc(100% + 6px)',left:0,zIndex:60,minWidth:265,padding:10,display:'grid',gap:6}}>
-      <span className="kicker" style={{paddingInline:6}}>Active company workspace</span>
+      <small className="card-meta-inline" style={{paddingInline:6}}>Active company workspace</small>
       {list.map(ws=>(
         <button key={ws.id} type="button" className={'ws-item'+(ws.id===current?.id?' is-active':'')}
           style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'7px 8px',borderRadius:8,textAlign:'left'}}

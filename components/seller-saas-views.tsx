@@ -30,6 +30,7 @@ import {
 } from '@/lib/saas-shared';
 import {pushToast} from './toast-provider';
 import {FieldHint,InfoTip} from './dashboard-clarity';
+import {AnimatedCard,AnimatedCardGrid} from './animated-card';
 
 export function SellerTeamPanel() {
   const [data,setData]=useState<{
@@ -509,12 +510,12 @@ export function SellerCurrentChargesPanel() {
         <div><small className="card-meta-inline tabular-nums">Period {charges.periodKey}</small><h2>Current Charges &amp; Statement</h2></div>
         <button type="button" className="button small" disabled={busy} onClick={()=>void generateStatement()}><ReceiptText size={14}/> Finalise Statement</button>
       </div>
-      <div className="metric-cards">
-        <article className="panel"><span className="kpi-label-inline">Subscription <InfoTip label="Monthly SaaS Subscription" what="Fixed monthly workspace plan fee including bundled pallet-day allowance." why="Reported clearly alongside variable storage and handling charges."/></span><strong className="tabular">{formatPaiseINR(charges.subscriptionPaise)}</strong></article>
-        <article className="panel"><span className="kpi-label-inline">Warehouse Usage <InfoTip tipKey="seller.billingBasis"/></span><strong className="tabular">{formatPaiseINR(charges.usagePaise)}</strong></article>
-        <article className="panel"><span className="kpi-label-inline">Prepaid Credits <InfoTip tipKey="seller.prepaidCredit"/></span><strong className="tabular">-{formatPaiseINR(charges.prepaidCreditPaise)}</strong></article>
-        <article className="panel"><span className="kpi-label-inline">Estimated Due <InfoTip label="Estimated Open Balance" what="Subscription + Warehouse Usage minus Prepaid Credits for the current open period." why="Shows the exact amount that will convert into an invoice when the billing period closes."/></span><strong className="tabular">{formatPaiseINR(charges.balanceDuePaise)}</strong></article>
-      </div>
+      <AnimatedCardGrid variant="portal" disableParallax className="metric-cards">
+        <AnimatedCard variant="portal" interactive disableParallax className="panel"><span className="kpi-label-inline">Subscription <InfoTip label="Monthly SaaS Subscription" what="Fixed monthly workspace plan fee including bundled pallet-day allowance." why="Reported clearly alongside variable storage and handling charges."/></span><strong className="tabular">{formatPaiseINR(charges.subscriptionPaise)}</strong></AnimatedCard>
+        <AnimatedCard variant="portal" interactive disableParallax className="panel"><span className="kpi-label-inline">Warehouse Usage <InfoTip tipKey="seller.billingBasis"/></span><strong className="tabular">{formatPaiseINR(charges.usagePaise)}</strong></AnimatedCard>
+        <AnimatedCard variant="portal" interactive disableParallax className="panel"><span className="kpi-label-inline">Prepaid Credits <InfoTip tipKey="seller.prepaidCredit"/></span><strong className="tabular">-{formatPaiseINR(charges.prepaidCreditPaise)}</strong></AnimatedCard>
+        <AnimatedCard variant="portal" interactive disableParallax className="panel"><span className="kpi-label-inline">Estimated Due <InfoTip label="Estimated Open Balance" what="Subscription + Warehouse Usage minus Prepaid Credits for the current open period." why="Shows the exact amount that will convert into an invoice when the billing period closes."/></span><strong className="tabular">{formatPaiseINR(charges.balanceDuePaise)}</strong></AnimatedCard>
+      </AnimatedCardGrid>
       {plans.length>0&&<div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center'}}>
         <span className="muted" style={{fontSize:'.85rem'}}>Active Plan: <strong>{charges.plan?.name??'None'}</strong></span>
         {plans.map(p=><button key={p.code} type="button" className="button secondary small" disabled={busy||charges.plan?.code===p.code} onClick={()=>void selectPlan(p.code)}>

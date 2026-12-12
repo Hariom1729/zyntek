@@ -1,13 +1,13 @@
 'use client';
 import {useState} from 'react';
 import Link from 'next/link';
-import {AnimatePresence,motion,useReducedMotion} from 'framer-motion';
-import {ArrowRight,Sparkles} from 'lucide-react';
+import {motion} from 'framer-motion';
+import {ArrowRight} from 'lucide-react';
 import {BILLING_CYCLES,applyBillingCycleDiscount,type BillingCycle,type BillingCycleDef} from '@/lib/ui-helpers';
 import type {BillingShowcasePlanConfig} from '@/lib/site-config-shared';
 import {rupees} from '@/lib/space-shared';
 import {AnimatedCard,AnimatedCardGrid} from './animated-card';
-import {RollingNumber} from './motion-primitives';
+import {RollingNumber,useSafeReducedMotion} from './motion-primitives';
 
 const DEFAULT_PLANS:BillingShowcasePlanConfig[]=[
   {
@@ -31,6 +31,13 @@ const DEFAULT_PLANS:BillingShowcasePlanConfig[]=[
     detail:'Per-bay 3D-mapped pallet/rack storage with 10-minute hold & GST invoicing',
     href:'/warehouse-booking',
   },
+  {
+    key:'quick-commerce-recon',
+    title:'Quick Commerce & Audit',
+    monthlyInr:6499,
+    detail:'Blinkit, Zepto & Instamart dark-store PO prep plus weekly settlement & SAFE-T recovery',
+    href:'/quick-commerce',
+  },
 ];
 
 export function BillingCycleShowcase({
@@ -45,7 +52,7 @@ export function BillingCycleShowcase({
   const activeCycles=cycles?.length?cycles:BILLING_CYCLES;
   const activePlans=plans?.length?plans:DEFAULT_PLANS;
   const [cycle,setCycle]=useState<BillingCycle>(activeCycles.some(c=>c.id==='quarterly')?'quarterly':activeCycles[0].id);
-  const reduce=useReducedMotion();
+  const reduce=useSafeReducedMotion();
   const activeDef=activeCycles.find(c=>c.id===cycle)??activeCycles[0];
 
   const items=context==='storage'
@@ -68,8 +75,7 @@ export function BillingCycleShowcase({
             onClick={()=>setCycle(c.id)}>
             {active&&!reduce&&<motion.span layoutId={`billing-pill-${context}`} className="glide-pill" transition={{type:'spring',stiffness:420,damping:32}}/>}
             <span className="glide-label">
-              {c.label}
-              {c.badge&&<span className="billing-save-tag">{c.badge}</span>}
+              {c.label}{c.badge?` (${c.badge})`:''}
             </span>
           </button>;
         })}

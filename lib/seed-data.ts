@@ -4,6 +4,7 @@ export const groups = [
   {key:'marketplace-management',anchor:'account-management',title:'Marketplace Account Management',icon:'Store',description:'Run your seller accounts with support for everyday operations, listings and account health.'},
   {key:'growth-services',anchor:'growth-services',title:'Ecommerce Growth Services',icon:'TrendingUp',description:'Improve how customers find your products and plan your next stage of marketplace growth.'},
   {key:'fulfillment',anchor:'fulfillment',title:'Fulfillment & Warehouse',icon:'Warehouse',description:'Store your goods and get support with inventory, order processing, dispatch and returns.'},
+  {key:'quick-commerce',anchor:'quick-commerce',title:'Quick Commerce & Reconciliation',icon:'Zap',description:'Onboard onto Blinkit, Zepto & Instamart with dark-store staging and weekly settlement audits.'},
 ];
 const names = [
   ['Amazon Account Management','Flipkart Account Management','Meesho Account Management','Myntra Account Management','JioMart Account Management','All Online Platforms'],

@@ -1451,7 +1451,7 @@ export function WarehouseBooking3D({
     {!mini&&!calloutDismissed&&pinnedUnit&&pinnedInv&&pinnedHierarchy&&<div className="warehouse-3d-callout">
       <div className="warehouse-3d-callout-head">
         <div>
-          <span className="kicker"><MapPin size={12}/> Exact storage location</span>
+          <small className="card-meta-inline" style={{display:'inline-flex',alignItems:'center',gap:5}}><MapPin size={12}/> Exact storage location</small>
           <strong>{pinnedUnit.code} · {typeLabel[pinnedUnit.type]}</strong>
         </div>
         <div className="warehouse-3d-callout-actions">

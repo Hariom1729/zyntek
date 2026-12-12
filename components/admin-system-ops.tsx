@@ -813,7 +813,7 @@ export function AdminSystemOps() {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
               <div>
-                <span className="kicker">{selectedLog.channel} · {selectedLog.eventType}</span>
+                <small className="card-meta-inline">{selectedLog.channel} · {selectedLog.eventType}</small>
                 <h3 id="outbox-drawer-title" style={{ margin: '4px 0 0' }}>{selectedLog.subject}</h3>
               </div>
               <button

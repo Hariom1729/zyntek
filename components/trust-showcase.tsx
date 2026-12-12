@@ -102,6 +102,16 @@ const TRUST_PILLARS=[
     title:'Audit-Ready GST & Enterprise Security',
     detail:'Every storage booking, product order, and fulfillment fee produces downloadable GST invoices, QR gate passes, and tamper-evident audit trails.',
   },
+  {
+    code:'07',
+    title:'Role-Based Multi-User Seller Workspaces',
+    detail:'Invite finance, catalog, and operations teammates with strict workspace permissions, invoice downloads, and shared live inventory visibility.',
+  },
+  {
+    code:'08',
+    title:'Pan-India Hub Network & Cutoff Speed',
+    detail:'Position fast-moving SKUs closer to high-demand pin codes to shrink National shipping slabs and keep same-day carrier handovers predictable.',
+  },
 ] as const;
 
 type TechTabId='marketplaces'|'quick-commerce'|'warehouse-3pl'|'storefront-d2c';
@@ -268,7 +278,7 @@ export function GrowthFrameworkSection({
     </div>
 
     <AnimatedCardGrid className="growth-grid" disableParallax>
-      {activeSteps.map(item=><AnimatedCard key={item.step+item.title} interactive={false} className="panel growth-card" disableParallax>
+      {activeSteps.map(item=><AnimatedCard key={item.step+item.title} className="panel growth-card" disableParallax>
         <div className="growth-card-top">
           <span className="growth-step-badge tabular-nums">{item.step}</span>
           <h3>{item.title}</h3>
@@ -319,22 +329,22 @@ export function TrustPillarsSection({
   return <section className="shell section" aria-labelledby="trust-pillars-title">
     <div className="mkt-network-head" style={{marginBottom:20}}>
       <div>
-        <h2 id="trust-pillars-title">Six Operational Pillars Behind Every Dispatched Order</h2>
+        <h2 id="trust-pillars-title">Operational Pillars Behind Every Dispatched Order</h2>
         <p className="muted">Transparent floor-level operations, verified settlements, and real accountability under one roof.</p>
       </div>
     </div>
 
     {/* Compact Authority Stats */}
-    <div className="mkt-impact-strip tabular-nums" style={{marginBottom:18}}>
-      {activeStats.map(stat=><div key={stat.label} className="panel mkt-impact-tile">
+    <AnimatedCardGrid className="mkt-impact-strip tabular-nums" style={{marginBottom:18}} disableParallax>
+      {activeStats.map(stat=><AnimatedCard key={stat.label} className="panel mkt-impact-tile" disableParallax>
         <strong><RollingNumber value={stat.value}/>{stat.suffix}</strong>
         <span>{stat.label}</span>
-      </div>)}
-    </div>
+      </AnimatedCard>)}
+    </AnimatedCardGrid>
 
     {/* Numbered Pillars */}
     <AnimatedCardGrid className="trust-pillars-grid" disableParallax>
-      {activePillars.map(pillar=><AnimatedCard key={pillar.code+pillar.title} interactive={false} className="panel trust-pillar-card" disableParallax>
+      {activePillars.map(pillar=><AnimatedCard key={pillar.code+pillar.title} className="panel trust-pillar-card" disableParallax>
         <span className="calc-formula-step tabular-nums">{pillar.code}</span>
         <h3>{pillar.title}</h3>
         <p className="muted">{pillar.detail}</p>
@@ -342,7 +352,7 @@ export function TrustPillarsSection({
     </AnimatedCardGrid>
 
     {/* Leadership / Operations Credibility Block */}
-    <div className="panel trust-credibility-bar">
+    <AnimatedCard as="div" interactive={false} disableParallax className="panel trust-credibility-bar">
       <div className="trust-credibility-copy">
         <h3>{activeLeadership.heading}</h3>
         <p className="muted">{activeLeadership.body}</p>
@@ -351,7 +361,7 @@ export function TrustPillarsSection({
         {activeLeadership.highlights.map(item=><div key={item.title}><strong>{item.title}</strong><span>{item.detail}</span></div>)}
         <Link href={activeLeadership.ctaHref} className="text-link">{activeLeadership.ctaLabel} <ArrowRight size={14}/></Link>
       </div>
-    </div>
+    </AnimatedCard>
   </section>;
 }
 
@@ -409,14 +419,14 @@ export function OpsTechStackSection({
         </Link>
       </div>
 
-      <div className="techstack-cap-grid">
-        {current.capabilities.map(cap=><article key={cap.name} className="techstack-cap-card">
+      <AnimatedCardGrid key={current.id} className="techstack-cap-grid" disableParallax>
+        {current.capabilities.map(cap=><AnimatedCard key={cap.name} className="techstack-cap-card" disableParallax>
           <div className="techstack-cap-top">
             <strong>{cap.name}</strong>
           </div>
           <p className="muted">{cap.detail}</p>
-        </article>)}
-      </div>
+        </AnimatedCard>)}
+      </AnimatedCardGrid>
     </div>
   </section>;
 }
@@ -469,7 +479,7 @@ export function ClientStoriesCarousel({
     </div>
 
     <div className="stories-rail" ref={railRef} role="region" aria-label="Client stories carousel">
-      {displayStories.map(story=><article key={story.id} className="panel story-card">
+      {displayStories.map(story=><AnimatedCard key={story.id} className="panel story-card" disableParallax>
         <div className="story-card-head">
           <div>
             <strong>{story.brand}</strong>
@@ -492,7 +502,7 @@ export function ClientStoriesCarousel({
             <small className="muted">{story.role}</small>
           </div>
         </div>
-      </article>)}
+      </AnimatedCard>)}
     </div>
   </section>;
 }
@@ -521,7 +531,7 @@ export function SplitFaqSection({
         <h2 id="split-faq-heading">{heading}</h2>
         <p className="muted">Quick answers on marketplace onboarding, 10-minute quick commerce, warehouse slot holds, GST billing, and settlement reconciliation.</p>
 
-        <div className="panel split-faq-cta-card">
+        <AnimatedCard as="div" className="panel split-faq-cta-card" disableParallax>
           <h3>Get a Free 48-Hour Seller Account Audit</h3>
           <p className="muted">Talk to our team in English, हिन्दी, தமிழ், ಕನ್ನಡ, తెలుగు, or मराठी—or ask Zeni instantly.</p>
           <div className="split-faq-cta-actions">
@@ -544,7 +554,7 @@ export function SplitFaqSection({
               <MessageCircle size={15}/> Ask Zeni
             </button>
           </div>
-        </div>
+        </AnimatedCard>
 
         {showAllLink&&<Link className="text-link" href="/faq" style={{marginTop:4}}>
           View all questions <ArrowRight size={15}/>

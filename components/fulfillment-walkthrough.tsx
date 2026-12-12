@@ -1,9 +1,10 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
-import {AnimatePresence,motion,useReducedMotion} from 'framer-motion';
+import {AnimatePresence,motion} from 'framer-motion';
 import {Box,CheckCircle2,QrCode,RefreshCw,Truck} from 'lucide-react';
 import {WALKTHROUGH_STAGE_MEDIA} from '@/lib/media-manifest';
 import {AnimatedCard,AnimatedCardGrid} from './animated-card';
+import {useSafeReducedMotion} from './motion-primitives';
 import {CurtainImage,MaskedHeadline,RevealSection,RollingNumber} from './motion-primitives';
 
 type WalkthroughStep={
@@ -87,7 +88,7 @@ function StepIcon({icon}:{icon:WalkthroughStep['icon']}) {
 export function FulfillmentWalkthrough({steps}:{steps?:readonly WalkthroughStep[]}={}) {
   const activeSteps=steps&&steps.length?steps:WALKTHROUGH_STEPS;
   const [activeIdx,setActiveIdx]=useState(0);
-  const reduce=useReducedMotion();
+  const reduce=useSafeReducedMotion();
   const refs=useRef<Array<HTMLButtonElement|null>>([]);
 
   useEffect(()=>{

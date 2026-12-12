@@ -7,6 +7,7 @@ import type {getCustomerDetail,listCustomersAndLeads} from '@/lib/crm';
 import {inr} from '@/lib/space-shared';
 import {post,Status,useJob} from './interactive';
 import {AnimatedCounter} from './cinematic';
+import {AnimatedCard,AnimatedCardGrid} from './animated-card';
 import {InfoTip} from './dashboard-clarity';
 
 type CrmOverviewData=Awaited<ReturnType<typeof listCustomersAndLeads>>;
@@ -153,7 +154,7 @@ export function CustomersAndLeadsDashboard({data,settings,users,initialTab='lead
         {users.map(u=><tr key={u.id}><td><strong>{u.name}</strong></td><td>{u.email}</td><td><span className="status">{u.role}</span></td><td>{fmtDate(u.createdAt)}</td><td><Link className="text-link" href={'/admin/customers?user='+encodeURIComponent(u.id)}>Timeline</Link></td></tr>)}
       </tbody></table></div>
     </section>:<>
-      <div className="metric-cards crm-metric-cards">
+      <AnimatedCardGrid variant="portal" disableParallax className="metric-cards crm-metric-cards">
         {([
           ['Total customers',m.totalCustomers,'All lead and converted customer profiles in CRM.'],
           ['New leads',m.newLeads,'Fresh inquiries awaiting first sales outreach.'],
@@ -161,8 +162,8 @@ export function CustomersAndLeadsDashboard({data,settings,users,initialTab='lead
           ['Qualified leads',m.qualifiedLeads,'Prospects with confirmed storage or marketplace scope.'],
           ['Converted customers',m.convertedCustomers,'Leads promoted to active paying customers.'],
           ['Follow-ups due',m.followUpsDue,'Profiles whose scheduled follow-up date is today or overdue.'],
-        ] as const).map(([label,value,what])=><article key={label} className="panel ops-kpi-card"><span className="kicker kpi-label-inline">{label} <InfoTip label={label} what={what} why="Filter by this stage below to prioritize sales outreach."/></span><strong><AnimatedCounter value={value}/></strong></article>)}
-      </div>
+        ] as const).map(([label,value,what])=><AnimatedCard key={label} variant="portal" interactive disableParallax className="panel ops-kpi-card"><span className="kpi-label-inline">{label} <InfoTip label={label} what={what} why="Filter by this stage below to prioritize sales outreach."/></span><strong><AnimatedCounter value={value}/></strong></AnimatedCard>)}
+      </AnimatedCardGrid>
 
       {m.mostRequestedServices.length>0&&<section className="panel" style={{padding:'14px 18px'}}>
         <div style={{display:'flex',flexWrap:'wrap',gap:'8px 16px',alignItems:'center',justifyContent:'space-between'}}>
@@ -262,7 +263,7 @@ export function CustomerDetailView({detail,staff,canDelete}:{detail:CrmDetailDat
     <section className="panel">
       <div className="space-date-heading" style={{flexWrap:'wrap'}}>
         <div>
-          <span className="kicker">{customer.customerType==='customer'?'Converted customer':'Lead profile'} · {latestLead?.reference??customer.id.slice(0,8)}</span>
+          <small className="card-meta-inline">{customer.customerType==='customer'?'Converted customer':'Lead profile'} · {latestLead?.reference??customer.id.slice(0,8)}</small>
           <h2>{customer.name}{customer.company?` — ${customer.company}`:''}</h2>
           <p>{customer.email} · {customer.phone}{customer.whatsapp?` · WhatsApp: ${customer.whatsapp}`:''}</p>
         </div>

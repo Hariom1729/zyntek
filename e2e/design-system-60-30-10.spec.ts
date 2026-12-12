@@ -10,7 +10,7 @@ import {
   resetE2ERateLimits,
 } from './helpers';
 
-const PUBLIC_DESIGN_ROUTES=['/','/services','/warehouses','/warehouse-booking','/products','/calculators'];
+const PUBLIC_DESIGN_ROUTES=['/','/services','/warehouses','/warehouse-booking','/products','/calculators','/quick-commerce','/reconciliation'];
 
 async function setTheme(page:Page,mode:'light'|'dark') {
   await page.mouse.move(0,0);
@@ -91,7 +91,7 @@ test.describe('60-30-10 Pearl White, Charcoal & Champagne Gold Design System Ver
           btnRadius:btnStyle?.borderRadius??null,
           cardRadius,
           decoPillCount:document.querySelectorAll(
-            '.gallery-view-badge,.product-photo-count,.walkthrough-stage-badge,.live-preview-pill,.sf-tag-pill,.sf-map-chip,.billing-savings-pill,.calc-badge,.calc-platform-badges',
+            '.gallery-view-badge,.product-photo-count,.walkthrough-stage-badge,.live-preview-pill,.sf-tag-pill,.sf-map-chip,.billing-savings-pill,.billing-save-tag,.sf-grader-tier-pill,.calc-badge,.calc-platform-badges,.crm-popup-eyebrow,.crm-popup-benefits',
           ).length,
         };
       });
@@ -169,24 +169,24 @@ test.describe('60-30-10 Pearl White, Charcoal & Champagne Gold Design System Ver
       expect(lightHoverMetrics.boxShadow).not.toMatch(/197,\s*160,\s*89|79,\s*70,\s*229|99,\s*102,\s*241/i);
       expect(lightHoverMetrics.translate).toBe('0px -2px');
 
-      // Static container check (must NOT lift on hover)
-      const staticStatCard=page.locator('.steps .spotlight-card').first();
-      if(await staticStatCard.count()>0){
-        await staticStatCard.scrollIntoViewIfNeeded();
-        await staticStatCard.hover();
-        await page.waitForTimeout(220);
-        const staticHover=await staticStatCard.evaluate(el=>({
-          transform:getComputedStyle(el).transform,
-          translate:getComputedStyle(el).translate,
-        }));
-        expect(staticHover.translate).toBe('none');
-      }
+      // Grounded map/form container check (must NOT lift on hover)
+      await page.locator('#storage').evaluate(el=>el.scrollIntoView({block:'end'}));
+      const groundedMapCard=page.locator('.sf-map-card').first();
+      await expect(groundedMapCard).toBeVisible({timeout:10000});
+      await groundedMapCard.scrollIntoViewIfNeeded();
+      await groundedMapCard.hover();
+      await page.waitForTimeout(220);
+      const mapHover=await groundedMapCard.evaluate(el=>({
+        translate:getComputedStyle(el).translate,
+        transform:getComputedStyle(el).transform,
+      }));
+      expect(mapHover.translate).toBe('none');
+      expect(mapHover.transform).toBe('none');
 
       // Functional badge check on Homepage: product card preserves real .stock-indicator & hub card preserves .sf-live-badge
       const stockBadge=page.locator('.product-card .stock-indicator').first();
       await stockBadge.scrollIntoViewIfNeeded();
       await expect(stockBadge).toBeVisible();
-      await page.locator('#storage').evaluate(el=>el.scrollIntoView({block:'end'}));
       await expect(page.locator('.sf-live-badge').first()).toBeVisible({timeout:10000});
 
       // Dark Mode hover check (monochrome shadow, -2px lift, zero glow)
@@ -205,21 +205,114 @@ test.describe('60-30-10 Pearl White, Charcoal & Champagne Gold Design System Ver
       expect(darkHoverMetrics.translate).toBe('0px -2px');
       expect(darkHoverMetrics.borderColor).toBe('rgb(68, 68, 68)');
 
-      // /how-it-works static comparison cards (.sf-wc-card) remain strictly static (zero hover lift)
+      // /how-it-works content comparison cards (.sf-wc-card) have unified -2px hover lift
       await gotoReady(page,'/how-it-works');
       await setTheme(page,'light');
       const wcCard=page.locator('.sf-wc-card').first();
       await wcCard.scrollIntoViewIfNeeded();
-      await expect.poll(()=>wcCard.evaluate(el=>getComputedStyle(el).transform),{timeout:3000}).toBe('none');
+      await expect.poll(()=>wcCard.evaluate(el=>getComputedStyle(el).opacity),{timeout:3000}).toBe('1');
       await wcCard.hover();
-      await page.waitForTimeout(220);
+      await page.waitForTimeout(240);
       const wcHover=await wcCard.evaluate(el=>({
+        translate:getComputedStyle(el).translate,
+        boxShadow:getComputedStyle(el).boxShadow,
+      }));
+      expect(wcHover.translate).toBe('0px -2px');
+      expect(wcHover.boxShadow).not.toBe('none');
+
+      // /track multi-input form card (.sf-track-form-card) stays strictly grounded (zero hover lift)
+      await gotoReady(page,'/track');
+      await setTheme(page,'light');
+      const trackFormCard=page.locator('.sf-track-form-card').first();
+      await trackFormCard.scrollIntoViewIfNeeded();
+      await expect.poll(()=>trackFormCard.evaluate(el=>getComputedStyle(el).transform),{timeout:3000}).toBe('none');
+      await trackFormCard.hover();
+      await page.waitForTimeout(220);
+      const trackHover=await trackFormCard.evaluate(el=>({
         translate:getComputedStyle(el).translate,
         transform:getComputedStyle(el).transform,
       }));
-      expect(wcHover.translate).toBe('none');
-      expect(wcHover.transform).toBe('none');
-      expect(await page.locator('.gallery-view-badge,.walkthrough-stage-badge,.product-photo-count,.live-preview-pill,.sf-tag-pill,.sf-map-chip,.calc-badge').count()).toBe(0);
+      expect(trackHover.translate).toBe('none');
+      expect(trackHover.transform).toBe('none');
+      expect(await page.locator('.gallery-view-badge,.walkthrough-stage-badge,.product-photo-count,.live-preview-pill,.sf-tag-pill,.sf-map-chip,.billing-save-tag,.sf-grader-tier-pill,.calc-badge').count()).toBe(0);
+    }
+
+    // 4. Verify 4 -> 2 -> 1 responsive grid cadence & zero stuck-invisible cards across Desktop (1440), Tablet (900), and Mobile (390)
+    const countCols=(selector:string)=>page.evaluate(sel=>{
+      const grid=document.querySelector(sel);
+      if(!grid)return 0;
+      const tpl=getComputedStyle(grid).gridTemplateColumns;
+      if(!tpl||tpl==='none')return 0;
+      return tpl.trim().split(/\s+/).length;
+    },selector);
+
+    const scrollAndVerifyAllCardsVisible=async(routePath:string,cardSelector:string)=>{
+      await gotoReady(page,routePath);
+      await setTheme(page,'light');
+      const count=await page.locator(cardSelector).count();
+      expect(count,`Expected cards (${cardSelector}) on ${routePath}`).toBeGreaterThan(0);
+      // Scroll smoothly down the page in steps so every card enters viewport
+      const totalHeight=await page.evaluate(()=>document.body.scrollHeight);
+      const step=Math.max(320,Math.round((page.viewportSize()?.height??800)*0.75));
+      for(let y=0;y<=totalHeight;y+=step){
+        await page.evaluate(pos=>window.scrollTo(0,pos),y);
+        await page.waitForTimeout(90);
+      }
+      await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
+      await expect.poll(async()=>{
+        return page.evaluate(sel=>{
+          const els=Array.from(document.querySelectorAll(sel));
+          const hidden=els.filter(el=>{
+            const r=el.getBoundingClientRect();
+            return r.width>0&&r.height>0&&Number.parseFloat(getComputedStyle(el).opacity)<0.95;
+          });
+          return hidden.length;
+        },cardSelector);
+      },{timeout:4000,message:`All scrolled cards (${cardSelector}) on ${routePath} must reach opacity 1`}).toBe(0);
+      await assertZeroHorizontalOverflow(page,`${routePath} [viewport ${page.viewportSize()?.width}px]`);
+    };
+
+    if((vp?.width??0)>=1024){
+      // Desktop 1440px: 4 columns across key grids + 4 cards per view in ServicesCarousel
+      await page.setViewportSize({width:1440,height:900});
+      await scrollAndVerifyAllCardsVisible('/','.featured-service-grid .service-card, .trust-pillar-card, .billing-rate-card, .story-card');
+      expect(await page.locator('.featured-service-grid .service-card').count()).toBe(4);
+      expect(await countCols('.featured-service-grid')).toBe(4);
+      expect(await countCols('.service-grid')).toBe(4);
+      expect(await countCols('.trust-pillars-grid')).toBe(4);
+      expect(await countCols('.techstack-cap-grid')).toBe(4);
+      expect(await countCols('.mkt-channel-grid')).toBe(4);
+      expect(await page.locator('.services-carousel .carousel-counter').textContent()).toContain('/ 3');
+
+      await scrollAndVerifyAllCardsVisible('/calculators','.calc-platform-card');
+      expect(await countCols('.calc-platform-grid')).toBe(4);
+
+      await scrollAndVerifyAllCardsVisible('/quick-commerce','.qc-platform-card');
+      expect(await countCols('.qc-platform-grid')).toBe(4);
+
+      await scrollAndVerifyAllCardsVisible('/reconciliation','.recon-pillar-card, .mkt-channel-card');
+      expect(await countCols('.recon-pillar-grid')).toBe(4);
+      expect(await countCols('.mkt-channel-grid')).toBe(4);
+
+      // Tablet 900px: 2 columns across key grids
+      await page.setViewportSize({width:900,height:900});
+      await gotoReady(page,'/');
+      expect(await countCols('.featured-service-grid')).toBe(2);
+      expect(await countCols('.service-grid')).toBe(2);
+      expect(await countCols('.trust-pillars-grid')).toBe(2);
+      await assertZeroHorizontalOverflow(page,'/ [tablet 900px]');
+      await gotoReady(page,'/calculators');
+      expect(await countCols('.calc-platform-grid')).toBe(2);
+      await assertZeroHorizontalOverflow(page,'/calculators [tablet 900px]');
+    } else {
+      // Mobile 390px: 1 column across grids & tall /products grid reaches opacity 1 on every card
+      await scrollAndVerifyAllCardsVisible('/products','.product-card');
+      expect(await countCols('.service-grid')).toBe(1);
+      await scrollAndVerifyAllCardsVisible('/calculators','.calc-platform-card');
+      expect(await countCols('.calc-platform-grid')).toBe(1);
+      await gotoReady(page,'/');
+      expect(await countCols('.featured-service-grid')).toBe(1);
+      expect(await countCols('.trust-pillars-grid')).toBe(1);
     }
 
     tracker.assertNoErrors('public 60-30-10 design system sweep');

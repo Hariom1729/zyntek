@@ -94,7 +94,7 @@ export function ReceivingDesk({initialRef=''}:{initialRef?:string}) {
   return <section className="grid gap-4">
     <div className="panel" style={{padding:18,display:'grid',gap:12}}>
       <div>
-        <span className="kicker">Step 1 · Find Booking (QR Token or Reference)</span>
+        <small className="card-meta-inline">Step 1 · Find Booking (QR Token or Reference)</small>
         <h2>Warehouse Door Check-In <InfoTip tipKey="seller.goodsReceipts"/></h2>
       </div>
       <form style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'start'}} onSubmit={e=>{e.preventDefault();void lookup(refInput);}}>
@@ -112,7 +112,7 @@ export function ReceivingDesk({initialRef=''}:{initialRef?:string}) {
       <div className="panel" style={{padding:18,display:'grid',gap:12}}>
         <div className="record-title">
           <div>
-            <span className="kicker">{loaded.booking.facilityName} · QR: <code>{loaded.qrToken}</code></span>
+            <small className="card-meta-inline">{loaded.booking.facilityName} · QR: <code>{loaded.qrToken}</code></small>
             <h3>{loaded.booking.key} · {loaded.booking.company}</h3>
             <p className="muted">{loaded.booking.description} · Positions: {loaded.booking.positionCodes.join(', ')}</p>
           </div>
@@ -128,7 +128,7 @@ export function ReceivingDesk({initialRef=''}:{initialRef?:string}) {
 
       <form className="panel" style={{padding:18,display:'grid',gap:12}} onSubmit={confirmReceipt}>
         <div>
-          <span className="kicker">Step 2 &amp; 3 · Enter Quantity &amp; Confirm Digital Receipt</span>
+          <small className="card-meta-inline">Step 2 &amp; 3 · Enter Quantity &amp; Confirm Digital Receipt</small>
           <h3><ClipboardCheck size={17}/> Record Delivery</h3>
         </div>
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>

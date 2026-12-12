@@ -5,6 +5,7 @@ import {ArrowUpRight,BarChart3,Building2,Database,DollarSign,Layers,ShieldCheck}
 import {formatPaiseINR,STORAGE_BILLING_BASES,type StorageBillingBasis} from '@/lib/saas-shared';
 import {pushToast} from './toast-provider';
 import {FieldHint,InfoTip} from './dashboard-clarity';
+import {AnimatedCard,AnimatedCardGrid} from './animated-card';
 
 export function AdminPlansAndRatesView() {
   const [plans,setPlans]=useState<any[]>([]);
@@ -174,16 +175,16 @@ export function AdminSaasAnalyticsView() {
   const {totals,definitions,workspaces,facilities}=data;
 
   return <section className="grid gap-4">
-    <div className="metric-cards">
-      <article className="panel" title={definitions.activeWorkspaces}><span className="kpi-label-inline">Active Workspaces <InfoTip label="Active Seller Workspaces" what={definitions.activeWorkspaces} why="Measures total B2B tenant companies actively onboarded onto ZYNTEK."/></span><strong className="tabular">{totals.activeWorkspaces}</strong></article>
-      <article className="panel" title={definitions.warehouseUtilizationPct}><span className="kpi-label-inline">Warehouse Utilization <InfoTip tipKey="admin.kpi.occupancy"/></span><strong className="tabular">{totals.warehouseUtilizationPct}%</strong><small className="muted">{totals.occupiedPositions}/{totals.totalUsablePositions} pos</small></article>
-      <article className="panel" title={definitions.receivedVsExpected}><span className="kpi-label-inline">Received vs Expected <InfoTip label="Received vs Expected Units" what={definitions.receivedVsExpected} why="Tracks inbound dock fulfillment accuracy against scheduled seller manifests."/></span><strong className="tabular">{totals.receivedUnits} / {totals.expectedUnits}</strong></article>
-      <article className="panel" title={definitions.unresolvedDiscrepancies}><span className="kpi-label-inline">Open Discrepancies <InfoTip tipKey="admin.saas.discrepancies"/></span><strong className="tabular">{totals.unresolvedDiscrepancies}</strong></article>
-      <article className="panel" title={definitions.subscriptionRevenuePaise}><span className="kpi-label-inline">Subscription Revenue <InfoTip tipKey="admin.saas.subVsVar"/></span><strong className="tabular">{formatPaiseINR(totals.subscriptionRevenuePaise)}</strong></article>
-      <article className="panel" title={definitions.variableWarehouseRevenuePaise}><span className="kpi-label-inline">Variable Warehouse Charges <InfoTip tipKey="admin.saas.subVsVar"/></span><strong className="tabular">{formatPaiseINR(totals.variableWarehouseRevenuePaise)}</strong></article>
-      <article className="panel" title={definitions.paymentsCollectedPaise}><span className="kpi-label-inline">Payments Collected <InfoTip tipKey="admin.kpi.netRevenue"/></span><strong className="tabular">{formatPaiseINR(totals.paymentsCollectedPaise)}</strong></article>
-      <article className="panel" title={definitions.outstandingBalancesPaise}><span className="kpi-label-inline">Outstanding Balances <InfoTip label="Outstanding Statement Balances" what={definitions.outstandingBalancesPaise} why="Identifies unpaid finalized seller invoices needing finance follow-up."/></span><strong className="tabular">{formatPaiseINR(totals.outstandingBalancesPaise)}</strong></article>
-    </div>
+    <AnimatedCardGrid variant="portal" disableParallax className="metric-cards">
+      <AnimatedCard variant="portal" interactive disableParallax className="panel" title={definitions.activeWorkspaces}><span className="kpi-label-inline">Active Workspaces <InfoTip label="Active Seller Workspaces" what={definitions.activeWorkspaces} why="Measures total B2B tenant companies actively onboarded onto ZYNTEK."/></span><strong className="tabular">{totals.activeWorkspaces}</strong></AnimatedCard>
+      <AnimatedCard variant="portal" interactive disableParallax className="panel" title={definitions.warehouseUtilizationPct}><span className="kpi-label-inline">Warehouse Utilization <InfoTip tipKey="admin.kpi.occupancy"/></span><strong className="tabular">{totals.warehouseUtilizationPct}%</strong><small className="muted">{totals.occupiedPositions}/{totals.totalUsablePositions} pos</small></AnimatedCard>
+      <AnimatedCard variant="portal" interactive disableParallax className="panel" title={definitions.receivedVsExpected}><span className="kpi-label-inline">Received vs Expected <InfoTip label="Received vs Expected Units" what={definitions.receivedVsExpected} why="Tracks inbound dock fulfillment accuracy against scheduled seller manifests."/></span><strong className="tabular">{totals.receivedUnits} / {totals.expectedUnits}</strong></AnimatedCard>
+      <AnimatedCard variant="portal" interactive disableParallax className="panel" title={definitions.unresolvedDiscrepancies}><span className="kpi-label-inline">Open Discrepancies <InfoTip tipKey="admin.saas.discrepancies"/></span><strong className="tabular">{totals.unresolvedDiscrepancies}</strong></AnimatedCard>
+      <AnimatedCard variant="portal" interactive disableParallax className="panel" title={definitions.subscriptionRevenuePaise}><span className="kpi-label-inline">Subscription Revenue <InfoTip tipKey="admin.saas.subVsVar"/></span><strong className="tabular">{formatPaiseINR(totals.subscriptionRevenuePaise)}</strong></AnimatedCard>
+      <AnimatedCard variant="portal" interactive disableParallax className="panel" title={definitions.variableWarehouseRevenuePaise}><span className="kpi-label-inline">Variable Warehouse Charges <InfoTip tipKey="admin.saas.subVsVar"/></span><strong className="tabular">{formatPaiseINR(totals.variableWarehouseRevenuePaise)}</strong></AnimatedCard>
+      <AnimatedCard variant="portal" interactive disableParallax className="panel" title={definitions.paymentsCollectedPaise}><span className="kpi-label-inline">Payments Collected <InfoTip tipKey="admin.kpi.netRevenue"/></span><strong className="tabular">{formatPaiseINR(totals.paymentsCollectedPaise)}</strong></AnimatedCard>
+      <AnimatedCard variant="portal" interactive disableParallax className="panel" title={definitions.outstandingBalancesPaise}><span className="kpi-label-inline">Outstanding Balances <InfoTip label="Outstanding Statement Balances" what={definitions.outstandingBalancesPaise} why="Identifies unpaid finalized seller invoices needing finance follow-up."/></span><strong className="tabular">{formatPaiseINR(totals.outstandingBalancesPaise)}</strong></AnimatedCard>
+    </AnimatedCardGrid>
 
     <div className="panel table-wrap">
       <h3><Building2 size={15}/> Seller Workspaces</h3>

@@ -54,7 +54,7 @@ export function WorkflowComparison({rows}:{rows?:readonly WorkflowComparisonRow[
     <AnimatedCardGrid className="sf-wc-grid" disableParallax>
       {activeRows.map(row=>{
         const isZyntek=mode==='zyntek';
-        return <AnimatedCard key={row.dimension} interactive={false} disableParallax className={'sf-wc-card'+(isZyntek?' is-zyntek':' is-self')}>
+        return <AnimatedCard key={row.dimension} disableParallax className={'sf-wc-card'+(isZyntek?' is-zyntek':' is-self')}>
           <div className="sf-wc-card-top">
             <strong className="card-meta-inline">{row.dimension}</strong>
             <span className={'sf-wc-metric tabular-nums'+(isZyntek?' is-positive':'')}>

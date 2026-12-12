@@ -268,16 +268,16 @@ export function SellerPortal({
       </section>}
 
       <AnimatedCardGrid variant="portal" disableParallax className="metric-cards">
-        <AnimatedCard variant="portal" disableParallax className="panel ops-kpi-card"><span className="kicker kpi-label-inline">Booked Bays <InfoTip tipKey="seller.kpi.activeBays"/></span><strong><RollingNumber value={initial.kpis.activeBays}/></strong><small className="muted">{initial.bookings.filter(b=>b.status==='confirmed').length} confirmed leases</small></AnimatedCard>
-        <AnimatedCard variant="portal" disableParallax className="panel ops-kpi-card"><span className="kicker kpi-label-inline">Units in Storage <InfoTip tipKey="seller.kpi.storedUnits"/></span><strong><RollingNumber value={initial.kpis.totalStoredUnits}/></strong><small className="muted">{initial.logistics.inventory.length} tracked SKUs</small></AnimatedCard>
-        <AnimatedCard variant="portal" disableParallax className="panel ops-kpi-card"><span className="kicker kpi-label-inline">Incoming &amp; Dispatches <InfoTip tipKey="seller.kpi.pendingAsns"/></span><strong><RollingNumber value={initial.kpis.pendingAsns}/></strong><small className="muted">{initial.kpis.openDispatches} dispatches · {docks.length} dock slots</small></AnimatedCard>
-        <AnimatedCard variant="portal" disableParallax className="panel ops-kpi-card"><span className="kicker kpi-label-inline">Total Paid <InfoTip tipKey="seller.kpi.totalPaid"/></span><strong><RollingNumber value={Math.round(initial.kpis.totalPaidPaise/100)} prefix="₹"/></strong><small className="muted">{initial.kpis.nextDueDate?`Next due ${initial.kpis.nextDueDate}`:`${initial.payments.length} invoices`}</small></AnimatedCard>
+        <AnimatedCard variant="portal" interactive disableParallax className="panel ops-kpi-card"><span className="kpi-label-inline">Booked Bays <InfoTip tipKey="seller.kpi.activeBays"/></span><strong><RollingNumber value={initial.kpis.activeBays}/></strong><small className="muted">{initial.bookings.filter(b=>b.status==='confirmed').length} confirmed leases</small></AnimatedCard>
+        <AnimatedCard variant="portal" interactive disableParallax className="panel ops-kpi-card"><span className="kpi-label-inline">Units in Storage <InfoTip tipKey="seller.kpi.storedUnits"/></span><strong><RollingNumber value={initial.kpis.totalStoredUnits}/></strong><small className="muted">{initial.logistics.inventory.length} tracked SKUs</small></AnimatedCard>
+        <AnimatedCard variant="portal" interactive disableParallax className="panel ops-kpi-card"><span className="kpi-label-inline">Incoming &amp; Dispatches <InfoTip tipKey="seller.kpi.pendingAsns"/></span><strong><RollingNumber value={initial.kpis.pendingAsns}/></strong><small className="muted">{initial.kpis.openDispatches} dispatches · {docks.length} dock slots</small></AnimatedCard>
+        <AnimatedCard variant="portal" interactive disableParallax className="panel ops-kpi-card"><span className="kpi-label-inline">Total Paid <InfoTip tipKey="seller.kpi.totalPaid"/></span><strong><RollingNumber value={Math.round(initial.kpis.totalPaidPaise/100)} prefix="₹"/></strong><small className="muted">{initial.kpis.nextDueDate?`Next due ${initial.kpis.nextDueDate}`:`${initial.payments.length} invoices`}</small></AnimatedCard>
       </AnimatedCardGrid>
 
       {initial.logistics.restockAlerts.length>0&&<AnimatedCard as="section" variant="portal" disableParallax className="panel form">
         <h3>Restock Reminders <InfoTip tipKey="seller.restockAlerts"/></h3>
         <AnimatedCardGrid variant="portal" disableParallax className="alert-strip">
-          {initial.logistics.restockAlerts.slice(0,3).map(a=><AnimatedCard key={a.id} variant="portal" disableParallax className={'alert-card panel is-'+a.severity}>
+          {initial.logistics.restockAlerts.slice(0,3).map(a=><AnimatedCard key={a.id} variant="portal" interactive disableParallax className={'alert-card panel is-'+a.severity}>
             <div className="alert-card-head"><strong>{a.sku} · {a.daysOfCover}d left</strong></div>
             <p>{a.message}</p>
             <Link href="/seller/inbound" className="button small">Send More Stock <ArrowRight size={14}/></Link>
@@ -371,7 +371,7 @@ export function SellerPortal({
       </section>:initial.bookings.map(b=><div key={b.key} className="portal-grid" style={{gap:10}}>
         <article className="panel record">
           <div className="record-title">
-            <div><span className="kicker">{b.key} · {b.warehouseName}</span><h3>Bays: {b.positionCodes.join(', ')||'Pending bay assignment'} <InfoTip tipKey="seller.bayCode"/></h3></div>
+            <div><small className="card-meta-inline">{b.key} · {b.warehouseName}</small><h3>Bays: {b.positionCodes.join(', ')||'Pending bay assignment'} <InfoTip tipKey="seller.bayCode"/></h3></div>
             <span className={'status '+(b.status==='confirmed'?'positive':'')}>{b.status}</span>
           </div>
           <dl className="facts">
@@ -444,7 +444,7 @@ export function SellerPortal({
         {!asns.length?<p className="muted">No ASNs scheduled yet.</p>:
         <div className="asn-list">{asns.map(a=><article key={a.key} className="asn-card">
           <div className="asn-card-head">
-            <div><span className="kicker">{a.key} · {a.warehouseName}</span>
+            <div><small className="card-meta-inline">{a.key} · {a.warehouseName}</small>
               <strong>{a.cartonCount} cartons · Arrival {a.expectedArrival}</strong>
               <p className="muted">{a.items.map(i=>`${i.sku} × ${i.expectedQty} (rec: ${i.receivedQty??0})`).join(', ')}{a.dockWindow?` · ${a.dockWindow}`:''}</p>
             </div>

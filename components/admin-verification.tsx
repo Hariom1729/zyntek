@@ -7,6 +7,7 @@ import type {AsnRecord} from '@/lib/logistics-shared';
 import {money,post} from './interactive';
 import {AsnReceivingOps,GateVerificationPanel} from './warehouse-ops';
 import {FieldHint,InfoTip} from './dashboard-clarity';
+import {AnimatedCard,AnimatedCardGrid} from './animated-card';
 
 type AdminSellerRow=SellerProfileDto&{
   userName:string;
@@ -116,11 +117,11 @@ export function AdminVerificationCenter({
   const pendingKycCount=sellers.filter(s=>s.verificationStatus==='PENDING_REVIEW').length;
 
   return <div className="portal-grid">
-    <div className="metric-cards">
-      <article className="panel ops-kpi-card"><span className="kicker kpi-label-inline">Pending KYC Reviews <InfoTip tipKey="admin.verif.kycCheck"/></span><strong>{pendingKycCount}</strong><small className="muted">{sellers.filter(s=>s.verificationStatus==='VERIFIED').length} verified sellers</small></article>
-      <article className="panel ops-kpi-card"><span className="kicker kpi-label-inline">Inbound ASNs <InfoTip tipKey="seller.kpi.pendingAsns"/></span><strong>{initial.asns.filter(a=>a.status!=='RECEIVED').length}</strong><small className="muted">{initial.asns.length} total shipments</small></article>
-      <article className="panel ops-kpi-card"><span className="kicker kpi-label-inline">Pending Reconciliation <InfoTip tipKey="admin.verif.reconcile"/></span><strong>{pending.length}</strong><small className="muted">{initial.payments.length} captured payments</small></article>
-    </div>
+    <AnimatedCardGrid variant="portal" disableParallax className="metric-cards">
+      <AnimatedCard variant="portal" interactive disableParallax className="panel ops-kpi-card"><span className="kpi-label-inline">Pending KYC Reviews <InfoTip tipKey="admin.verif.kycCheck"/></span><strong>{pendingKycCount}</strong><small className="muted">{sellers.filter(s=>s.verificationStatus==='VERIFIED').length} verified sellers</small></AnimatedCard>
+      <AnimatedCard variant="portal" interactive disableParallax className="panel ops-kpi-card"><span className="kpi-label-inline">Inbound ASNs <InfoTip tipKey="seller.kpi.pendingAsns"/></span><strong>{initial.asns.filter(a=>a.status!=='RECEIVED').length}</strong><small className="muted">{initial.asns.length} total shipments</small></AnimatedCard>
+      <AnimatedCard variant="portal" interactive disableParallax className="panel ops-kpi-card"><span className="kpi-label-inline">Pending Reconciliation <InfoTip tipKey="admin.verif.reconcile"/></span><strong>{pending.length}</strong><small className="muted">{initial.payments.length} captured payments</small></AnimatedCard>
+    </AnimatedCardGrid>
 
     <div className="seller-ops-tabs" role="tablist" aria-label="Admin verification workflows">
       {([['kyc','Seller KYC Queue ('+sellers.length+')',FileCheck2],['asn','Warehouse ASNs & Stock ('+initial.asns.length+')',Truck],['gate','QR Gate Pass Verification',QrCode],['payments','Order & Payment Verification',Wallet]] as const).map(([id,label,Icon])=>{
@@ -140,7 +141,7 @@ export function AdminVerificationCenter({
       sellers.map(s=><article key={s.id} className="panel record">
         <div className="record-title">
           <div>
-            <span className="kicker">{s.userEmail} · {s.businessType}</span>
+            <small className="card-meta-inline">{s.userEmail} · {s.businessType}</small>
             <h3>{s.businessName}</h3>
           </div>
           <span className={'status '+(s.verificationStatus==='VERIFIED'?'positive':'')}>

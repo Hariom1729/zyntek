@@ -1,7 +1,7 @@
 'use client';
 
 import {useEffect,useId,useState,type FormEvent} from 'react';
-import {motion,useReducedMotion} from 'framer-motion';
+import {motion} from 'framer-motion';
 import {
   AlertCircle,
   CheckCircle2,
@@ -15,6 +15,7 @@ import {
   Warehouse,
 } from 'lucide-react';
 import {AnimatedCard} from './animated-card';
+import {useSafeReducedMotion} from './motion-primitives';
 import {T,useStorefrontLocale} from './locale-context';
 import {WhatsAppButton} from './whatsapp-button';
 import {buildOrderOrBookingWhatsAppMessage} from '@/lib/whatsapp-shared';
@@ -36,7 +37,7 @@ export function TrackLookup({
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [result,setResult]=useState<PublicTrackResult|null>(null);
-  const reduce=useReducedMotion();
+  const reduce=useSafeReducedMotion();
   const {locale}=useStorefrontLocale();
   const headingId=useId();
 

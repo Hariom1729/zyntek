@@ -42,7 +42,7 @@ export async function Account({current,section,receipt,confirmation,upgrade,bran
   if(section==='bookings'&&confirmation) {
     const booking=portalData.bookings.find(row=>row.key===confirmation&&row.receipt&&row.receivingAddress);
     if(!booking)notFound();
-    return <CustomerPortal initial={portalData} section="bookings" brand={brand}><ScrollReveal className="receipt-sheet panel"><span className="kicker">Warehouse confirmation</span>
+    return <CustomerPortal initial={portalData} section="bookings" brand={brand}><ScrollReveal className="receipt-sheet panel"><small className="card-meta-inline">Warehouse confirmation</small>
       <h1>{booking.status==='cancelled'?'Booking cancelled':'Your booking is confirmed'}</h1><BookingRecord row={booking} confirmationPage/>
       {booking.gatePass&&<div style={{marginTop:14}}><GatePassCard pass={booking.gatePass} compact/></div>}
       <div className="actions"><a className="button" href={'/api/download/booking/'+booking.key}>Download confirmation</a><PrintReceipt/><Link className="text-link" href="/account/bookings">All bookings</Link></div>
@@ -53,7 +53,7 @@ export async function Account({current,section,receipt,confirmation,upgrade,bran
     if(!payment)notFound();
     const invoice=payment.invoice??{};
     return <CustomerPortal initial={portalData} section="orders" brand={brand}><article className="panel receipt-sheet">
-      <span className="kicker">{invoice.merchant??'ZYNTEK'}</span><h1>Payment receipt</h1><p>{invoice.merchantAddress}</p>
+      <small className="card-meta-inline">{invoice.merchant??'ZYNTEK'}</small><h1>Payment receipt</h1><p>{invoice.merchantAddress}</p>
       {invoice.merchantGST&&<p>Supplier GSTIN: {invoice.merchantGST}</p>}<p>{invoice.customer}{invoice.customerGST&&' · GSTIN '+invoice.customerGST}</p>
       <dl className="facts"><div><dt>Receipt</dt><dd>{payment.receipt}</dd></div><div><dt>Booking or order</dt><dd>{payment.reference}</dd></div>
       <div><dt>Paid on</dt><dd><DateText value={payment.paidAt}/></dd></div>{invoice.lines?.map((line:Row,index:number)=><div key={index}><dt>{line.label}</dt><dd>{amountINR(line.amount)}</dd></div>)}

@@ -272,7 +272,7 @@ export function SpaceCheckout({
   return <div className="space-checkout">
     <BookingJourneyStepper currentStep={verifying?10:booking?9:7}/>
     <div className="checkout-status-line">
-      <span className="kicker"><LockKeyhole size={14}/> Secure Razorpay Checkout</span>
+      <small className="card-meta-inline" style={{display:'inline-flex',alignItems:'center',gap:6}}><LockKeyhole size={14}/> Secure Razorpay Checkout</small>
       <span>Positions held for <HoldCountdown expiresAt={holdExpiresAt} onExpire={()=>setExpired(true)}/></span>
     </div>
 
@@ -371,7 +371,7 @@ export function SpaceCheckout({
       <aside className="panel space-checkout-summary layer-stack">
         <div className="space-summary-title">
           <div>
-            <span className="kicker">Booking summary</span>
+            <small className="card-meta-inline">Booking summary</small>
             <h2>{place.title}</h2>
           </div>
           {!terminal&&!verifying&&<button type="button" className="button secondary small" disabled={returning} onClick={()=>void handleReturnToMap()}>

@@ -26,7 +26,7 @@ export function Denied({admin=false}:{admin?:boolean}) {
 
 export function BookingRecord({row,staff=false,confirmationPage=false}:{row:Row;staff?:boolean;confirmationPage?:boolean}) {
   const history=row.history??[];
-  return <article className="panel record"><div className="record-title"><div><span className="kicker">{row.key}</span><h3>{row.facilityName??'Warehouse booking'}</h3></div><StatusLabel value={row.status}/></div>
+  return <article className="panel record"><div className="record-title"><div><small className="card-meta-inline">{row.key}</small><h3>{row.facilityName??'Warehouse booking'}</h3></div><StatusLabel value={row.status}/></div>
     <div className="metric-row"><div><strong>{row.quantity}</strong><span>Reserved</span></div><div><strong>{row.received??0}</strong><span>Received</span></div><div><strong>{row.balance??0}</strong><span>In storage</span></div></div>
     <dl className="facts"><div><dt>Storage</dt><dd>{row.start} to {row.end}</dd></div>{row.positionCodes?.length>0&&<div><dt>Positions</dt><dd>{row.positionCodes.join(', ')}</dd></div>}<div><dt>Receiving appointment</dt><dd>{row.appointmentDate} · {row.time} IST</dd></div>
     <div><dt>Goods</dt><dd>{row.description}</dd></div>{row.receivingAddress&&<div><dt>Receiving address</dt><dd>{row.receivingAddress}</dd></div>}{row.arrival&&<div><dt>Arrival instructions</dt><dd>{row.arrival}</dd></div>}
@@ -42,7 +42,7 @@ export function BookingRecord({row,staff=false,confirmationPage=false}:{row:Row;
 
 export function AccountRecord({row}:{row:Row}) {
   if(row.kind==='booking')return <BookingRecord row={row}/>;
-  return <article className="panel record"><div className="record-title"><div><span className="kicker">{kindTitles[row.kind]??row.kind}</span><h3>{row.title??row.receipt??row.key}</h3></div><StatusLabel value={row.status}/></div>
+  return <article className="panel record"><div className="record-title"><div><small className="card-meta-inline">{kindTitles[row.kind]??row.kind}</small><h3>{row.title??row.receipt??row.key}</h3></div><StatusLabel value={row.status}/></div>
     <p><DateText value={row.createdAt}/></p>{row.message&&<p>{row.message}</p>}{row.description&&<p>{row.description}</p>}{row.reply&&<p>Support reply: {row.reply}</p>}
     {row.kind==='milestone'&&<p>{row.quantity} {row.unit} · {row.performedOn}{row.notes?' · '+row.notes:''}</p>}{row.kind==='document'&&<a className="text-link" href={row.url}>Download document</a>}
     {row.kind==='order'&&<><ul>{row.items?.map((item:Row,index:number)=><li key={index}>{item.title} × {item.quantity} · {amountINR(item.unitPrice)} each</li>)}</ul>{row.receipt&&<p>Receipt {row.receipt}</p>}</>}

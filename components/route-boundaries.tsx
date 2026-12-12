@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import {RotateCcw,Home,AlertCircle} from 'lucide-react';
+import {RotateCcw,Home} from 'lucide-react';
 import {SkeletonCard,SkeletonGrid,SkeletonKpi} from './skeletons';
 
 export function RouteErrorBoundary({
@@ -19,7 +19,6 @@ export function RouteErrorBoundary({
 }) {
   return <main id="main" className="shell section">
     <section className="panel form" style={{maxWidth:560,marginInline:'auto',padding:'28px 26px',display:'grid',gap:12}}>
-      <span className="kicker" style={{display:'inline-flex',alignItems:'center',gap:6}}><AlertCircle size={14} aria-hidden="true"/> Recovery</span>
       <h1 style={{margin:0}}>{title}</h1>
       <p className="muted" style={{margin:0}}>{description}</p>
       <div className="actions" style={{marginTop:6}}>
@@ -30,7 +29,7 @@ export function RouteErrorBoundary({
   </main>;
 }
 
-export function RouteLoadingBoundary({label='Loading view…',cards=3}:{label?:string;cards?:number}) {
+export function RouteLoadingBoundary({label='Loading view…',cards=4}:{label?:string;cards?:number}) {
   return <main id="main" className="shell section" aria-busy="true">
     <p className="sr-only" role="status">{label}</p>
     <div className="loading-skeleton-stack" aria-hidden="true">

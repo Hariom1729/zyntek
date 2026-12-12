@@ -8,7 +8,7 @@ export const visuals = {
 } satisfies Record<string,Visual>;
 export const siteImageSlots = [
   ['heroMedia','Homepage hero'],['marketplaceMedia','Marketplace story'],['growthMedia','Growth services story'],['catalogueMedia','Catalogue story'],
-  ['warehouseMedia','Warehouse story and gallery'],['fulfillmentMedia','Fulfillment story'],['benefitsMedia','Business benefits'],
+  ['warehouseMedia','Warehouse story and gallery'],['quickCommerceMedia','Quick commerce story'],['fulfillmentMedia','Fulfillment story'],['benefitsMedia','Business benefits'],
   ['dashboardMedia','Dashboard occupancy'],['dashboardFulfillmentMedia','Dashboard fulfillment'],['dashboardAssistantMedia','Dashboard assistant'],['emptyMedia','Empty states and onboarding'],['resourcesMedia','Resources cover'],
 ] as const;
 export const mediaKeyPattern=/^[a-z0-9-]{8,100}$/i;

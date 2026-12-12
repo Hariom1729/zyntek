@@ -401,7 +401,7 @@ export function PageGuideCard({
     <aside className="clarity-guide-card" aria-label={`Quick guide for ${guide?.title??guideId}`}>
       <div className="clarity-guide-top">
         <span className="clarity-guide-badge">
-          <Lightbulb size={13.5} aria-hidden="true"/> Quick Guide · How this screen works
+          <Lightbulb size={13.5} aria-hidden="true"/> Quick Guide
         </span>
         <button type="button" className="clarity-guide-dismiss" onClick={hideSection}>
           <EyeOff size={13} aria-hidden="true"/> Hide guide
