@@ -16,6 +16,7 @@ const PUBLIC_ROUTES=[
 test.describe('Storefront theme, media, hydration and overflow sanity',()=>{
   test('all public routes return 200 with zero hydration/console errors, healthy images, and zero horizontal overflow',async({page})=>{
     const tracker=attachStrictErrorListeners(page);
+    await page.addInitScript(()=>{try{localStorage.setItem('zyntekPopupSubmitted','1');}catch{}});
 
     for(const route of PUBLIC_ROUTES){
       const response=await gotoReady(page,route);

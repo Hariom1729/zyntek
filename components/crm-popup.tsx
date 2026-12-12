@@ -7,6 +7,7 @@ import {ArrowRight,Check,CheckCircle2,Layers3,Loader2,Mail,ShieldCheck,X,Zap} fr
 import {crmServices,isPopupAllowedOnPath,isPopupExcludedPath,popupFieldsSchema,popupFieldLabels,type CrmActivityEvent,type PopupField,type PopupSettings} from '@/lib/crm-shared';
 import type {EnquiryChallenge} from '@/lib/crm-challenge';
 import {pushToast} from './toast-provider';
+import {AUTH_CHANGED_EVENT} from './auth-modal';
 
 type PublicPopupConfig={
   settings:Pick<PopupSettings,'enabled'|'delaySeconds'|'title'|'description'|'successMessage'|'enabledFields'|'requiredFields'|'displayPages'>;
@@ -90,6 +91,7 @@ export function CustomerLeadPopup({signedIn,brand,logo,email,suppressed=false}:{
   const pathname=usePathname()||'/';
   const reduce=useReducedMotion();
   const [config,setConfig]=useState<PublicPopupConfig|null>(null);
+  const [isSignedIn,setIsSignedIn]=useState(signedIn);
   const [open,setOpen]=useState(false);
   const [submitted,setSubmitted]=useState(false);
   const [busy,setBusy]=useState(false);
@@ -110,8 +112,29 @@ export function CustomerLeadPopup({signedIn,brand,logo,email,suppressed=false}:{
   const trackedPath=useRef('');
 
   const settings=config?.settings;
-  const eligible=!suppressed&&!!settings?.enabled&&isPopupAllowedOnPath(pathname,settings.displayPages);
+  const eligible=!isSignedIn&&!suppressed&&!!settings?.enabled&&isPopupAllowedOnPath(pathname,settings.displayPages);
   const visible=open&&eligible;
+
+  useEffect(()=>{
+    setIsSignedIn(signedIn);
+    if(signedIn)setOpen(false);
+  },[signedIn]);
+
+  useEffect(()=>{
+    const syncAuth=()=>{
+      fetch('/api/auth/me',{cache:'no-store'})
+        .then(r=>r.ok?r.json():null)
+        .then((d:{authenticated?:boolean}|null)=>{
+          if(d?.authenticated){
+            setIsSignedIn(true);
+            setOpen(false);
+          }
+        })
+        .catch(()=>{});
+    };
+    window.addEventListener(AUTH_CHANGED_EVENT,syncAuth);
+    return ()=>window.removeEventListener(AUTH_CHANGED_EVENT,syncAuth);
+  },[]);
 
   useEffect(()=>{
     if(trackedPath.current===pathname)return;
@@ -131,7 +154,7 @@ export function CustomerLeadPopup({signedIn,brand,logo,email,suppressed=false}:{
   },[]);
 
   useEffect(()=>{
-    if(suppressed||isPopupExcludedPath(pathname)||config)return;
+    if(isSignedIn||suppressed||isPopupExcludedPath(pathname)||config)return;
     if(storedSubmission()){setSubmitted(true);return;}
     const controller=new AbortController();
     fetch('/api/crm/popup-config',{signal:controller.signal,cache:'no-store'})
@@ -143,7 +166,7 @@ export function CustomerLeadPopup({signedIn,brand,logo,email,suppressed=false}:{
       })
       .catch(()=>{});
     return ()=>controller.abort();
-  },[pathname,signedIn,config,suppressed]);
+  },[pathname,isSignedIn,config,suppressed]);
 
   useEffect(()=>{
     const onStorage=(event:StorageEvent)=>{

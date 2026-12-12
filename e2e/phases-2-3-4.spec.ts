@@ -160,9 +160,15 @@ test.describe('Phases 1–4 Complete Storefront, Free Audit, Mega-Footer & Light
     tracker.assertNoErrors('free audit submission & split FAQ modal');
   });
 
-  test('CustomerLeadPopup stays permanently removed from PublicFrame, sticky section sub-menu is never hidden by header, and footer brand scrolls to top',async({page})=>{
+  test('CustomerLeadPopup opens only for logged-out visitors, sticky section sub-menu is never hidden by header, and footer brand scrolls to top',async({page})=>{
     const tracker=attachStrictErrorListeners(page);
     await gotoReady(page,'/');
+
+    // Logged-out visitor receives the lead popup after the delay and can dismiss it cleanly
+    const leadDialog=page.locator('dialog.crm-popup-card[open]');
+    await expect(leadDialog).toBeVisible({timeout:6000});
+    await page.locator('.crm-popup-close').click();
+    await expect(leadDialog).toHaveCount(0);
 
     // Sticky sub-menu bar sits cleanly below the header with zero overlap when scrolled
     await page.evaluate(()=>window.scrollTo(0,950));
@@ -179,10 +185,6 @@ test.describe('Phases 1–4 Complete Storefront, Free Audit, Mega-Footer & Light
       expect(subNavMetrics.subNavHeight).toBeGreaterThan(20);
     }
 
-    // CustomerLeadPopup must remain permanently removed from PublicFrame
-    await page.waitForTimeout(800);
-    await expect(page.locator('dialog.crm-popup-card, .crm-popup-backdrop')).toHaveCount(0);
-
     // Clicking the ZYNTEK logo in the footer scrolls cleanly back to the top of the page
     const footerBrand=page.locator('footer a.brand');
     await footerBrand.scrollIntoViewIfNeeded();
@@ -191,6 +193,6 @@ test.describe('Phases 1–4 Complete Storefront, Free Audit, Mega-Footer & Light
     await footerBrand.click();
     await page.waitForFunction(()=>window.scrollY<20,{timeout:4000});
 
-    tracker.assertNoErrors('removed lead popup and sticky sub-nav visibility');
+    tracker.assertNoErrors('logged-out lead popup and sticky sub-nav visibility');
   });
 });
