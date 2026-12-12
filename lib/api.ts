@@ -25,7 +25,8 @@ import {db,get,list,save,transaction,active,type RecordData} from './db';
 import {getIntegrationReadiness,isCloudProduction,validateServerEnv} from './env';
 import {captureException,captureMessage} from './error-tracking';
 import {runAllMaintenanceJobs} from './jobs';
-import {logger} from './logger';
+import {logger,redactSensitive} from './logger';
+import {blindIndex} from './crypto';
 import {retryFailedNotificationLogs,retryNotificationLog} from './notifications';
 import {getRazorpayDiagnostics,testRazorpayConnection} from './razorpay-server';
 import {getWhatsAppStatus,sendTestWhatsApp,updateWhatsAppSettings} from './whatsapp-server';
@@ -688,11 +689,15 @@ async function handleInner(req:Request,path:string[],requestId:string):Promise<R
           else if(g.status==='DEAD_LETTER')counts.deadLetter+=n;
         }
 
+        const AUTH_SENSITIVE_EVENTS=new Set(['password_reset','email_verify_otp','phone_otp']);
         return response({
           health,
           counts,
           logs:logs.map(l=>({
             ...l,
+            payload:AUTH_SENSITIVE_EVENTS.has(l.eventType)
+              ?{redacted:true,eventType:l.eventType}
+              :redactSensitive(l.payload),
             createdAt:l.createdAt.toISOString(),
             sentAt:l.sentAt?l.sentAt.toISOString():null,
             nextRetryAt:l.nextRetryAt?l.nextRetryAt.toISOString():null,
@@ -943,11 +948,13 @@ async function handleInner(req:Request,path:string[],requestId:string):Promise<R
       }
       if(item==='verify'&&key==='request') {
         const current=await requireUser();
+        await throttle('otp-req:ip:'+clientAddress(req),12,600);
         await throttle('otp-req:'+current.id,6,600);
         return response(await requestContactOtp(current.id,input,{ipAddress:clientAddress(req),requestId}));
       }
       if(item==='verify'&&key==='confirm') {
         const current=await requireUser();
+        await throttle('otp-confirm:ip:'+clientAddress(req),25,600);
         await throttle('otp-confirm:'+current.id,15,600);
         return response(await confirmContactOtp(current.id,input,{ipAddress:clientAddress(req),requestId}));
       }
@@ -977,14 +984,22 @@ async function handleInner(req:Request,path:string[],requestId:string):Promise<R
     if(action==='login'||action==='register') {
       const credentials=z.object({
         email:z.email().max(180),
-        password:action==='register'?passwordPolicySchema:z.string().min(1).refine(v=>Buffer.byteLength(v)<=72),
+        password:action==='register'?passwordPolicySchema:z.string().min(1).refine(v=>Buffer.byteLength(v)<=128),
         name:short.optional(),
         accountType:z.enum(['customer','seller']).optional(),
         businessName:z.string().trim().max(160).optional(),
         gstin:z.string().trim().max(20).optional(),
         warehouseCity:z.string().trim().max(80).optional(),
       }).parse(input);
-      await throttle('login:'+clientAddress(req)+':'+credentials.email,8,900);
+      const ip=clientAddress(req);
+      const emailHash=blindIndex(credentials.email,'email')??credentials.email.toLowerCase();
+      if(action==='login') {
+        await throttle('login:ip:'+ip,25,900);
+        await throttle('login:pair:'+ip+':'+emailHash,8,900);
+      } else {
+        await throttle('register:ip:'+ip,10,900);
+        await throttle('register:pair:'+ip+':'+emailHash,5,900);
+      }
       if(action==='register'&&!credentials.name) throw new Problem('Enter your name.');
       return response(await signIn(
         credentials.email,
@@ -998,7 +1013,7 @@ async function handleInner(req:Request,path:string[],requestId:string):Promise<R
             warehouseCity:credentials.warehouseCity,
           }
           :undefined,
-        {ipAddress:clientAddress(req),userAgent:req.headers.get('user-agent')??undefined},
+        {ipAddress:ip,userAgent:req.headers.get('user-agent')??undefined},
       ));
     }
     if(action==='logout') {await signOut();return response({ok:true});}

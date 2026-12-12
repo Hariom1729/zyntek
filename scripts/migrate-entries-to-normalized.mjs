@@ -6,7 +6,7 @@ function isTsxLoaded() {
 }
 
 export async function runNormalizedBackfill() {
-  const { db } = await import('../lib/db');
+  const { db, flatten } = await import('../lib/db');
   const {
     syncOrderRecord,
     syncPaymentTransactionRecord,
@@ -31,29 +31,13 @@ export async function runNormalizedBackfill() {
   ]);
 
   for (const row of orders) {
-    const data = row.data && typeof row.data === 'object' ? row.data : {};
-    const payload = {
-      ...data,
-      key: row.key,
-      kind: row.kind,
-      ownerId: row.ownerId,
-      createdAt: row.createdAt.toISOString(),
-      updatedAt: row.updatedAt.toISOString(),
-    };
+    const payload = flatten(row);
     await syncOrderRecord(db, payload);
     summary.ordersUpserted += 1;
   }
 
   for (const row of bookings) {
-    const data = row.data && typeof row.data === 'object' ? row.data : {};
-    const payload = {
-      ...data,
-      key: row.key,
-      kind: row.kind,
-      ownerId: row.ownerId,
-      createdAt: row.createdAt.toISOString(),
-      updatedAt: row.updatedAt.toISOString(),
-    };
+    const payload = flatten(row);
     const wb = await syncWarehouseBookingRecord(db, payload);
     const linked = await db.storageAllocation.updateMany({
       where: { bookingKey: row.key, bookingId: null },

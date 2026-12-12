@@ -1,5 +1,7 @@
-import {hash} from 'bcryptjs';
+import {randomUUID} from 'node:crypto';
 import {PrismaClient} from '@prisma/client';
+import {hashPassword} from '../lib/crypto';
+import {encryptWorkspacePiiFields} from '../lib/pii';
 import {ensureBookingQrRef} from '../lib/receiving';
 
 const db=new PrismaClient();
@@ -9,7 +11,7 @@ async function main() {
     throw new Error('Refusing to run dev SaaS fixtures in production without ALLOW_DEV_SEED=1.');
   }
 
-  const passwordHash=await hash('ZyntekSell!2026',12);
+  const passwordHash=await hashPassword('ZyntekSell!2026');
 
   // 1. Ensure Seller A (owner), Seller A Ops, Seller A Finance, Seller B
   const sellerA=await db.user.upsert({
@@ -34,21 +36,19 @@ async function main() {
   });
 
   // 2. Workspaces & Memberships (Seller A belongs to both Alpha Brands & Alpha Secondary to test Workspace Switcher!)
-  const wsAlpha=await db.workspace.upsert({
-    where:{slug:'alpha-brands-dev'},
-    create:{name:'Alpha Brands Pvt Ltd',slug:'alpha-brands-dev',gstin:'20AABCA1234F1Z5',billingEmail:sellerA.email,createdByUserId:sellerA.id},
-    update:{name:'Alpha Brands Pvt Ltd'},
-  });
-  const wsAlpha2=await db.workspace.upsert({
-    where:{slug:'alpha-exports-dev'},
-    create:{name:'Alpha Exports Division',slug:'alpha-exports-dev',gstin:'20AABCA1234F2Z4',billingEmail:sellerA.email,createdByUserId:sellerA.id},
-    update:{name:'Alpha Exports Division'},
-  });
-  const wsBeta=await db.workspace.upsert({
-    where:{slug:'beta-retail-dev'},
-    create:{name:'Beta Retail LLP',slug:'beta-retail-dev',gstin:'27AABCB9876K1Z2',billingEmail:sellerB.email,createdByUserId:sellerB.id},
-    update:{name:'Beta Retail LLP'},
-  });
+  const upsertWs=async(slug:string,name:string,gstin:string,billingEmail:string|null,createdByUserId:string)=>{
+    const existing=await db.workspace.findUnique({where:{slug}});
+    const id=existing?.id??randomUUID();
+    const enc=encryptWorkspacePiiFields(id,{gstin,billingEmail});
+    return db.workspace.upsert({
+      where:{slug},
+      create:{id,name,slug,gstin:enc.gstin??null,billingEmail:enc.billingEmail??null,createdByUserId},
+      update:{name},
+    });
+  };
+  const wsAlpha=await upsertWs('alpha-brands-dev','Alpha Brands Pvt Ltd','20AABCA1234F1Z5',sellerA.email,sellerA.id);
+  const wsAlpha2=await upsertWs('alpha-exports-dev','Alpha Exports Division','20AABCA1234F2Z4',sellerA.email,sellerA.id);
+  const wsBeta=await upsertWs('beta-retail-dev','Beta Retail LLP','27AABCB9876K1Z2',sellerB.email,sellerB.id);
 
   await db.workspaceMember.upsert({where:{workspaceId_userId:{workspaceId:wsAlpha.id,userId:sellerA.id}},create:{workspaceId:wsAlpha.id,userId:sellerA.id,role:'SELLER_OWNER',status:'ACTIVE'},update:{role:'SELLER_OWNER',status:'ACTIVE'}});
   await db.workspaceMember.upsert({where:{workspaceId_userId:{workspaceId:wsAlpha2.id,userId:sellerA.id}},create:{workspaceId:wsAlpha2.id,userId:sellerA.id,role:'SELLER_OWNER',status:'ACTIVE'},update:{role:'SELLER_OWNER',status:'ACTIVE'}});

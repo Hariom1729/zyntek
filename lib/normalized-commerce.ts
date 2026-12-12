@@ -1,6 +1,15 @@
+import { randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { Problem } from './auth';
 import { db, list, type RecordData, type Row, type Store } from './db';
+import { redactSensitive } from './logger';
+import {
+  crmCustomerLookupWhere,
+  decryptOrderPii,
+  decryptWarehouseBookingPii,
+  encryptOrderPiiFields,
+  encryptWarehouseBookingPiiFields,
+} from './pii';
 
 const toInt = (val: unknown): number => {
   const n = Math.round(Number(val ?? 0));
@@ -94,12 +103,7 @@ async function resolveUserAndCrm(
   let crmCustomerId: string | null = null;
   if (userId || cleanEmail) {
     const crm = await client.crmCustomer.findFirst({
-      where: {
-        OR: [
-          ...(userId ? [{ userId }] : []),
-          ...(cleanEmail ? [{ email: cleanEmail }] : []),
-        ],
-      },
+      where: crmCustomerLookupWhere({ userId, email: cleanEmail }),
       select: { id: true },
     });
     if (crm) crmCustomerId = crm.id;
@@ -142,9 +146,18 @@ export async function syncOrderRecord(client: Store, row: Row, invoiceSnapshot?:
       ? toJsonValue(typeof row.address === 'string' ? { address: row.address } : row.address)
       : undefined;
 
+  const orderId = existingOrder?.id ?? randomUUID();
+  const encOrderPii = encryptOrderPiiFields(orderId, {
+    customerEmail: row.email ? String(row.email).trim().toLowerCase() : null,
+    customerPhone: row.phone ? String(row.phone).trim() : null,
+    billingGstin: row.gst ? String(row.gst) : null,
+    shippingAddressJson: shippingAddr,
+  });
+
   const order = await client.order.upsert({
     where: { orderNumber },
     create: {
+      id: orderId,
       orderNumber,
       userId,
       crmCustomerId,
@@ -159,10 +172,12 @@ export async function syncOrderRecord(client: Store, row: Row, invoiceSnapshot?:
       ...(lockDate ? { pricingLockedAt: lockDate } : {}),
       currency: 'INR',
       couponCode: row.coupon ? String(row.coupon) : null,
-      shippingAddressJson: shippingAddr,
-      billingGstin: row.gst ? String(row.gst) : null,
-      customerEmail: row.email ? String(row.email).trim().toLowerCase() : null,
-      customerPhone: row.phone ? String(row.phone).trim() : null,
+      ...(encOrderPii.shippingAddressJson !== undefined ? { shippingAddressJson: encOrderPii.shippingAddressJson } : {}),
+      billingGstin: encOrderPii.billingGstin,
+      customerEmail: encOrderPii.customerEmail,
+      customerEmailHash: encOrderPii.customerEmailHash,
+      customerPhone: encOrderPii.customerPhone,
+      customerPhoneHash: encOrderPii.customerPhoneHash,
       receiptNumber: row.receipt ? String(row.receipt) : null,
       carrier: row.carrier ? String(row.carrier) : null,
       trackingCode: row.tracking ? String(row.tracking) : null,
@@ -188,10 +203,12 @@ export async function syncOrderRecord(client: Store, row: Row, invoiceSnapshot?:
         : !existingOrder?.invoiceSnapshotJson && invoiceSnapshot !== undefined
           ? { invoiceSnapshotJson: toJsonValue(invoiceSnapshot) }
           : {}),
-      ...(shippingAddr !== undefined ? { shippingAddressJson: shippingAddr } : {}),
-      billingGstin: row.gst ? String(row.gst) : null,
-      customerEmail: row.email ? String(row.email).trim().toLowerCase() : null,
-      customerPhone: row.phone ? String(row.phone).trim() : null,
+      ...(encOrderPii.shippingAddressJson !== undefined ? { shippingAddressJson: encOrderPii.shippingAddressJson } : {}),
+      billingGstin: encOrderPii.billingGstin,
+      customerEmail: encOrderPii.customerEmail,
+      customerEmailHash: encOrderPii.customerEmailHash,
+      customerPhone: encOrderPii.customerPhone,
+      customerPhoneHash: encOrderPii.customerPhoneHash,
       receiptNumber: row.receipt ? String(row.receipt) : null,
       carrier: row.carrier ? String(row.carrier) : null,
       trackingCode: row.tracking ? String(row.tracking) : null,
@@ -264,9 +281,19 @@ export async function syncWarehouseBookingRecord(client: Store, row: Row, invoic
     Boolean(invoiceSnapshot || row.paidAt || ['CONFIRMED', 'ACTIVE', 'COMPLETED', 'REFUNDED'].includes(status));
   const lockDate = shouldLockNow ? safeDate(row.paidAt) : undefined;
 
+  const bookingId = existingBooking?.id ?? randomUUID();
+  const encBookingPii = encryptWarehouseBookingPiiFields(bookingId, {
+    customerName: row.name ? String(row.name) : null,
+    customerEmail: row.email ? String(row.email).trim().toLowerCase() : null,
+    customerPhone: row.phone ? String(row.phone).trim() : null,
+    gstin: row.gst ? String(row.gst) : null,
+    receivingAddress: row.receivingAddress ? String(row.receivingAddress) : null,
+  });
+
   const wb = await client.warehouseBooking.upsert({
     where: { bookingKey },
     create: {
+      id: bookingId,
       bookingKey,
       userId,
       crmCustomerId,
@@ -288,13 +315,15 @@ export async function syncWarehouseBookingRecord(client: Store, row: Row, invoic
       ...(lockDate ? { pricingLockedAt: lockDate } : {}),
       addonsJson: Array.isArray(row.addons) ? toJsonValue(row.addons) : undefined,
       positionCodes: Array.isArray(row.positionCodes) ? toJsonValue(row.positionCodes) : undefined,
-      customerName: row.name ? String(row.name) : null,
-      customerEmail: row.email ? String(row.email).trim().toLowerCase() : null,
-      customerPhone: row.phone ? String(row.phone).trim() : null,
+      customerName: encBookingPii.customerName,
+      customerEmail: encBookingPii.customerEmail,
+      customerEmailHash: encBookingPii.customerEmailHash,
+      customerPhone: encBookingPii.customerPhone,
+      customerPhoneHash: encBookingPii.customerPhoneHash,
       companyName: row.company ? String(row.company) : null,
-      gstin: row.gst ? String(row.gst) : null,
+      gstin: encBookingPii.gstin,
       receiptNumber: row.receipt ? String(row.receipt) : null,
-      receivingAddress: row.receivingAddress ? String(row.receivingAddress) : null,
+      receivingAddress: encBookingPii.receivingAddress,
       appointmentDate: row.appointmentDate ? String(row.appointmentDate) : null,
       appointmentTime: row.time ? String(row.time) : null,
       createdAt: safeDate(row.createdAt),
@@ -327,13 +356,15 @@ export async function syncWarehouseBookingRecord(client: Store, row: Row, invoic
           : {}),
       ...(Array.isArray(row.addons) ? { addonsJson: toJsonValue(row.addons) } : {}),
       ...(Array.isArray(row.positionCodes) ? { positionCodes: toJsonValue(row.positionCodes) } : {}),
-      customerName: row.name ? String(row.name) : null,
-      customerEmail: row.email ? String(row.email).trim().toLowerCase() : null,
-      customerPhone: row.phone ? String(row.phone).trim() : null,
+      customerName: encBookingPii.customerName,
+      customerEmail: encBookingPii.customerEmail,
+      customerEmailHash: encBookingPii.customerEmailHash,
+      customerPhone: encBookingPii.customerPhone,
+      customerPhoneHash: encBookingPii.customerPhoneHash,
       companyName: row.company ? String(row.company) : null,
-      gstin: row.gst ? String(row.gst) : null,
+      gstin: encBookingPii.gstin,
       receiptNumber: row.receipt ? String(row.receipt) : null,
-      receivingAddress: row.receivingAddress ? String(row.receivingAddress) : null,
+      receivingAddress: encBookingPii.receivingAddress,
       appointmentDate: row.appointmentDate ? String(row.appointmentDate) : null,
       appointmentTime: row.time ? String(row.time) : null,
     },
@@ -471,8 +502,14 @@ export async function writeAuditLog(
       action: params.action.slice(0, 120),
       entityType: params.entityType.slice(0, 80),
       entityId: params.entityId.slice(0, 160),
-      beforeJson: params.beforeJson !== undefined ? toJsonValue(params.beforeJson) : undefined,
-      afterJson: params.afterJson !== undefined ? toJsonValue(params.afterJson) : undefined,
+      beforeJson:
+        params.beforeJson !== undefined
+          ? toJsonValue(redactSensitive(params.beforeJson, 0, new WeakSet(), { maxDepth: 20, maxArrayLength: 5000 }))
+          : undefined,
+      afterJson:
+        params.afterJson !== undefined
+          ? toJsonValue(redactSensitive(params.afterJson, 0, new WeakSet(), { maxDepth: 20, maxArrayLength: 5000 }))
+          : undefined,
       ipAddress: params.ipAddress || null,
       requestId: params.requestId || null,
       ...(params.createdAt ? { createdAt: params.createdAt } : {}),
@@ -567,7 +604,8 @@ export async function listUserBookingsNormalized(userId: string) {
   ]);
 
   const legacyMap = new Map(legacy.map((b) => [b.key, b]));
-  const result = normalized.map((n) => {
+  const result = normalized.map((rawN) => {
+    const n = decryptWarehouseBookingPii(rawN);
     const leg = legacyMap.get(n.bookingKey);
     const capPay = n.payments.find((p) => p.status === 'CAPTURED' || p.status === 'REFUNDED') ?? n.payments[0];
     const codes = Array.isArray(n.positionCodes)
@@ -613,7 +651,7 @@ export async function getOwnedOrderNormalized(orderNumber: string, userId: strin
     where: isAdmin ? { orderNumber } : { orderNumber, userId },
     include: { items: true, payments: true },
   });
-  if (row) return row;
+  if (row) return decryptOrderPii(row);
   // Backward-compatible legacy fallback for pre-backfill test fixtures
   const leg = await db.entry.findUnique({ where: { kind_key: { kind: 'order', key: orderNumber } } });
   if (leg && (isAdmin || leg.ownerId === userId)) return leg;
@@ -621,10 +659,11 @@ export async function getOwnedOrderNormalized(orderNumber: string, userId: strin
 }
 
 export async function getOwnedBookingNormalized(bookingKey: string, userId: string, isAdmin = false) {
-  const row = await db.warehouseBooking.findFirst({
+  const rawRow = await db.warehouseBooking.findFirst({
     where: isAdmin ? { bookingKey } : { bookingKey, userId },
     include: { allocations: true, payments: true },
   });
+  const row = rawRow ? decryptWarehouseBookingPii(rawRow) : null;
   const leg = await db.entry.findUnique({ where: { kind_key: { kind: 'booking', key: bookingKey } } });
   if (row) {
     const legData = (leg?.data as RecordData | undefined) ?? {};

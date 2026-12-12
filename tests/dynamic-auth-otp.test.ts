@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import {createHash,randomInt} from 'node:crypto';
+import {randomInt} from 'node:crypto';
 import {after,test} from 'node:test';
+import {blindIndex,hashAuthToken} from '../lib/crypto';
 import {db} from '../lib/db';
 import {
   normalizeIndianPhoneStrict,
@@ -10,7 +11,6 @@ import {
 } from '../lib/dynamic-auth';
 
 const base=process.env.TEST_APP_URL??'http://127.0.0.1:3000';
-const sha256=(v:string)=>createHash('sha256').update(v).digest('hex');
 
 const testPhones:string[]=[];
 const testIps:string[]=[];
@@ -30,8 +30,9 @@ function freshIp():string {
 
 after(async()=>{
   if(testPhones.length) {
-    await db.authToken.deleteMany({where:{target:{in:testPhones}}});
-    await db.user.deleteMany({where:{phone:{in:testPhones}}});
+    const phoneHashes=testPhones.map(p=>blindIndex(p,'phone')).filter((v):v is string=>Boolean(v));
+    await db.authToken.deleteMany({where:{target:{in:[...testPhones,...phoneHashes]}}});
+    await db.user.deleteMany({where:{OR:[{phoneHash:{in:phoneHashes}},{phone:{in:testPhones}}]}});
   }
   await db.rateLimit.deleteMany();
   await db.$disconnect();
@@ -62,14 +63,16 @@ test('sendPhoneLoginOtp stores ONLY SHA-256 hash in DB, enforces cooldown, and h
   assert.equal(res.phone,fullPhone);
   assert.ok(typeof res.devOtp==='string'&&/^\d{6}$/.test(res.devOtp),'dev/test mode should return 6-digit devOtp');
 
-  // Verify DB stores SHA-256 hash — NEVER plaintext OTP
+  // Verify DB stores keyed HMAC-SHA256 hash & blind-indexed target — NEVER plaintext OTP or raw phone
+  const phoneHash=blindIndex(fullPhone,'phone')!;
   const row=await db.authToken.findFirst({
-    where:{purpose:'PHONE_LOGIN_OTP',target:fullPhone,consumedAt:null},
+    where:{purpose:'PHONE_LOGIN_OTP',target:phoneHash,consumedAt:null},
     orderBy:{createdAt:'desc'},
   });
   assert.ok(row,'AuthToken row should exist');
   assert.notEqual(row!.tokenHash,res.devOtp);
-  assert.equal(row!.tokenHash,sha256(`${fullPhone}:${res.devOtp}`));
+  assert.ok(row!.tokenHash.startsWith('hmac-v1:'),'AuthToken.tokenHash must use keyed HMAC-SHA256');
+  assert.equal(row!.tokenHash,hashAuthToken('PHONE_LOGIN_OTP',`${fullPhone}:${res.devOtp}`));
   assert.equal(row!.attempts,0);
   assert.equal(row!.maxAttempts,5);
 

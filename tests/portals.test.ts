@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {randomBytes} from 'node:crypto';
+import {blindIndex} from '../lib/crypto';
 import {db} from '../lib/db';
 import {homePathForRole,isPathAllowedForRole} from '../lib/portal-shared';
 
@@ -164,7 +165,8 @@ test('Three-Portal registration, cross-role isolation, SSR redirects and Seller 
   }finally{
     const users=await db.user.findMany({where:{email:{in:[...createdEmails]}},select:{id:true,email:true}});
     const ids=users.map(u=>u.id);
-    await db.crmCustomer.deleteMany({where:{OR:[{userId:{in:ids}},{email:{in:[...createdEmails]}}]}});
+    const emailHashes=[...createdEmails].map(e=>blindIndex(e,'email')).filter((v):v is string=>Boolean(v));
+    await db.crmCustomer.deleteMany({where:{OR:[{userId:{in:ids}},{emailHash:{in:emailHashes}},{email:{in:[...createdEmails]}}]}});
     await db.entry.deleteMany({where:{OR:[{key:{in:[...createdEntryKeys]}},{ownerId:{in:ids}}]}});
     await db.sellerProfile.deleteMany({where:{userId:{in:ids}}});
     await db.user.deleteMany({where:{id:{in:ids}}});

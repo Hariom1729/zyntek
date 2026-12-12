@@ -1,8 +1,18 @@
-import {createHash,randomBytes,randomUUID} from 'node:crypto';
+import {randomBytes,randomUUID} from 'node:crypto';
 import {cookies} from 'next/headers';
 import {z} from 'zod';
 import {allowed,Problem,requireUser,sessionName} from './auth';
+import {
+  hashWorkspaceInviteToken,
+  sessionTokenHashCandidates,
+  workspaceInviteTokenCandidates,
+} from './crypto';
 import {db,get,list,save,transaction,type Row,type Store} from './db';
+import {
+  decryptSellerProfile,
+  decryptWorkspacePii,
+  encryptWorkspacePiiFields,
+} from './pii';
 import {isAdminRole} from './portal-shared';
 import {
   hasWorkspacePermission,
@@ -11,7 +21,6 @@ import {
   type WorkspaceRole,
 } from './saas-shared';
 
-const sha=(value:string)=>createHash('sha256').update(value).digest('hex');
 const ref=(prefix:string)=>prefix+'-'+randomUUID().replaceAll('-','').slice(0,12).toUpperCase();
 
 export type WorkspaceSummary={
@@ -39,19 +48,26 @@ export async function ensurePersonalSellerWorkspace(userId:string,client:Store=d
     include:{sellerProfile:true},
   });
   if(!account)throw new Problem('Account not found.',404);
-  const name=account.sellerProfile?.businessName?.trim()||account.name||(account.email?account.email.split('@')[0]:'Seller');
+  const decSeller=account.sellerProfile?decryptSellerProfile(account.sellerProfile):null;
+  const name=decSeller?.businessName?.trim()||account.name||(account.email?account.email.split('@')[0]:'Seller');
   const baseSlug=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,36)||'workspace';
   const slug=`${baseSlug}-${account.id.slice(0,6)}`;
   const existingWs=await client.workspace.findUnique({where:{slug}});
-  const ws=existingWs??await client.workspace.create({
-    data:{
-      name,
-      slug,
-      gstin:account.sellerProfile?.gstin??null,
-      billingEmail:account.email,
-      createdByUserId:account.id,
-    },
-  });
+  let ws=existingWs;
+  if(!ws) {
+    const wsId=randomUUID();
+    const encWs=encryptWorkspacePiiFields(wsId,{gstin:decSeller?.gstin??null,billingEmail:account.email});
+    ws=await client.workspace.create({
+      data:{
+        id:wsId,
+        name,
+        slug,
+        gstin:encWs.gstin??null,
+        billingEmail:encWs.billingEmail??null,
+        createdByUserId:account.id,
+      },
+    });
+  }
   return client.workspaceMember.upsert({
     where:{workspaceId_userId:{workspaceId:ws.id,userId:account.id}},
     create:{workspaceId:ws.id,userId:account.id,role:'SELLER_OWNER',status:'ACTIVE'},
@@ -68,17 +84,20 @@ export async function listUserWorkspaces(userId:string):Promise<WorkspaceSummary
   });
   return memberships
     .filter(m=>m.workspace.status==='ACTIVE')
-    .map(m=>({
-      id:m.workspace.id,
-      name:m.workspace.name,
-      slug:m.workspace.slug,
-      gstin:m.workspace.gstin,
-      billingEmail:m.workspace.billingEmail,
-      timezone:m.workspace.timezone,
-      status:m.workspace.status,
-      role:m.role as WorkspaceRole,
-      createdAt:m.createdAt.toISOString(),
-    }));
+    .map(m=>{
+      const ws=decryptWorkspacePii(m.workspace);
+      return {
+        id:ws.id,
+        name:ws.name,
+        slug:ws.slug,
+        gstin:ws.gstin??null,
+        billingEmail:ws.billingEmail??null,
+        timezone:ws.timezone,
+        status:ws.status,
+        role:m.role as WorkspaceRole,
+        createdAt:m.createdAt.toISOString(),
+      };
+    });
 }
 
 export async function resolveActiveWorkspace(
@@ -117,7 +136,7 @@ export async function requireWorkspaceContext(
   }
   return {
     actor,
-    workspace:membership.workspace,
+    workspace:decryptWorkspacePii(membership.workspace),
     membership,
     workspaceRole:membership.role as WorkspaceRole,
   };
@@ -134,19 +153,20 @@ export async function switchActiveWorkspace(actor:{id:string},workspaceId:string
   const token=(await cookies()).get(sessionName)?.value;
   if(token&&/^[a-f0-9]{64}$/.test(token)) {
     await db.session.updateMany({
-      where:{tokenHash:sha(token),userId:actor.id},
+      where:{tokenHash:{in:sessionTokenHashCandidates(token)},userId:actor.id},
       data:{activeWorkspaceId:workspaceId},
     });
   }
+  const decWs=decryptWorkspacePii(membership.workspace);
   return {
     activeWorkspaceId:workspaceId,
     workspace:{
-      id:membership.workspace.id,
-      name:membership.workspace.name,
-      slug:membership.workspace.slug,
+      id:decWs.id,
+      name:decWs.name,
+      slug:decWs.slug,
       role:membership.role as WorkspaceRole,
-      gstin:membership.workspace.gstin,
-      timezone:membership.workspace.timezone,
+      gstin:decWs.gstin??null,
+      timezone:decWs.timezone,
     },
   };
 }
@@ -161,12 +181,18 @@ export async function createWorkspace(actor:{id:string;email:string},raw:unknown
   const slugBase=input.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,36)||'company';
   const slug=`${slugBase}-${randomBytes(3).toString('hex')}`;
   const created=await transaction(async client=>{
+    const wsId=randomUUID();
+    const encWs=encryptWorkspacePiiFields(wsId,{
+      gstin:input.gstin||null,
+      billingEmail:input.billingEmail||actor.email,
+    });
     const ws=await client.workspace.create({
       data:{
+        id:wsId,
         name:input.name,
         slug,
-        gstin:input.gstin||null,
-        billingEmail:input.billingEmail||actor.email,
+        gstin:encWs.gstin??null,
+        billingEmail:encWs.billingEmail??null,
         timezone:input.timezone,
         createdByUserId:actor.id,
       },
@@ -194,7 +220,7 @@ export async function createWorkspace(actor:{id:string;email:string},raw:unknown
     return ws;
   });
   await switchActiveWorkspace(actor,created.id).catch(()=>{});
-  return created;
+  return decryptWorkspacePii(created);
 }
 
 export async function listWorkspaceTeam(workspaceId:string) {
@@ -247,7 +273,7 @@ export async function inviteWorkspaceMember(
   }).parse(raw);
   const targetEmail=input.email.toLowerCase();
   const rawToken='ZINV_'+randomBytes(24).toString('hex');
-  const tokenHash=sha(rawToken);
+  const tokenHash=hashWorkspaceInviteToken(rawToken);
   const expiresAt=new Date(Date.now()+input.expiresHours*3600_000);
   const invite=await transaction(async client=>{
     const existingUser=await client.user.findUnique({where:{email:targetEmail},select:{id:true}});
@@ -294,10 +320,10 @@ export async function inviteWorkspaceMember(
 }
 
 export async function acceptWorkspaceInvite(actor:{id:string;email:string},rawToken:string) {
-  const tokenHash=sha(rawToken.trim());
+  const candidates=workspaceInviteTokenCandidates(rawToken.trim());
   const result=await transaction(async client=>{
-    const invite=await client.workspaceInvite.findUnique({
-      where:{tokenHash},
+    const invite=await client.workspaceInvite.findFirst({
+      where:{tokenHash:{in:candidates}},
       include:{workspace:true},
     });
     if(!invite)throw new Problem('Invitation not found.',404);

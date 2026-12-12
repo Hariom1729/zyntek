@@ -1,4 +1,4 @@
-import { hash } from 'bcryptjs';
+import { hashPassword } from '../lib/crypto';
 import {db} from '../lib/db';
 import {PRODUCT_GALLERY_MEDIA,PRODUCT_MEDIA_KEYS,WAREHOUSE_MEDIA_KEYS} from '../lib/media-manifest';
 import {EXTENDED_CATALOG_PRODUCTS} from '../lib/product-catalog-seed';
@@ -233,10 +233,10 @@ async function seed() {
   }
   const {ADMIN_EMAIL,ADMIN_PASSWORD}=process.env;
   if (ADMIN_EMAIL && ADMIN_PASSWORD) {
-    if(ADMIN_PASSWORD.length<12||Buffer.byteLength(ADMIN_PASSWORD)>72) throw Error('ADMIN_PASSWORD must be at least 12 characters and no more than 72 bytes.');
+    if(ADMIN_PASSWORD.length<12||Buffer.byteLength(ADMIN_PASSWORD)>128) throw Error('ADMIN_PASSWORD must be at least 12 characters and no more than 128 bytes.');
     const existing=await db.user.findUnique({where:{email:ADMIN_EMAIL.trim().toLowerCase()}});
     if(existing && existing.role!=='super-admin') throw Error('Admin email already belongs to another account.');
-    if(!existing) await db.user.create({data:{email:ADMIN_EMAIL.trim().toLowerCase(),passwordHash:await hash(ADMIN_PASSWORD,12),name:'ZYNTEK Owner',role:'super-admin'}});
+    if(!existing) await db.user.create({data:{email:ADMIN_EMAIL.trim().toLowerCase(),passwordHash:await hashPassword(ADMIN_PASSWORD),name:'ZYNTEK Owner',role:'super-admin'}});
   }
 }
 seed().finally(()=>db.$disconnect());

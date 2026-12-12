@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {Problem} from './auth';
 import {db,get,list,save,transaction,type Row,type Store} from './db';
+import {decryptMandateRef,decryptWorkspacePii,encryptMandateRef} from './pii';
 import {dispatchWorkspaceNotification} from './notifications';
 import {assertRazorpayHmac,createRazorpayOrderApi,getRazorpayConfig,signLocalSandboxPayment,verifyLocalSandboxPayment} from './razorpay-server';
 import {
@@ -184,14 +185,18 @@ export async function assignWorkspaceSubscription(
   }
 
   const bounds=periodBoundsFromKey(currentPeriodKey());
+  const existingSub=await db.workspaceSubscription.findUnique({where:{workspaceId}});
+  const subId=existingSub?.id??randomUUID();
+  const encMandate=input.mandateRef!==undefined?encryptMandateRef(subId,input.mandateRef||null):undefined;
   const sub=await db.workspaceSubscription.upsert({
     where:{workspaceId},
     create:{
+      id:subId,
       workspaceId,
       planId:plan.id,
       status:'ACTIVE',
       autoDebitEnabled:Boolean(input.autoDebitEnabled&&cfg.ready&&input.mandateRef),
-      mandateRef:input.mandateRef??null,
+      mandateRef:encMandate??null,
       currentPeriodStart:bounds.startDate,
       currentPeriodEnd:bounds.endDate,
     },
@@ -199,14 +204,14 @@ export async function assignWorkspaceSubscription(
       planId:plan.id,
       status:'ACTIVE',
       ...(input.autoDebitEnabled!==undefined?{autoDebitEnabled:Boolean(input.autoDebitEnabled&&cfg.ready&&input.mandateRef)}:{}),
-      ...(input.mandateRef!==undefined?{mandateRef:input.mandateRef||null}:{}),
+      ...(encMandate!==undefined?{mandateRef:encMandate}:{}),
     },
   });
   await save(db,'audit',ref('ZA'),{
     actor:actor.email,actorId:actor.id,action:'assign workspace subscription',
     target:'workspace_subscription',reference:workspaceId,planCode:plan.code,
   },actor.id);
-  return {subscription:sub,plan};
+  return {subscription:{...sub,mandateRef:decryptMandateRef(sub)},plan};
 }
 
 export async function configureWorkspaceAutoDebit(
@@ -225,13 +230,17 @@ export async function configureWorkspaceAutoDebit(
   }
   const existing=await db.workspaceSubscription.findUnique({where:{workspaceId}});
   if(!existing)throw new Problem('Select a subscription plan before configuring automatic debit.',404);
-  return db.workspaceSubscription.update({
+  const nextMandate=input.enabled
+    ?encryptMandateRef(existing.id,input.mandateRef??decryptMandateRef(existing))
+    :null;
+  const updated=await db.workspaceSubscription.update({
     where:{workspaceId},
     data:{
       autoDebitEnabled:input.enabled,
-      mandateRef:input.enabled?(input.mandateRef??existing.mandateRef):null,
+      mandateRef:nextMandate,
     },
   });
+  return {...updated,mandateRef:decryptMandateRef(updated)};
 }
 
 export async function getWorkspaceCurrentCharges(workspaceId:string,requestedPeriodKey?:string) {
@@ -251,8 +260,9 @@ export async function getWorkspaceCurrentCharges(workspaceId:string,requestedPer
     db.facilityRatePolicy.findMany(),
     db.workspaceInvoice.findMany({where:{workspaceId},orderBy:{periodKey:'desc'},take:24}),
     getSiteConfig(db),
-    db.workspace.findUnique({where:{id:workspaceId},select:{name:true,gstin:true,billingEmail:true}}),
+    db.workspace.findUnique({where:{id:workspaceId},select:{id:true,name:true,gstin:true,billingEmail:true}}),
   ]);
+  const decWorkspace=workspace?decryptWorkspacePii(workspace):null;
 
   const plan=sub?await db.subscriptionPlan.findUnique({where:{id:sub.planId}}):null;
   const policyMap=new Map(policies.map(p=>[p.warehouse,p]));
@@ -379,8 +389,8 @@ export async function getWorkspaceCurrentCharges(workspaceId:string,requestedPer
 
   return {
     workspaceId,
-    workspaceName:workspace?.name??undefined,
-    workspaceGstin:workspace?.gstin??undefined,
+    workspaceName:decWorkspace?.name??undefined,
+    workspaceGstin:decWorkspace?.gstin??undefined,
     periodKey,
     periodStart:bounds.start,
     periodEnd:bounds.end,

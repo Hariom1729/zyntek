@@ -1,11 +1,20 @@
-import {createHash,createHmac,randomBytes,randomInt} from 'node:crypto';
+import {createHash,createHmac,randomBytes,randomInt,randomUUID} from 'node:crypto';
 import {cookies} from 'next/headers';
 import {NextResponse} from 'next/server';
 import {z} from 'zod';
 import {createSessionRecord,equal,issueSessionForUser,Problem,sessionCookieConfig,sessionName,throttle,user} from './auth';
+import {
+  authTokenHashCandidates,
+  blindIndex,
+  blindIndexCandidates,
+  getOAuthStateSecret,
+  hashAuthToken,
+} from './crypto';
 import {db} from './db';
 import {isCloudProduction} from './env';
+import {logger} from './logger';
 import {writeAuditLog} from './normalized-commerce';
+import {decryptUserPhone,encryptUserPhoneFields,userPhoneLookupWhere} from './pii';
 import {homePathForRole} from './portal-shared';
 
 const OTP_PURPOSE='PHONE_LOGIN_OTP';
@@ -14,14 +23,8 @@ const OTP_RESEND_COOLDOWN_MS=30_000;
 const OTP_MAX_ATTEMPTS=5;
 const OAUTH_COOKIE='zyntek_google_oauth';
 
-const sha256=(value:string)=>createHash('sha256').update(value).digest('hex');
-
-function oauthSigningKey():string {
-  return process.env.SESSION_SECRET||process.env.CRON_SECRET||process.env.GOOGLE_CLIENT_SECRET||'zyntek-local-oauth-dev-key';
-}
-
 function signCookiePayload(payload:string):string {
-  const sig=createHmac('sha256',oauthSigningKey()).update(payload).digest('base64url');
+  const sig=createHmac('sha256',getOAuthStateSecret()).update(payload).digest('base64url');
   return `${payload}.${sig}`;
 }
 
@@ -31,7 +34,7 @@ function verifyCookiePayload(raw:string|undefined):string|null {
   if(dot<=0)return null;
   const payload=raw.slice(0,dot);
   const sig=raw.slice(dot+1);
-  const expected=createHmac('sha256',oauthSigningKey()).update(payload).digest('base64url');
+  const expected=createHmac('sha256',getOAuthStateSecret()).update(payload).digest('base64url');
   return equal(sig,expected)?payload:null;
 }
 
@@ -141,8 +144,8 @@ async function dispatchPhoneOtp(phone:string,otp:string):Promise<'msg91'|'fast2s
     if(res.ok)return 'whatsapp';
   }
 
-  if(process.env.NODE_ENV!=='production') {
-    console.info(`[ZYNTEK DEV OTP] ${phone}: ${otp}`);
+  if(!isCloudProduction()&&process.env.NODE_ENV!=='production') {
+    console.info(`[ZYNTEK DEV OTP] ${maskPhoneNumber(phone)}: ${otp}`);
   }
   return 'dev_console';
 }
@@ -156,18 +159,20 @@ export async function sendPhoneLoginOtp(
   }).parse(raw);
 
   const phone=normalizeIndianPhoneStrict(input.phone);
+  const phoneHash=blindIndex(phone,'phone')!;
+  const targetCandidates=[...new Set([...blindIndexCandidates(phone,'phone'),phone])];
   const ip=meta.ipAddress||'local';
 
   // Enforce max 5 OTP sends per 15 minutes per IP and per phone number
   await throttle(`phone-otp:ip:${ip}`,5,900);
-  await throttle(`phone-otp:num:${phone}`,5,900);
+  await throttle(`phone-otp:num:${phoneHash}`,5,900);
 
   const now=new Date();
   const cooldownCutoff=new Date(now.getTime()-OTP_RESEND_COOLDOWN_MS);
   const recent=await db.authToken.findFirst({
     where:{
       purpose:OTP_PURPOSE,
-      target:phone,
+      target:{in:targetCandidates},
       createdAt:{gt:cooldownCutoff},
     },
     orderBy:{createdAt:'desc'},
@@ -179,13 +184,13 @@ export async function sendPhoneLoginOtp(
   }
 
   const otp=String(randomInt(100000,1000000));
-  const tokenHash=sha256(`${phone}:${otp}`);
+  const tokenHash=hashAuthToken(OTP_PURPOSE,`${phone}:${otp}`);
   const expiresAt=new Date(now.getTime()+OTP_TTL_MS);
 
   await db.$transaction(async tx=>{
     // Invalidate all prior active OTPs for this phone
     await tx.authToken.updateMany({
-      where:{purpose:OTP_PURPOSE,target:phone,consumedAt:null},
+      where:{purpose:OTP_PURPOSE,target:{in:targetCandidates},consumedAt:null},
       data:{consumedAt:now},
     });
     // Clear any historical duplicate hash before creating fresh record
@@ -195,7 +200,7 @@ export async function sendPhoneLoginOtp(
         userId:null,
         purpose:OTP_PURPOSE,
         tokenHash,
-        target:phone,
+        target:phoneHash,
         attempts:0,
         maxAttempts:OTP_MAX_ATTEMPTS,
         expiresAt,
@@ -232,12 +237,18 @@ export async function verifyPhoneLoginOtp(
   }).parse(raw);
 
   const phone=normalizeIndianPhoneStrict(input.phone);
+  const phoneHash=blindIndex(phone,'phone')!;
+  const targetCandidates=[...new Set([...blindIndexCandidates(phone,'phone'),phone])];
+  const ip=meta.ipAddress||'local';
+  await throttle(`phone-otp-verify:ip:${ip}`,20,900);
+  await throttle(`phone-otp-verify:num:${phoneHash}`,10,900);
+
   const now=new Date();
 
   const tokenRow=await db.authToken.findFirst({
     where:{
       purpose:OTP_PURPOSE,
-      target:phone,
+      target:{in:targetCandidates},
       consumedAt:null,
       expiresAt:{gt:now},
     },
@@ -253,8 +264,8 @@ export async function verifyPhoneLoginOtp(
     throw new Problem('Too many incorrect OTP attempts. Please request a new code.',429);
   }
 
-  const candidateHash=sha256(`${phone}:${input.otp}`);
-  if(!equal(candidateHash,tokenRow.tokenHash)) {
+  const candidateHashes=authTokenHashCandidates(OTP_PURPOSE,`${phone}:${input.otp}`,`${phone}:${input.otp}`);
+  if(!candidateHashes.some(h=>equal(h,tokenRow.tokenHash))) {
     const updated=await db.authToken.update({
       where:{id:tokenRow.id},
       data:{attempts:{increment:1}},
@@ -279,20 +290,27 @@ export async function verifyPhoneLoginOtp(
       throw new Problem('This OTP has already been used. Request a new code.',400);
     }
 
-    const existing=await tx.user.findUnique({where:{phone}});
+    const existing=await tx.user.findFirst({where:userPhoneLookupWhere(phone)});
     let userRow;
     if(existing) {
+      const encPhone=encryptUserPhoneFields(existing.id,phone);
       userRow=await tx.user.update({
         where:{id:existing.id},
         data:{
+          phone:encPhone.phone,
+          phoneHash:encPhone.phoneHash,
           phoneVerifiedAt:now,
           ...(cleanName&&(!existing.name||existing.name.startsWith('ZYNTEK User'))?{name:cleanName}:{}),
         },
       });
     } else {
+      const userId=randomUUID();
+      const encPhone=encryptUserPhoneFields(userId,phone);
       userRow=await tx.user.create({
         data:{
-          phone,
+          id:userId,
+          phone:encPhone.phone,
+          phoneHash:encPhone.phoneHash,
           name:cleanName||`ZYNTEK User ${phone.slice(-4)}`,
           role:'customer',
           authProvider:'PHONE',
@@ -303,7 +321,7 @@ export async function verifyPhoneLoginOtp(
 
     await writeAuditLog(tx,{
       actorUserId:userRow.id,
-      actorEmail:userRow.email??userRow.phone,
+      actorEmail:userRow.email??maskPhoneNumber(phone),
       actorRole:userRow.role,
       action:'PHONE_OTP_LOGIN',
       entityType:'user',
@@ -322,6 +340,7 @@ export async function verifyPhoneLoginOtp(
   });
 
   const redirectTo=safeReturnTo(input.returnTo,session.home);
+  const decryptedPhone=decryptUserPhone(account);
 
   return {
     ok:true,
@@ -329,7 +348,7 @@ export async function verifyPhoneLoginOtp(
       id:account.id,
       name:account.name,
       email:account.email,
-      phone:account.phone,
+      phone:decryptedPhone,
       role:account.role,
       avatarUrl:account.avatarUrl,
       authProvider:account.authProvider,
@@ -385,11 +404,11 @@ export async function handleGoogleOAuthCallback(req:Request):Promise<NextRespons
   const url=new URL(req.url);
   const origin=getSiteOrigin(req);
   const clearAndRedirect=(errorCode:string,detail?:string)=>{
-    if(detail)console.warn(`[ZYNTEK GOOGLE OAUTH] ${errorCode}: ${detail}`);
+    if(detail)logger.warn('auth.google.oauth_error',{errorCode,detail});
     const dest=new URL('/login',origin);
     dest.searchParams.set('error',errorCode);
     const res=NextResponse.redirect(dest,302);
-    res.cookies.delete(OAUTH_COOKIE);
+    res.cookies.delete({name:OAUTH_COOKIE,path:'/'});
     return res;
   };
 
@@ -537,7 +556,7 @@ export async function handleGoogleOAuthCallback(req:Request):Promise<NextRespons
   const destination=new URL(appendQueryParam(targetPath,'auth','welcome'),origin);
   const res=NextResponse.redirect(destination,302);
   res.cookies.set(sessionName,created.token,sessionCookieConfig(created.expiresAt));
-  res.cookies.delete(OAUTH_COOKIE);
+  res.cookies.delete({name:OAUTH_COOKIE,path:'/'});
   return res;
 }
 

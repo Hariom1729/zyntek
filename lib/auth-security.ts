@@ -1,7 +1,21 @@
-import { compare, hash } from 'bcryptjs';
-import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { z } from 'zod';
-import { passwordPolicySchema, Problem } from './auth';
+import {
+  isThrottleExceeded,
+  passwordPolicySchema,
+  Problem,
+  recordThrottleHit,
+} from './auth';
+import {
+  authTokenHashCandidates,
+  blindIndex,
+  decryptField,
+  encryptField,
+  hashAuthToken,
+  hashPassword,
+  safeEqual,
+  verifyPassword,
+} from './crypto';
 import { db } from './db';
 import { getAppBaseUrl } from './env';
 import { writeAuditLog } from './normalized-commerce';
@@ -11,14 +25,6 @@ import {
   buildPasswordResetTemplate,
   normalizeIndianPhone,
 } from './notification-templates';
-
-const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
-
-function constantTimeHexEqual(a: string, b: string): boolean {
-  const left = Buffer.from(a);
-  const right = Buffer.from(b);
-  return left.length === right.length && timingSafeEqual(left, right);
-}
 
 export function parseDeviceLabel(userAgent?: string | null): string {
   const ua = (userAgent || '').trim();
@@ -65,11 +71,19 @@ export async function requestPasswordReset(
     message: 'If an account matches that email, a password reset link has been sent.',
   };
 
+  // Silent per-account throttle prevents flooding while maintaining zero user enumeration
+  const emailHash = blindIndex(cleanEmail, 'email') ?? cleanEmail;
+  if (await isThrottleExceeded(`forgot-pwd:acct:${emailHash}`, 4)) {
+    return genericResponse;
+  }
+  await recordThrottleHit(`forgot-pwd:acct:${emailHash}`, 900);
+
   const account = await db.user.findUnique({ where: { email: cleanEmail } });
   if (!account) return genericResponse;
 
   const rawToken = randomBytes(32).toString('hex');
-  const tokenHash = sha256(rawToken);
+  const tokenHash = hashAuthToken('PASSWORD_RESET', rawToken);
+  const encryptedTarget = encryptField(cleanEmail, { aad: `AuthToken:target:${account.id}` }) ?? cleanEmail;
   const now = new Date();
   const expiresAt = new Date(now.getTime() + 30 * 60_000);
 
@@ -83,7 +97,7 @@ export async function requestPasswordReset(
         userId: account.id,
         purpose: 'PASSWORD_RESET',
         tokenHash,
-        target: cleanEmail,
+        target: encryptedTarget,
         maxAttempts: 3,
         expiresAt,
       },
@@ -124,11 +138,11 @@ export async function confirmPasswordReset(
     })
     .parse(raw);
 
-  const tokenHash = sha256(input.token);
+  const tokenCandidates = authTokenHashCandidates('PASSWORD_RESET', input.token, input.token);
   const now = new Date();
 
-  const tokenRow = await db.authToken.findUnique({
-    where: { tokenHash },
+  const tokenRow = await db.authToken.findFirst({
+    where: { tokenHash: { in: tokenCandidates } },
     include: { user: true },
   });
   if (
@@ -145,7 +159,7 @@ export async function confirmPasswordReset(
   }
   const resetUserId = tokenRow.userId;
   const resetUser = tokenRow.user;
-  const nextHash = await hash(input.password, 12);
+  const nextHash = await hashPassword(input.password);
   await db.$transaction(async (tx) => {
     // Atomic single-use claim to prevent race double-consume
     const claimed = await tx.authToken.updateMany({
@@ -212,7 +226,8 @@ export async function requestContactOtp(
   }
 
   const otp = String(randomInt(100000, 1000000));
-  const tokenHash = sha256(`${userId}:${input.purpose}:${otp}`);
+  const tokenHash = hashAuthToken(input.purpose, `${userId}:${otp}`);
+  const encryptedTarget = encryptField(target, { aad: `AuthToken:target:${userId}` }) ?? target;
   const now = new Date();
   const expiresAt = new Date(now.getTime() + 10 * 60_000);
 
@@ -226,7 +241,7 @@ export async function requestContactOtp(
         userId,
         purpose: input.purpose,
         tokenHash,
-        target,
+        target: encryptedTarget,
         attempts: 0,
         maxAttempts: 5,
         expiresAt,
@@ -302,8 +317,13 @@ export async function confirmContactOtp(
     data: { attempts: { increment: 1 } },
   });
 
-  const expectedHash = sha256(`${userId}:${input.purpose}:${input.code}`);
-  if (!constantTimeHexEqual(expectedHash, tokenRow.tokenHash)) {
+  const candidateHashes = authTokenHashCandidates(
+    input.purpose,
+    `${userId}:${input.code}`,
+    `${userId}:${input.purpose}:${input.code}`,
+  );
+  const matched = candidateHashes.some((h) => safeEqual(h, tokenRow.tokenHash));
+  if (!matched) {
     if (incremented.attempts >= tokenRow.maxAttempts) {
       await db.authToken.update({
         where: { id: tokenRow.id },
@@ -317,6 +337,7 @@ export async function confirmContactOtp(
     );
   }
 
+  const decryptedTarget = decryptField(tokenRow.target, { aad: `AuthToken:target:${userId}` });
   const updatedUser = await db.$transaction(async (tx) => {
     await tx.authToken.update({
       where: { id: tokenRow.id },
@@ -326,12 +347,13 @@ export async function confirmContactOtp(
       where: { id: userId },
       data: input.purpose === 'EMAIL_VERIFY' ? { emailVerifiedAt: now } : { phoneVerifiedAt: now },
     });
-    if (input.purpose === 'PHONE_OTP' && tokenRow.target) {
+    if (input.purpose === 'PHONE_OTP' && decryptedTarget) {
       const existingProf = await tx.entry.findUnique({ where: { kind_key: { kind: 'profile', key: userId } } });
       if (existingProf) {
+        const encryptedPhone = encryptField(decryptedTarget, { aad: `Entry:profile:phone:${userId}` }) ?? decryptedTarget;
         await tx.entry.update({
           where: { id: existingProf.id },
-          data: { data: { ...(existingProf.data as Record<string, unknown>), phone: tokenRow.target } },
+          data: { data: { ...(existingProf.data as Record<string, unknown>), phone: encryptedPhone } },
         });
       }
     }
@@ -465,10 +487,10 @@ export async function changeUserPassword(
   if (!account.passwordHash) {
     throw new Problem('This account uses Google or Phone OTP sign-in and does not have a local password.', 400);
   }
-  const valid = await compare(input.currentPassword, account.passwordHash);
+  const { valid } = await verifyPassword(input.currentPassword, account.passwordHash);
   if (!valid) throw new Problem('Current password is incorrect.', 400);
 
-  const nextHash = await hash(input.newPassword, 12);
+  const nextHash = await hashPassword(input.newPassword);
   const now = new Date();
   const res = await db.$transaction(async (tx) => {
     await tx.user.update({

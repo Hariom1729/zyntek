@@ -1,10 +1,11 @@
-import {createHash,createHmac,randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
+import {createHmac,randomBytes,randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {Problem} from './auth';
+import {hashWorkspaceApiKey,safeEqual,workspaceApiKeyCandidates} from './crypto';
 import {db,save,transaction} from './db';
+import {decryptWebhookSecret,encryptWebhookSecret} from './pii';
 import {API_KEY_SCOPES,WEBHOOK_EVENTS,type WebhookEventType} from './saas-shared';
 
-const sha=(value:string)=>createHash('sha256').update(value).digest('hex');
 const ref=(prefix:string)=>prefix+'-'+randomUUID().replaceAll('-','').slice(0,12).toUpperCase();
 
 export function signWebhookPayload(secret:string,eventId:string,bodyJson:string):string {
@@ -13,9 +14,7 @@ export function signWebhookPayload(secret:string,eventId:string,bodyJson:string)
 
 export function verifyWebhookSignature(secret:string,eventId:string,bodyJson:string,providedHex:string):boolean {
   const expected=signWebhookPayload(secret,eventId,bodyJson);
-  const a=Buffer.from(expected,'utf8');
-  const b=Buffer.from(providedHex.trim().toLowerCase(),'utf8');
-  return a.length===b.length&&timingSafeEqual(a,b);
+  return safeEqual(expected,providedHex.trim().toLowerCase());
 }
 
 export async function listWorkspaceApiKeys(workspaceId:string) {
@@ -46,7 +45,7 @@ export async function createWorkspaceApiKey(
   }).parse(raw);
   const rawKey='zk_live_'+randomBytes(24).toString('hex');
   const keyPrefix=rawKey.slice(0,14);
-  const keyHash=sha(rawKey);
+  const keyHash=hashWorkspaceApiKey(rawKey);
   const created=await transaction(async client=>{
     const row=await client.workspaceApiKey.create({
       data:{
@@ -98,7 +97,7 @@ export async function authenticateWorkspaceApiKey(rawHeader:string|null,required
   if(!rawHeader)throw new Problem('Missing API key.',401);
   const token=rawHeader.replace(/^Bearer\s+/i,'').trim();
   if(!token.startsWith('zk_live_'))throw new Problem('Invalid API key format.',401);
-  const row=await db.workspaceApiKey.findUnique({where:{keyHash:sha(token)}});
+  const row=await db.workspaceApiKey.findFirst({where:{keyHash:{in:workspaceApiKeyCandidates(token)}}});
   if(!row||row.revokedAt)throw new Problem('API key is invalid or revoked.',401);
   const scopes=Array.isArray(row.scopes)?row.scopes.map(String):[];
   if(requiredScope&&!scopes.includes(requiredScope)) {
@@ -120,7 +119,7 @@ export async function listWorkspaceWebhooks(workspaceId:string) {
       url:h.url,
       events:Array.isArray(h.events)?h.events.map(String):[],
       active:h.active,
-      secretPreview:h.secret.slice(0,10)+'…',
+      secretPreview:decryptWebhookSecret(h).slice(0,10)+'…',
       createdAt:h.createdAt.toISOString(),
     })),
     deliveries:deliveries.map(d=>({
@@ -148,12 +147,15 @@ export async function createWorkspaceWebhook(
     events:z.array(z.enum(WEBHOOK_EVENTS)).min(1),
   }).parse(raw);
   const secret='whsec_'+randomBytes(24).toString('hex');
+  const webhookId=randomUUID();
+  const encryptedSecret=encryptWebhookSecret(webhookId,secret);
   const created=await transaction(async client=>{
     const hook=await client.workspaceWebhook.create({
       data:{
+        id:webhookId,
         workspaceId,
         url:input.url,
-        secret,
+        secret:encryptedSecret,
         events:input.events,
         active:true,
       },
@@ -259,7 +261,8 @@ export async function emitWorkspaceWebhookEvent(params:{
   const bodyJson=JSON.stringify(envelope);
 
   for(const hook of matching) {
-    const signature=signWebhookPayload(hook.secret,params.eventId,bodyJson);
+    const plainSecret=decryptWebhookSecret(hook);
+    const signature=signWebhookPayload(plainSecret,params.eventId,bodyJson);
     const existing=await db.webhookDelivery.findUnique({
       where:{webhookId_eventId:{webhookId:hook.id,eventId:params.eventId}},
     });

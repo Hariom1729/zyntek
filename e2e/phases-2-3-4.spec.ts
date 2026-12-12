@@ -1,5 +1,6 @@
 import {expect,test} from '@playwright/test';
 import {attachStrictErrorListeners,gotoReady} from './helpers';
+import {blindIndex} from '../lib/crypto';
 import {db} from '../lib/db';
 
 const CORE_ROUTES=[
@@ -149,7 +150,8 @@ test.describe('Phases 1–4 Complete Storefront, Free Audit, Mega-Footer & Light
         await db.entry.deleteMany({where:{kind:'lead',key:createdRef}});
         await db.entry.deleteMany({where:{kind:'notification',data:{path:['reference'],equals:createdRef}}});
       }
-      const cust=await db.crmCustomer.findFirst({where:{phone:fullPhone},select:{id:true}});
+      const phoneHash=blindIndex(fullPhone,'phone')!;
+      const cust=await db.crmCustomer.findFirst({where:{OR:[{phoneHash},{phone:fullPhone}]},select:{id:true}});
       if(cust) {
         await db.customerActivity.deleteMany({where:{customerId:cust.id}});
         await db.crmLead.deleteMany({where:{customerId:cust.id}});

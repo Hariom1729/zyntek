@@ -1,5 +1,7 @@
-import {hash} from 'bcryptjs';
+import {randomUUID} from 'node:crypto';
+import {hashPassword} from '../lib/crypto';
 import {db} from '../lib/db';
+import {encryptSellerProfileFields} from '../lib/pii';
 
 async function main() {
   if(!/^postgresql:\/\/zyntek:zyntek-local@127\.0\.0\.1:54329\/zyntek$/.test(process.env.DATABASE_URL??'')) {
@@ -15,7 +17,7 @@ async function main() {
       email:custEmail,
       name:'Rohan Verma',
       role:'customer',
-      passwordHash:await hash('ZyntekCust!2026',12),
+      passwordHash:await hashPassword('ZyntekCust!2026'),
       emailVerifiedAt:new Date(),
     },
     update:{role:'customer'},
@@ -27,22 +29,32 @@ async function main() {
       email:sellEmail,
       name:'Priya Sharma',
       role:'seller',
-      passwordHash:await hash('ZyntekSell!2026',12),
+      passwordHash:await hashPassword('ZyntekSell!2026'),
       emailVerifiedAt:new Date(),
       phoneVerifiedAt:new Date(),
     },
     update:{role:'seller'},
   });
 
+  const existingProf=await db.sellerProfile.findUnique({where:{userId:seller.id}});
+  const profId=existingProf?.id??randomUUID();
+  const encSeller=encryptSellerProfileFields(profId,{
+    gstin:'20AABCH1234F1Z8',
+    pan:'AABCH1234F',
+    registeredAddress:'Plot 42, Kokar Industrial Area, Ranchi, Jharkhand 834001',
+  });
   await db.sellerProfile.upsert({
     where:{userId:seller.id},
     create:{
+      id:profId,
       userId:seller.id,
       businessName:'Horizon E-Commerce Brands Pvt Ltd',
-      gstin:'20AABCH1234F1Z8',
-      pan:'AABCH1234F',
+      gstin:encSeller.gstin??null,
+      gstinHash:encSeller.gstinHash??null,
+      pan:encSeller.pan??null,
+      panHash:encSeller.panHash??null,
       businessType:'Private Limited',
-      registeredAddress:'Plot 42, Kokar Industrial Area, Ranchi, Jharkhand 834001',
+      registeredAddress:encSeller.registeredAddress??null,
       marketplaces:['Amazon','Flipkart','Myntra'],
       warehouseCity:'Ranchi',
       verificationStatus:'VERIFIED',

@@ -8,6 +8,7 @@
     "start": "prisma migrate deploy && npm run db:seed && next start",
     "db:migrate": "prisma migrate deploy",
     "db:backfill-normalized": "node --env-file-if-exists=.env --import tsx scripts/migrate-entries-to-normalized.mjs",
+    "db:encrypt-backfill": "node --env-file-if-exists=.env --import tsx scripts/encrypt-sensitive-records.mjs",
     "db:seed": "node --env-file-if-exists=.env --import tsx scripts/seed.ts",
     "db:deploy": "prisma migrate deploy && node --env-file-if-exists=.env --import tsx scripts/seed.ts",
     "db:local": "node scripts/local-db.mjs",

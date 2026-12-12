@@ -1,6 +1,6 @@
-import {hash} from 'bcryptjs';
 import {randomBytes} from 'node:crypto';
 import {access,writeFile} from 'node:fs/promises';
+import {hashPassword} from '../lib/crypto';
 import {db} from '../lib/db';
 async function setup() {
   if (!/^postgresql:\/\/zyntek:zyntek-local@127\.0\.0\.1:54329\/zyntek$/.test(process.env.DATABASE_URL??'')) {
@@ -11,8 +11,9 @@ async function setup() {
   const email='owner@zyntek.example',password=randomBytes(24).toString('hex');
   const existing=await db.user.findUnique({where:{email}});
   if(existing?.role==='customer') throw Error('The preview email is already in use.');
-  await db.user.upsert({where:{email},create:{email,name:'ZYNTEK Owner',role:'super-admin',passwordHash:await hash(password,12)},
-    update:{passwordHash:await hash(password,12)}});
+  const passwordHash=await hashPassword(password);
+  await db.user.upsert({where:{email},create:{email,name:'ZYNTEK Owner',role:'super-admin',passwordHash},
+    update:{passwordHash}});
   await writeFile(credentialPath,'Email: '+email+'\nPassword: '+password+'\n',{mode:0o600,flag:'wx'});
   console.log('Preview credentials saved in data/local-owner.txt');
 }

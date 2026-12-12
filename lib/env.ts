@@ -6,6 +6,7 @@ export interface IntegrationReadiness {
   sms: boolean;
   sentry: boolean;
   cron: boolean;
+  encryption: boolean;
 }
 
 export interface ServerEnvValidationResult {
@@ -68,6 +69,9 @@ export function getIntegrationReadiness(): IntegrationReadiness {
     sms: Boolean(process.env.MSG91_AUTH_KEY?.trim()),
     sentry: Boolean(process.env.SENTRY_DSN?.trim()),
     cron: Boolean(process.env.CRON_SECRET?.trim() || process.env.JOB_SECRET?.trim()),
+    encryption: Boolean(
+      process.env.APP_ENCRYPTION_KEY?.trim() && process.env.APP_PEPPER_SECRET?.trim(),
+    ),
   };
 }
 
@@ -91,6 +95,8 @@ export function validateServerEnv(options?: { throwOnMissing?: boolean }): Serve
   }
 
   if (cloud) {
+    if (!process.env.APP_ENCRYPTION_KEY?.trim()) missing.push('APP_ENCRYPTION_KEY');
+    if (!process.env.APP_PEPPER_SECRET?.trim()) missing.push('APP_PEPPER_SECRET');
     if (!process.env.RAZORPAY_KEY_ID?.trim()) missing.push('RAZORPAY_KEY_ID');
     if (!process.env.RAZORPAY_KEY_SECRET?.trim()) missing.push('RAZORPAY_KEY_SECRET');
     if (!process.env.RAZORPAY_WEBHOOK_SECRET?.trim()) missing.push('RAZORPAY_WEBHOOK_SECRET');
@@ -99,6 +105,9 @@ export function validateServerEnv(options?: { throwOnMissing?: boolean }): Serve
       warnings.push('Neither RESEND_API_KEY nor SMTP_WEBHOOK_URL is set; outbound emails will fail until configured.');
     }
   } else {
+    if (!process.env.APP_ENCRYPTION_KEY?.trim() || !process.env.APP_PEPPER_SECRET?.trim()) {
+      warnings.push('APP_ENCRYPTION_KEY / APP_PEPPER_SECRET unset; using deterministic local-dev crypto fallback');
+    }
     if (!process.env.RAZORPAY_KEY_ID?.trim()) warnings.push('Razorpay keys unset; running local test/sandbox mode');
   }
 

@@ -1,7 +1,9 @@
-import {createHmac,timingSafeEqual} from 'node:crypto';
+import {createHmac} from 'node:crypto';
 import {z} from 'zod';
 import {Problem} from './auth';
+import {getPublicTrackSecret,safeEqual} from './crypto';
 import {db,get,list,type Row} from './db';
+import {decryptOrderPii,decryptUserPhone,decryptWarehouseBookingPii} from './pii';
 
 export const publicTrackInputSchema=z.object({
   referenceId:z.string().trim().min(3,'Enter a valid booking or order reference ID.').max(80),
@@ -33,10 +35,8 @@ export type PublicTrackResult={
   receiptDownloadUrl:string|null;
 };
 
-const trackSecret=()=>process.env.SESSION_SECRET||process.env.JOB_SECRET||'zyntek-public-track-key';
-
 function signPayload(data:string) {
-  return createHmac('sha256',trackSecret()).update(data).digest('base64url');
+  return createHmac('sha256',getPublicTrackSecret()).update(data).digest('base64url');
 }
 
 export function createPublicTrackReceiptToken(payload:{kind:'booking'|'payment';key:string;exp?:number}) {
@@ -50,9 +50,7 @@ export function verifyPublicTrackReceiptToken(token:string):{kind:'booking'|'pay
   if(parts.length!==2)throw new Problem('Invalid receipt download link.',403);
   const [encoded,sig]=parts;
   const expected=signPayload(encoded);
-  const sigBuf=Buffer.from(sig);
-  const expBuf=Buffer.from(expected);
-  if(sigBuf.length!==expBuf.length||!timingSafeEqual(sigBuf,expBuf)) {
+  if(!safeEqual(sig,expected)) {
     throw new Problem('Invalid or expired receipt link.',403);
   }
   const parsed=JSON.parse(Buffer.from(encoded,'base64url').toString('utf8')) as {kind:'booking'|'payment';key:string;exp:number};
@@ -172,10 +170,11 @@ export async function lookupPublicTracking(raw:unknown):Promise<PublicTrackResul
   let type:'booking'|'order'='booking';
 
   for(const candidate of candidates) {
-    const normB=await db.warehouseBooking.findUnique({
+    const rawNormB=await db.warehouseBooking.findUnique({
       where:{bookingKey:candidate},
       include:{allocations:true,payments:true},
     });
+    const normB=rawNormB?decryptWarehouseBookingPii(rawNormB):null;
     const legB=await get('booking',candidate);
     if(normB||legB){
       row=normB
@@ -205,10 +204,11 @@ export async function lookupPublicTracking(raw:unknown):Promise<PublicTrackResul
       type='booking';
       break;
     }
-    const normO=await db.order.findUnique({
+    const rawNormO=await db.order.findUnique({
       where:{orderNumber:candidate},
       include:{payments:true,items:true},
     });
+    const normO=rawNormO?decryptOrderPii(rawNormO):null;
     const legO=await get('order',candidate);
     if(normO||legO){
       row=normO
@@ -237,14 +237,23 @@ export async function lookupPublicTracking(raw:unknown):Promise<PublicTrackResul
   }
 
   const [account,profile,allocations]=await Promise.all([
-    row.ownerId?db.user.findUnique({where:{id:row.ownerId},select:{email:true,name:true}}):Promise.resolve(null),
+    row.ownerId?db.user.findUnique({where:{id:row.ownerId},select:{id:true,email:true,phone:true,name:true}}):Promise.resolve(null),
     row.ownerId?get('profile',row.ownerId):Promise.resolve(null),
     type==='booking'
       ?db.storageAllocation.findMany({where:{bookingKey:row.key},select:{position:true,warehouse:true}})
       :Promise.resolve([]),
   ]);
 
-  const {emails,phones}=collectVerificationContacts(row,account?.email,profile);
+  const accountPhone=account?decryptUserPhone(account):null;
+  const {emails,phones}=collectVerificationContacts(
+    row,
+    account?.email,
+    profile??(accountPhone?({phone:accountPhone} as unknown as Row):null),
+  );
+  if(accountPhone) {
+    const digits=accountPhone.replace(/\D/g,'');
+    if(digits.length>=4)phones.push(digits);
+  }
   const hint=parsed.verificationHint.trim();
   const hintLower=hint.toLowerCase();
   const hintDigits=hint.replace(/\D/g,'');

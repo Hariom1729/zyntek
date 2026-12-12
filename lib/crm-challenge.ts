@@ -1,8 +1,8 @@
 import {createHmac,randomBytes,randomInt} from 'node:crypto';
 import {z} from 'zod';
 import {equal,Problem,throttle} from './auth';
+import {getCrmChallengeSecret} from './crypto';
 
-const localSecret=randomBytes(32);
 const action='warehouse_enquiry';
 const verifyUrl='https://challenges.cloudflare.com/turnstile/v0/siteverify';
 
@@ -19,7 +19,7 @@ function challengeConfig() {
 }
 
 function sign(value:string,answer:string) {
-  return createHmac('sha256',process.env.JOB_SECRET||process.env.COOKIE_SECRET||localSecret).update(value+':'+answer).digest('hex');
+  return createHmac('sha256',process.env.JOB_SECRET||process.env.COOKIE_SECRET||getCrmChallengeSecret()).update(value+':'+answer).digest('hex');
 }
 
 export function enquiryChallenge(visitor:string):EnquiryChallenge {

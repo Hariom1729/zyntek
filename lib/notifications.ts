@@ -6,6 +6,7 @@ import {db,get,type Row,type Store} from './db';
 import {isCloudProduction} from './env';
 import {captureException} from './error-tracking';
 import {logger} from './logger';
+import {decryptCrmCustomer,decryptWorkspacePii} from './pii';
 import {
   buildAsnEventTemplate,
   buildBookingConfirmedTemplate,
@@ -195,8 +196,9 @@ export async function dispatchWorkspaceNotification(params:{
     targetUserId
       ?client.user.findUnique({where:{id:targetUserId},select:{email:true}})
       :null,
-    client.workspace.findUnique({where:{id:params.workspaceId},select:{billingEmail:true}}),
+    client.workspace.findUnique({where:{id:params.workspaceId},select:{id:true,billingEmail:true}}),
   ]);
+  const decWs=ws?decryptWorkspacePii(ws):null;
 
   const eventsMap=(pref?.events as Record<string,boolean>|null)??{};
   const eventEnabled=eventsMap[params.eventType]??true;
@@ -227,7 +229,7 @@ export async function dispatchWorkspaceNotification(params:{
   }
 
   // 2. Email delivery (resilient to provider outages)
-  const recipientEmail=params.emailRecipient||ws?.billingEmail||targetUser?.email;
+  const recipientEmail=params.emailRecipient||decWs?.billingEmail||targetUser?.email;
   if((pref?.emailEnabled??true)&&recipientEmail) {
     const emailKey=`email:${params.dedupeKey}`;
     const existing=await client.notificationDelivery.findUnique({where:{dedupeKey:emailKey}});
@@ -523,12 +525,17 @@ export async function sendTransactionalNotification(params:{
       return {log:existing,deduplicated:true};
     }
 
-    const storedPayload={
-      ...(params.payload??{}),
-      text:params.text,
-      ...(params.html?{html:params.html}:{}),
-      ...(params.whatsappText?{whatsappText:params.whatsappText}:{}),
-    } as Prisma.InputJsonValue;
+    const isAuthSensitiveEvent=new Set(['password_reset','email_verify_otp','phone_otp']).has(params.eventType);
+    const storedPayload=(
+      isAuthSensitiveEvent&&isCloudProduction()
+        ?{redacted:true,eventType:params.eventType}
+        :{
+          ...(params.payload??{}),
+          text:params.text,
+          ...(params.html?{html:params.html}:{}),
+          ...(params.whatsappText?{whatsappText:params.whatsappText}:{}),
+        }
+    ) as Prisma.InputJsonValue;
 
     let row=existing;
     if(!row) {
@@ -677,11 +684,12 @@ async function resolveOwnerContacts(ownerId?:string|null,explicitEmail?:string|n
   let email=explicitEmail?.trim()||null;
   let phone=explicitPhone?.trim()||null;
   if(ownerId&&(!email||!phone)) {
-    const [account,profile,crm]=await Promise.all([
+    const [account,profile,rawCrm]=await Promise.all([
       db.user.findUnique({where:{id:ownerId},select:{email:true}}).catch(()=>null),
       get('profile',ownerId).catch(()=>null),
-      db.crmCustomer.findFirst({where:{userId:ownerId},select:{email:true,phone:true,whatsapp:true}}).catch(()=>null),
+      db.crmCustomer.findFirst({where:{userId:ownerId},select:{id:true,email:true,phone:true,whatsapp:true}}).catch(()=>null),
     ]);
+    const crm=rawCrm?decryptCrmCustomer(rawCrm):null;
     if(!email)email=account?.email||crm?.email||null;
     if(!phone)phone=(profile?.phone?String(profile.phone):null)||crm?.whatsapp||crm?.phone||null;
   }

@@ -10,6 +10,7 @@ import {getOverview} from '@/lib/overview';
 import {listDockAppointments} from '@/lib/logistics';
 import {getAdminVerificationsData,listSegmentedUsers} from '@/lib/portals';
 import {getCustomerDetail,getPopupSettings,listCustomersAndLeads} from '@/lib/crm';
+import {decryptUserPhone} from '@/lib/pii';
 import {iso} from '@/lib/space-shared';
 import {OperationsOverview,OperationsShell} from './operations';
 import {ControlCenter} from './control-center';
@@ -27,6 +28,7 @@ import {ReceivingDesk} from './receiving-desk';
 import {GateVerificationPanel} from './warehouse-ops';
 import {CustomerDetailView,CustomersAndLeadsDashboard} from './crm-admin';
 import {AccountRecord,BookingRecord,Denied,type PortalIdentity,type PortalQuery} from './portal-shared-ui';
+import {AnimatedCard,AnimatedCardGrid} from './animated-card';
 
 function Bars({title,items,currency=false}:{title:string;items:[string,number][];currency?:boolean}) {
   const maximum=Math.max(1,...items.map(item=>item[1]));
@@ -39,7 +41,7 @@ async function Analytics({query}:{query:PortalQuery}) {
   const base=[['Visitors',counts.visitors],['Sessions',counts.sessions],['Returning visitors',counts.returning],['Page views',counts.pageViews],['Anonymous visitors',counts.anonymousVisitors],['Registered visitors',counts.registeredVisitors],['Leads',counts.leads],['Quote requests',counts.quotes],['Bookings',counts.bookings],['Verified payments',counts.payments],['Physical check-ins',counts.checkins],['Orders',counts.orders],['Repeat customers',counts.repeatCustomers],['Upcoming arrivals',counts.arrivals],['Product searches',counts.productSearches],['Abandoned bookings',counts.abandonedBookings],['Assistant conversations',counts.chats],['Support tickets',counts.tickets],['Gross received',amountINR(counts.revenue)],['Refunded',amountINR(counts.refunds)],['Average payment',amountINR(counts.averageOrder)]];
   const conversion=counts.bookings?Math.round(counts.confirmed/counts.bookings*100)+'%':'—';
   return <><form className="filter-bar"><label>From<input type="date" name="start" defaultValue={query.start}/></label><label>Through<input type="date" name="end" defaultValue={query.end}/></label><button className="button secondary">Apply dates</button><Link className="button secondary" href={'/api/admin/analytics?'+new URLSearchParams({format:'csv',start:query.start??'',end:query.end??''})}>Export CSV</Link></form>
-    <div className="metric-cards">{[...base,['Booking conversion',conversion]].map(([label,value])=><article key={label} className="panel"><span>{label}</span><strong>{value}</strong></article>)}</div>
+    <AnimatedCardGrid variant="portal" disableParallax className="metric-cards">{[...base,['Booking conversion',conversion]].map(([label,value])=><AnimatedCard key={label} variant="portal" interactive disableParallax className="panel"><span>{label}</span><strong>{value}</strong></AnimatedCard>)}</AnimatedCardGrid>
     <p className="muted">Booking conversion uses confirmed paid bookings divided by booking records in the selected period. Website activity includes consenting browsers only.</p>
     <div className="chart-grid"><Bars title="Warehouse funnel" items={['Availability searches','Quotes','Checkout holds','Captured payments','Physical check-ins'].map((label,index)=>[label,report.funnel[index]])}/>
       <Bars title="Page views by day" items={report.visitorsByDay}/><Bars title="Leads by day" items={report.leadsByDay}/><Bars title="Bookings by day" items={report.bookingsByDay}/><Bars title="Gross payments by day" items={report.revenueByDay} currency/><Bars title="Customer activity by status" items={report.customerStatus}/><Bars title="Recorded work delivered" items={report.delivered}/><Bars title="Top pages" items={report.topPages}/><Bars title="Top services" items={report.topServices}/><Bars title="Top products" items={report.topProducts}/><Bars title="Traffic sources" items={report.acquisition}/><Bars title="Devices" items={report.devices}/>
@@ -83,7 +85,7 @@ export async function Dashboard({current,area,query,brand}:{current:PortalIdenti
       content=<><Link className="text-link" href="/admin/customers?tab=users">All customers &amp; accounts</Link><h2>{selectedUser.name}</h2><p>{selectedUser.email}</p><MilestoneForm customer={selectedUser.id} services={await list('service')}/><div className="record-list">{timeline.map(row=><AccountRecord key={row.key} row={row}/>)}</div></>;
     } else {
       const [crmData,popupSettings]=await Promise.all([listCustomersAndLeads(),getPopupSettings()]);
-      content=<CustomersAndLeadsDashboard data={crmData} settings={await allowed(current.role,'settings')?popupSettings:null} users={output.map(u=>({...u,email:u.email??u.phone??'',createdAt:u.createdAt.toISOString()}))} initialTab={query.tab}/>;
+      content=<CustomersAndLeadsDashboard data={crmData} settings={await allowed(current.role,'settings')?popupSettings:null} users={output.map(u=>({...u,email:u.email??decryptUserPhone(u)??'',createdAt:u.createdAt.toISOString()}))} initialTab={query.tab}/>;
     }
   } else {
     const source=area==='transcripts'?'conversation':area==='refunds'?'refund':kind;

@@ -3,6 +3,7 @@ import type {SellerProfile} from '@prisma/client';
 import {z} from 'zod';
 import {Problem} from './auth';
 import {active,db,get,list,save,transaction,type Row} from './db';
+import {isCloudProduction} from './env';
 import {buildBookingGatePass} from './gate-pass';
 import {listAsns,listDispatchRequests,listDockAppointments} from './logistics';
 import {getLogisticsOverview} from './marketplace-sync';
@@ -15,6 +16,15 @@ import {
   writeAuditLog,
 } from './normalized-commerce';
 import {notifySellerKycReviewed} from './notifications';
+import {
+  crmCustomerLookupWhere,
+  decryptCrmCustomer,
+  decryptCustomerAddress,
+  decryptSellerProfile,
+  decryptUserPhone,
+  encryptCrmCustomerFields,
+  encryptSellerProfileFields,
+} from './pii';
 import {
   BUSINESS_TYPES,
   GSTIN_REGEX,
@@ -32,8 +42,9 @@ import {indiaDate} from './space-shared';
 const ref=(prefix:string)=>prefix+'-'+randomUUID().replaceAll('-','').slice(0,12).toUpperCase();
 type Actor={id:string;email:string;name?:string;role:string};
 
-export function serializeSellerProfile(row:SellerProfile|null):SellerProfileDto|null {
-  if(!row)return null;
+export function serializeSellerProfile(rawRow:SellerProfile|null):SellerProfileDto|null {
+  if(!rawRow)return null;
+  const row=decryptSellerProfile(rawRow);
   const marketplaces=Array.isArray(row.marketplaces)?row.marketplaces.map(String):[];
   const documents=Array.isArray(row.documents)?(row.documents as unknown as SellerDocumentMeta[]):[];
   return {
@@ -70,7 +81,7 @@ export async function getCustomerPortalData(userId:string) {
     list('ticket',db,userId),
     listUserBookingsNormalized(userId),
     db.crmCustomer.findFirst({
-      where:account.email?{OR:[{userId},{email:account.email.toLowerCase()}]}:{userId},
+      where:crmCustomerLookupWhere({userId,email:account.email}),
       include:{addresses:true},
     }),
   ]);
@@ -147,24 +158,28 @@ export async function getCustomerPortalData(userId:string) {
     };
   });
 
+  const decryptedPhone=decryptUserPhone(account);
   return {
     user:{
       id:account.id,
       name:account.name,
-      email:account.email??account.phone??'',
+      email:account.email??decryptedPhone??'',
       role:account.role,
       emailVerifiedAt:account.emailVerifiedAt?account.emailVerifiedAt.toISOString():null,
       phoneVerifiedAt:account.phoneVerifiedAt?account.phoneVerifiedAt.toISOString():null,
     },
     profile,
-    addresses:(crmCustomer?.addresses??[]).map(a=>({
-      id:a.id,
-      address:a.address,
-      city:a.city,
-      state:a.state,
-      pincode:a.pincode,
-      isPrimary:a.isPrimary,
-    })),
+    addresses:(crmCustomer?.addresses??[]).map(rawA=>{
+      const a=decryptCustomerAddress(rawA);
+      return {
+        id:a.id,
+        address:a.address,
+        city:a.city,
+        state:a.state,
+        pincode:a.pincode,
+        isPrimary:a.isPrimary,
+      };
+    }),
     orders:enrichedOrders,
     payments:enrichedPayments,
     leads:enrichedLeads,
@@ -205,6 +220,9 @@ export async function replyCustomerTicket(actor:Actor,key:string,raw:unknown) {
 }
 
 export async function verifyCustomerContact(actor:Actor,raw:unknown) {
+  if(isCloudProduction()) {
+    throw new Problem('Verify your email or phone using the 6-digit OTP verification flow.',403);
+  }
   const {field}=z.object({field:z.enum(['email','phone'])}).parse(raw);
   const now=new Date();
   const updated=await db.user.update({
@@ -234,26 +252,37 @@ export const sellerKycSchema=z.object({
 });
 
 async function upsertSellerCrmLink(user:{id:string;email:string;name:string},kyc:{businessName:string;gstin?:string;registeredAddress?:string;customerType:string}) {
-  const existing=await db.crmCustomer.findFirst({where:{OR:[{userId:user.id},{email:user.email.toLowerCase()}]}});
+  const existing=await db.crmCustomer.findFirst({where:crmCustomerLookupWhere({userId:user.id,email:user.email})});
   if(existing){
+    const encGst=kyc.gstin?encryptCrmCustomerFields(existing.id,{gst:kyc.gstin}):{};
     await db.crmCustomer.update({
       where:{id:existing.id},
       data:{
         userId:user.id,
         company:kyc.businessName,
-        ...(kyc.gstin?{gst:kyc.gstin}:{}),
+        ...(kyc.gstin?{gst:encGst.gst,gstHash:encGst.gstHash}:{}),
         customerType:kyc.customerType,
       },
     });
   }else{
+    const customerId=randomUUID();
+    const encCust=encryptCrmCustomerFields(customerId,{
+      email:user.email.toLowerCase(),
+      phone:'pending-'+user.id.slice(0,8),
+      gst:kyc.gstin??null,
+    });
     await db.crmCustomer.create({
       data:{
+        id:customerId,
         userId:user.id,
         name:user.name,
-        email:user.email.toLowerCase(),
-        phone:'pending-'+user.id.slice(0,8),
+        email:encCust.email!,
+        emailHash:encCust.emailHash,
+        phone:encCust.phone!,
+        phoneHash:encCust.phoneHash,
         company:kyc.businessName,
-        gst:kyc.gstin??null,
+        gst:encCust.gst??null,
+        gstHash:encCust.gstHash??null,
         customerType:kyc.customerType,
         leadStatus:'qualified',
       },
@@ -270,16 +299,31 @@ export async function applyForSellerAccount(actor:Actor,raw:unknown) {
     if(nextRole!==account.role){
       await client.user.update({where:{id:actor.id},data:{role:nextRole}});
     }
-    const existingProfile=await client.sellerProfile.findUnique({where:{userId:actor.id}});
+    const rawExistingProfile=await client.sellerProfile.findUnique({where:{userId:actor.id}});
+    const existingProfile=rawExistingProfile?decryptSellerProfile(rawExistingProfile):null;
+    const profileId=rawExistingProfile?.id??randomUUID();
+    const encCreate=encryptSellerProfileFields(profileId,{
+      gstin:input.gstin??null,
+      pan:input.pan??null,
+      registeredAddress:input.registeredAddress??null,
+    });
+    const encUpdate=encryptSellerProfileFields(profileId,{
+      gstin:input.gstin??existingProfile?.gstin??null,
+      pan:input.pan??existingProfile?.pan??null,
+      registeredAddress:input.registeredAddress??existingProfile?.registeredAddress??null,
+    });
     const profile=await client.sellerProfile.upsert({
       where:{userId:actor.id},
       create:{
+        id:profileId,
         userId:actor.id,
         businessName:input.businessName,
-        gstin:input.gstin??null,
-        pan:input.pan??null,
+        gstin:encCreate.gstin??null,
+        gstinHash:encCreate.gstinHash??null,
+        pan:encCreate.pan??null,
+        panHash:encCreate.panHash??null,
         businessType:input.businessType,
-        registeredAddress:input.registeredAddress??null,
+        registeredAddress:encCreate.registeredAddress??null,
         marketplaces:input.marketplaces,
         warehouseCity:input.warehouseCity??null,
         verificationStatus:'PENDING_REVIEW',
@@ -287,10 +331,12 @@ export async function applyForSellerAccount(actor:Actor,raw:unknown) {
       },
       update:{
         businessName:input.businessName,
-        gstin:input.gstin??existingProfile?.gstin??null,
-        pan:input.pan??existingProfile?.pan??null,
+        gstin:encUpdate.gstin??null,
+        gstinHash:encUpdate.gstinHash??null,
+        pan:encUpdate.pan??null,
+        panHash:encUpdate.panHash??null,
         businessType:input.businessType,
-        registeredAddress:input.registeredAddress??existingProfile?.registeredAddress??null,
+        registeredAddress:encUpdate.registeredAddress??null,
         marketplaces:input.marketplaces,
         warehouseCity:input.warehouseCity??existingProfile?.warehouseCity??null,
         verificationStatus:existingProfile?.verificationStatus==='VERIFIED'?'VERIFIED':'PENDING_REVIEW',
@@ -306,7 +352,8 @@ export async function applyForSellerAccount(actor:Actor,raw:unknown) {
       reference:actor.id,
       businessName:input.businessName,
     },actor.id);
-    await upsertSellerCrmLink({id:account.id,email:account.email??account.phone??`${account.id}@phone.zyntek.local`,name:account.name},{businessName:input.businessName,gstin:input.gstin,customerType:'seller'});
+    const decryptedAccountPhone=decryptUserPhone(account);
+    await upsertSellerCrmLink({id:account.id,email:account.email??decryptedAccountPhone??`${account.id}@phone.zyntek.local`,name:account.name},{businessName:input.businessName,gstin:input.gstin,customerType:'seller'});
     return {role:nextRole,home:'/seller',sellerProfile:serializeSellerProfile(profile)};
   });
 }
@@ -320,15 +367,24 @@ export async function submitSellerKyc(actor:Actor,raw:unknown) {
   }
   const existing=await db.sellerProfile.findUnique({where:{userId:actor.id}});
   const docs=input.documents??(Array.isArray(existing?.documents)?existing.documents:[]);
+  const profileId=existing?.id??randomUUID();
+  const encFields=encryptSellerProfileFields(profileId,{
+    gstin:input.gstin??null,
+    pan:input.pan??null,
+    registeredAddress:input.registeredAddress??null,
+  });
   const updated=await db.sellerProfile.upsert({
     where:{userId:actor.id},
     create:{
+      id:profileId,
       userId:actor.id,
       businessName:input.businessName,
-      gstin:input.gstin??null,
-      pan:input.pan??null,
+      gstin:encFields.gstin??null,
+      gstinHash:encFields.gstinHash??null,
+      pan:encFields.pan??null,
+      panHash:encFields.panHash??null,
       businessType:input.businessType,
-      registeredAddress:input.registeredAddress??null,
+      registeredAddress:encFields.registeredAddress??null,
       marketplaces:input.marketplaces,
       warehouseCity:input.warehouseCity??null,
       verificationStatus:'PENDING_REVIEW',
@@ -336,10 +392,12 @@ export async function submitSellerKyc(actor:Actor,raw:unknown) {
     },
     update:{
       businessName:input.businessName,
-      gstin:input.gstin??null,
-      pan:input.pan??null,
+      gstin:encFields.gstin??null,
+      gstinHash:encFields.gstinHash??null,
+      pan:encFields.pan??null,
+      panHash:encFields.panHash??null,
       businessType:input.businessType,
-      registeredAddress:input.registeredAddress??null,
+      registeredAddress:encFields.registeredAddress??null,
       marketplaces:input.marketplaces,
       warehouseCity:input.warehouseCity??null,
       verificationStatus:'PENDING_REVIEW',
@@ -354,9 +412,10 @@ export async function submitSellerKyc(actor:Actor,raw:unknown) {
     target:'seller_profile',
     reference:actor.id,
     businessName:input.businessName,
-    gstin:input.gstin,
+    hasGstin:Boolean(input.gstin),
   },actor.id);
-  await upsertSellerCrmLink({id:account.id,email:account.email??account.phone??`${account.id}@phone.zyntek.local`,name:account.name},{businessName:input.businessName,gstin:input.gstin,customerType:'seller'});
+  const decryptedAccountPhone=decryptUserPhone(account);
+  await upsertSellerCrmLink({id:account.id,email:account.email??decryptedAccountPhone??`${account.id}@phone.zyntek.local`,name:account.name},{businessName:input.businessName,gstin:input.gstin,customerType:'seller'});
   return serializeSellerProfile(updated);
 }
 
@@ -432,11 +491,12 @@ export async function getSellerHubData(userId:string,activeWorkspaceId?:string|n
   }));
   const totalPaidPaise=enrichedPayments.reduce((s,p)=>s+p.amount-(p.refunded??0),0);
 
+  const decryptedPhone=decryptUserPhone(account);
   return {
     user:{
       id:account.id,
       name:account.name,
-      email:account.email??account.phone??'',
+      email:account.email??decryptedPhone??'',
       role:account.role,
     },
     sellerProfile:serializeSellerProfile(sellerProfile),
@@ -470,7 +530,7 @@ export async function getAdminVerificationsData() {
     sellerProfiles:profiles.map(p=>({
       ...serializeSellerProfile(p)!,
       userName:p.user.name,
-      userEmail:p.user.email??p.user.phone??'',
+      userEmail:p.user.email??decryptUserPhone(p.user)??'',
       userRole:p.user.role,
       userCreatedAt:p.user.createdAt.toISOString(),
     })),
@@ -522,7 +582,7 @@ export async function reviewSellerKyc(adminActor:Actor,sellerUserId:string,raw:u
     if(!isSellerRole(existing.user.role)&&!isAdminRole(existing.user.role)&&input.action==='APPROVE'){
       await client.user.update({where:{id:sellerUserId},data:{role:'seller'}});
     }
-    const crm=await client.crmCustomer.findFirst({where:existing.user.email?{OR:[{userId:sellerUserId},{email:existing.user.email.toLowerCase()}]}:{userId:sellerUserId}});
+    const crm=await client.crmCustomer.findFirst({where:crmCustomerLookupWhere({userId:sellerUserId,email:existing.user.email})});
     if(crm){
       await client.crmCustomer.update({
         where:{id:crm.id},
@@ -631,13 +691,14 @@ export async function listSegmentedUsers() {
   const [users,profiles,crmCustomers,bookings,orders]=await Promise.all([
     db.user.findMany({orderBy:{createdAt:'desc'},select:{id:true,name:true,email:true,phone:true,role:true,emailVerifiedAt:true,phoneVerifiedAt:true,createdAt:true}}),
     db.sellerProfile.findMany(),
-    db.crmCustomer.findMany({select:{id:true,userId:true,email:true}}),
+    db.crmCustomer.findMany({select:{id:true,userId:true,email:true,phone:true}}),
     list('booking'),
     list('order'),
   ]);
-  const profileByUser=new Map(profiles.map(p=>[p.userId,p]));
+  const profileByUser=new Map(profiles.map(p=>[p.userId,decryptSellerProfile(p)]));
   const crmByUser=new Map<string,string>();
-  for(const c of crmCustomers){
+  for(const rawC of crmCustomers){
+    const c=decryptCrmCustomer(rawC);
     if(c.userId)crmByUser.set(c.userId,c.id);
     crmByUser.set(c.email.toLowerCase(),c.id);
   }
@@ -649,10 +710,11 @@ export async function listSegmentedUsers() {
   return users.map(u=>{
     const prof=profileByUser.get(u.id)??null;
     const portalKind:'customer'|'seller'|'admin'=isAdminRole(u.role)?'admin':isSellerRole(u.role)?'seller':'customer';
+    const decryptedPhone=decryptUserPhone(u);
     return {
       id:u.id,
       name:u.name,
-      email:u.email??u.phone??'',
+      email:u.email??decryptedPhone??'',
       role:u.role,
       portalKind,
       emailVerified:Boolean(u.emailVerifiedAt),

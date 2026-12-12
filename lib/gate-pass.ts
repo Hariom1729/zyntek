@@ -1,5 +1,7 @@
-import {createHmac,timingSafeEqual} from 'node:crypto';
+import {createHmac} from 'node:crypto';
+import {CryptoConfigError,getGatePassDevFallbackSecret,safeEqual} from './crypto';
 import {db,get,type Row,type Store} from './db';
+import {isCloudProduction} from './env';
 import {indiaDate} from './space-shared';
 
 export type GatePassPayload={
@@ -24,10 +26,14 @@ export type GatePassVerification={
   liveStatus?:string;
 };
 
-const gatePassSecret=()=>
-  process.env.GATE_PASS_SECRET?.trim()||
-  process.env.RAZORPAY_WEBHOOK_SECRET?.trim()||
-  'zyntek-gate-pass-signing-key';
+function gatePassSecret():string|Buffer {
+  const configured=process.env.GATE_PASS_SECRET?.trim()||process.env.RAZORPAY_WEBHOOK_SECRET?.trim();
+  if(configured)return configured;
+  if(isCloudProduction()) {
+    throw new CryptoConfigError('GATE_PASS_SECRET is required in cloud production.');
+  }
+  return getGatePassDevFallbackSecret();
+}
 
 const computeSig=(encoded:string)=>
   createHmac('sha256',gatePassSecret()).update(encoded).digest('hex');
@@ -49,9 +55,7 @@ export function verifyGatePassToken(token:string,today=indiaDate()):{ok:boolean;
   }
   const [,encoded,providedHex]=parts;
   const expectedHex=computeSig(encoded);
-  const a=Buffer.from(providedHex.toLowerCase(),'utf8');
-  const b=Buffer.from(expectedHex.toLowerCase(),'utf8');
-  if(a.length!==b.length||!timingSafeEqual(a,b)){
+  if(!safeEqual(providedHex.toLowerCase(),expectedHex.toLowerCase())){
     return {ok:false,reason:'Gate pass signature mismatch. Token may be altered.'};
   }
   let payload:GatePassPayload;

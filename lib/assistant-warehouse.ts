@@ -1,5 +1,6 @@
 import {z} from 'zod';
 import {allowed,Problem} from './auth';
+import {logger} from './logger';
 import {db,list,active,type Row} from './db';
 import {dayInIndia,legacyCapacity,legacyReceiving} from './commerce';
 import {availableReceiving,mappedAvailability} from './warehouse-spaces';
@@ -229,7 +230,7 @@ export async function answerWarehouse(message:string,previous:Context,provided:C
       context:{...context,quantity:bookingQuantityMatches?context.quantity:undefined,quantityUnit:bookingQuantityMatches?context.quantityUnit:undefined},
       breakdown:{facility:facility.title,unit:unit.label,start:lookupStart,end:lookupEnd,available:result.available,updatedAt:result.updatedAt,...figures}};
   } catch(error) {
-    if(!(error instanceof Problem))console.error('Warehouse assistant availability failed',error);
+    if(!(error instanceof Problem))logger.error('assistant.warehouse.availability_failed',{error});
     return {answer:unavailableReply,context};
   }
 }

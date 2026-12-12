@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {randomInt} from 'node:crypto';
 import {after,test} from 'node:test';
+import {blindIndex} from '../lib/crypto';
 import {db} from '../lib/db';
 import {freeAuditSubmissionSchema,normalizeAuditIndianPhone} from '../lib/free-audit-shared';
 import {submitFreeAuditLead} from '../lib/crm';
@@ -24,7 +25,8 @@ after(async()=>{
     }
   }
   if(createdPhones.length) {
-    const custs=await db.crmCustomer.findMany({where:{phone:{in:createdPhones}},select:{id:true}});
+    const phoneHashes=createdPhones.map(p=>blindIndex(p,'phone')).filter((v):v is string=>Boolean(v));
+    const custs=await db.crmCustomer.findMany({where:{OR:[{phoneHash:{in:phoneHashes}},{phone:{in:createdPhones}}]},select:{id:true}});
     const ids=custs.map(c=>c.id);
     if(ids.length) {
       await db.customerActivity.deleteMany({where:{customerId:{in:ids}}});
@@ -71,7 +73,7 @@ test('submitFreeAuditLead persists valid CRM records and silently drops honeypot
   },{ip:'198.51.100.77'});
   assert.equal(spamRes.ok,true);
   assert.equal(spamRes.filtered,true);
-  const spamCust=await db.crmCustomer.findFirst({where:{phone:`+91${spamPhone}`}});
+  const spamCust=await db.crmCustomer.findFirst({where:{OR:[{phoneHash:blindIndex(`+91${spamPhone}`,'phone')!},{phone:`+91${spamPhone}`}]}});
   assert.equal(spamCust,null,'honeypot submission must not create CrmCustomer');
 
   // 2. Valid submission persists CrmCustomer, CrmLead, Entry(kind=lead, source=FREE_AUDIT)
@@ -135,7 +137,7 @@ test('POST /api/public/free-audit HTTP endpoint validates 400 errors, filters ho
   assert.equal(botRes.status,200);
   const botJson=await botRes.json();
   assert.equal(botJson.filtered,true);
-  assert.equal(await db.crmCustomer.findFirst({where:{phone:`+91${botPhone}`}}),null);
+  assert.equal(await db.crmCustomer.findFirst({where:{OR:[{phoneHash:blindIndex(`+91${botPhone}`,'phone')!},{phone:`+91${botPhone}`}]}}),null);
 
   // Valid lead returns 201 and saves to PostgreSQL
   const goodPhone=freshPhone10();

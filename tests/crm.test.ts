@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
+import {blindIndex,hashRateLimitKey} from '../lib/crypto';
 import {db} from '../lib/db';
 import {isPopupExcludedPath} from '../lib/crm-shared';
 
@@ -119,8 +120,8 @@ test('customer lead popup, duplicate prevention, activity tracking and admin CRM
       const afterConfig=await api('crm/popup-config',undefined,check.cookie);
       assert.equal((await afterConfig.json()).submitted,true);
 
-      const stored=await db.crmCustomer.findUnique({
-        where:{email:leadEmail},
+      const stored=await db.crmCustomer.findFirst({
+        where:{emailHash:blindIndex(leadEmail,'email')!},
         include:{addresses:true,interests:true,leads:true,consents:true,activities:true},
       });
       assert.ok(stored);
@@ -163,7 +164,7 @@ test('customer lead popup, duplicate prevention, activity tracking and admin CRM
       const stored=await db.crmCustomer.findUnique({where:{id:customerId},include:{leads:true}});
       assert.equal(stored?.name,valid.name);
       assert.equal(stored?.leads.length,1);
-      assert.equal(await db.crmCustomer.count({where:{email:{in:[leadEmail,'other-'+leadEmail]}}}),1);
+      assert.equal(await db.crmCustomer.count({where:{emailHash:{in:[blindIndex(leadEmail,'email')!,blindIndex('other-'+leadEmail,'email')!]}}}),1);
     });
 
     await t.test('admin CRM dashboard, customer details, mutations, bulk actions and permissions work',async()=>{
@@ -220,7 +221,11 @@ test('customer lead popup, duplicate prevention, activity tracking and admin CRM
   } finally {
     await db.crmCustomer.deleteMany({where:{id:{in:[...createdCustomerIds]}}});
     await db.customerActivity.deleteMany({where:{visitorId}});
-    await db.rateLimit.deleteMany({where:{key:{in:[...challengeLimits,...['crm-popup','crm-check','crm-activity','request'].map(scope=>digest(scope+':'+testIp))]}}});
+    await db.rateLimit.deleteMany({where:{key:{in:[
+      ...challengeLimits,
+      ...['crm-popup','crm-check','crm-activity','request'].map(scope=>digest(scope+':'+testIp)),
+      ...['crm-popup','crm-check','crm-activity','request'].map(scope=>hashRateLimitKey(scope+':'+testIp)),
+    ]}}});
     for(const reference of createdLeadRefs) {
       await db.entry.deleteMany({where:{OR:[{kind:'lead',key:reference},{kind:'notification',data:{path:['reference'],equals:reference}}]}});
     }

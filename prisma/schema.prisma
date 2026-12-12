@@ -10,6 +10,7 @@ model User {
   id                  String               @id @default(uuid())
   email               String?              @unique
   phone               String?              @unique
+  phoneHash           String?              @unique
   googleId            String?              @unique
   avatarUrl           String?
   authProvider        String               @default("LOCAL")
@@ -33,7 +34,9 @@ model SellerProfile {
   userId             String    @unique
   businessName       String
   gstin              String?
+  gstinHash          String?
   pan                String?
+  panHash            String?
   businessType       String    @default("Proprietorship")
   registeredAddress  String?
   marketplaces       Json      @default("[]")
@@ -48,6 +51,8 @@ model SellerProfile {
   user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([verificationStatus, updatedAt])
+  @@index([gstinHash])
+  @@index([panHash])
 }
 
 model Session {
@@ -195,10 +200,13 @@ model CrmCustomer {
   userId        String?
   name          String
   email         String            @unique
+  emailHash     String?           @unique
   phone         String            @unique
+  phoneHash     String?           @unique
   whatsapp      String?
   company       String?
   gst           String?
+  gstHash       String?
   customerType  String            @default("lead")
   leadStatus    String            @default("new")
   assignedTo    String?
@@ -218,6 +226,7 @@ model CrmCustomer {
 
   @@index([userId])
   @@index([leadStatus, archived, createdAt])
+  @@index([gstHash])
 }
 
 model CustomerAddress {
@@ -772,7 +781,9 @@ model Order {
   shippingAddressJson Json?
   billingGstin        String?
   customerEmail       String?
+  customerEmailHash   String?
   customerPhone       String?
+  customerPhoneHash   String?
   receiptNumber       String?
   carrier             String?
   trackingCode        String?
@@ -789,6 +800,8 @@ model Order {
   @@index([userId, createdAt])
   @@index([status, createdAt])
   @@index([orderNumber])
+  @@index([customerEmailHash])
+  @@index([customerPhoneHash])
 }
 
 model OrderItem {
@@ -830,27 +843,31 @@ model WarehouseBooking {
   pricingLockedAt     DateTime?
   addonsJson       Json?
   positionCodes    Json?
-  customerName     String?
-  customerEmail    String?
-  customerPhone    String?
-  companyName      String?
-  gstin            String?
-  receiptNumber    String?
-  receivingAddress String?
-  appointmentDate  String?
-  appointmentTime  String?
-  createdAt        DateTime             @default(now())
-  updatedAt        DateTime             @updatedAt
-  user             User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
-  crmCustomer      CrmCustomer?         @relation(fields: [crmCustomerId], references: [id], onDelete: SetNull)
-  warehouseLayout  WarehouseLayout?     @relation(fields: [warehouseId], references: [warehouse], onDelete: SetNull)
-  allocations      StorageAllocation[]
-  payments         PaymentTransaction[]
+  customerName      String?
+  customerEmail     String?
+  customerEmailHash String?
+  customerPhone     String?
+  customerPhoneHash String?
+  companyName       String?
+  gstin             String?
+  receiptNumber     String?
+  receivingAddress  String?
+  appointmentDate   String?
+  appointmentTime   String?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+  user              User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
+  crmCustomer       CrmCustomer?         @relation(fields: [crmCustomerId], references: [id], onDelete: SetNull)
+  warehouseLayout   WarehouseLayout?     @relation(fields: [warehouseId], references: [warehouse], onDelete: SetNull)
+  allocations       StorageAllocation[]
+  payments          PaymentTransaction[]
 
   @@index([userId, createdAt])
   @@index([warehouseId, startDate, endDate])
   @@index([status, createdAt])
   @@index([bookingKey])
+  @@index([customerEmailHash])
+  @@index([customerPhoneHash])
 }
 
 model PaymentTransaction {

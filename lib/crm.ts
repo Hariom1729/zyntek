@@ -6,6 +6,13 @@ import {popupCaptchaSchema,verifyEnquiryChallenge} from './crm-challenge';
 import {db,get,list,save,transaction,type RecordData} from './db';
 import {freeAuditSubmissionSchema,normalizeAuditIndianPhone} from './free-audit-shared';
 import {
+  crmCustomerLookupWhere,
+  decryptCrmCustomer,
+  decryptCustomerAddress,
+  encryptCrmCustomerFields,
+  encryptCustomerAddressFields,
+} from './pii';
+import {
   defaultPopupSettings,
   leadStatuses,
   normalizePhone,
@@ -54,7 +61,7 @@ export async function hasSubmittedEnquiry(visitor:string) {
 export async function hasCompletedProfile(userId:string,email?:string) {
   const [profile,crm]=await Promise.all([
     get('profile',userId),
-    db.crmCustomer.findFirst({where:{OR:[{userId},...(email?[{email:email.toLowerCase()}]:[])]},select:{id:true}}),
+    db.crmCustomer.findFirst({where:crmCustomerLookupWhere({userId,email}),select:{id:true}}),
   ]);
   if(crm)return true;
   return !!(profile&&profile.company?.trim()&&profile.phone?.trim()&&profile.address?.trim());
@@ -106,27 +113,39 @@ export async function submitPopupLead(raw:unknown,meta:{
   await transaction(async client=>{
     if(await get('crm-popup-submitted',visitorKey(meta.visitor),client))return;
     const existing=await client.crmCustomer.findFirst({
-      where:{OR:[{email},{phone}]},
+      where:crmCustomerLookupWhere({email,phone}),
       select:{id:true},
     });
     await save(client,'crm-popup-submitted',visitorKey(meta.visitor),{});
     if(existing)return;
 
-    const customer=await client.crmCustomer.create({
+    const customerId=randomUUID();
+    const encCust=encryptCrmCustomerFields(customerId,{
+      email,
+      phone,
+      whatsapp:input.whatsapp?normalizePhone(input.whatsapp):null,
+      gst:input.gst||null,
+    });
+    await client.crmCustomer.create({
       data:{
+        id:customerId,
         userId,
         name:input.name,
-        email,
-        phone,
-        whatsapp:input.whatsapp?normalizePhone(input.whatsapp):null,
+        email:encCust.email!,
+        emailHash:encCust.emailHash,
+        phone:encCust.phone!,
+        phoneHash:encCust.phoneHash,
+        whatsapp:encCust.whatsapp??null,
         company:input.company||null,
-        gst:input.gst||null,
+        gst:encCust.gst??null,
+        gstHash:encCust.gstHash??null,
         followUpAt,
       },
     });
-    const customerId=customer.id;
+    const addressId=randomUUID();
+    const encAddr=encryptCustomerAddressFields(addressId,{address:input.address,pincode:input.pincode});
     await client.customerAddress.create({
-      data:{customerId,address:input.address,city:input.city,state:input.state,pincode:input.pincode},
+      data:{id:addressId,customerId,address:encAddr.address,city:input.city,state:input.state,pincode:encAddr.pincode},
     });
     await client.serviceInterest.create({
       data:{
@@ -273,7 +292,9 @@ export async function listCustomersAndLeads() {
     mostRequestedServices,
   };
 
-  const rows=customers.map(c=>({
+  const rows=customers.map(rawC=>{
+    const c=decryptCrmCustomer(rawC);
+    return {
     id:c.id,
     userId:c.userId,
     name:c.name,
@@ -293,13 +314,14 @@ export async function listCustomersAndLeads() {
     followUpAt:c.followUpAt?.toISOString()??'',
     archived:c.archived,
     leadReference:c.leads[0]?.reference??'',
-  }));
+  };
+  });
 
   return {metrics,rows,staff:staff.map(s=>({...s,email:s.email??''}))};
 }
 
 export async function getCustomerDetail(id:string) {
-  const customer=await db.crmCustomer.findUnique({
+  const rawCustomer=await db.crmCustomer.findUnique({
     where:{id},
     include:{
       addresses:{orderBy:{createdAt:'desc'}},
@@ -310,7 +332,11 @@ export async function getCustomerDetail(id:string) {
       notes:{orderBy:{createdAt:'desc'}},
     },
   });
-  if(!customer)throw new Problem('Customer not found.',404);
+  if(!rawCustomer)throw new Problem('Customer not found.',404);
+  const customer={
+    ...decryptCrmCustomer(rawCustomer),
+    addresses:rawCustomer.addresses.map(a=>decryptCustomerAddress(a)),
+  };
 
   const user=customer.userId?await db.user.findUnique({
     where:{id:customer.userId},select:{id:true,name:true,email:true,role:true,createdAt:true},
@@ -399,7 +425,8 @@ export async function mutateCrmCustomer(id:string,actor:{id:string;email:string}
       await save(client,'audit',ref('ZA'),{actor:actor.email,action:archived?'archive customer':'restore customer',target:'crm-customer',reference:id});
     }
 
-    return client.crmCustomer.findUnique({where:{id}});
+    const updatedRow=await client.crmCustomer.findUnique({where:{id}});
+    return updatedRow?decryptCrmCustomer(updatedRow):null;
   });
 }
 
@@ -475,14 +502,19 @@ export async function submitSiteVisitRequest(raw:unknown,meta:{ip?:string;userAg
   const reference=ref('ZV');
 
   await transaction(async client=>{
-    let customer=await client.crmCustomer.findFirst({where:{OR:[{email},{phone}]},select:{id:true}});
+    let customer=await client.crmCustomer.findFirst({where:crmCustomerLookupWhere({email,phone}),select:{id:true}});
     if(!customer) {
+      const customerId=randomUUID();
+      const encCust=encryptCrmCustomerFields(customerId,{email,phone});
       customer=await client.crmCustomer.create({
         data:{
+          id:customerId,
           userId:meta.userId??null,
           name:input.name,
-          email,
-          phone,
+          email:encCust.email!,
+          emailHash:encCust.emailHash,
+          phone:encCust.phone!,
+          phoneHash:encCust.phoneHash,
           company:input.company||null,
         },
         select:{id:true},
@@ -565,10 +597,20 @@ export async function submitGraderLead(raw:unknown,meta:{ip?:string;userAgent?:s
   const reference=ref('ZG');
 
   await transaction(async client=>{
-    let customer=await client.crmCustomer.findFirst({where:{OR:[{email},{phone}]},select:{id:true}});
+    let customer=await client.crmCustomer.findFirst({where:crmCustomerLookupWhere({email,phone}),select:{id:true}});
     if(!customer) {
+      const customerId=randomUUID();
+      const encCust=encryptCrmCustomerFields(customerId,{email,phone});
       customer=await client.crmCustomer.create({
-        data:{userId:meta.userId??null,name:input.name,email,phone},
+        data:{
+          id:customerId,
+          userId:meta.userId??null,
+          name:input.name,
+          email:encCust.email!,
+          emailHash:encCust.emailHash,
+          phone:encCust.phone!,
+          phoneHash:encCust.phoneHash,
+        },
         select:{id:true},
       });
     }
@@ -654,25 +696,34 @@ export async function submitFreeAuditLead(
   ].join(' | ');
 
   await transaction(async client=>{
-    const lookupOr=cleanEmail?[{phone},{email:cleanEmail}]:[{phone},{email:storedEmail}];
-    let customer=await client.crmCustomer.findFirst({where:{OR:lookupOr},select:{id:true,email:true}});
+    const lookupWhere=crmCustomerLookupWhere({phone,email:cleanEmail||storedEmail});
+    let customer=await client.crmCustomer.findFirst({where:lookupWhere,select:{id:true,email:true,phone:true}});
     if(!customer) {
+      const customerId=randomUUID();
+      const encCust=encryptCrmCustomerFields(customerId,{email:storedEmail,phone});
       customer=await client.crmCustomer.create({
         data:{
+          id:customerId,
           userId:meta.userId??null,
           name:input.name,
-          email:storedEmail,
-          phone,
+          email:encCust.email!,
+          emailHash:encCust.emailHash,
+          phone:encCust.phone!,
+          phoneHash:encCust.phoneHash,
           leadStatus:'new',
           customerType:'lead',
         },
-        select:{id:true,email:true},
+        select:{id:true,email:true,phone:true},
       });
-    } else if(cleanEmail&&customer.email.endsWith('@phone.zyntek.local')) {
-      await client.crmCustomer.update({
-        where:{id:customer.id},
-        data:{email:cleanEmail,name:input.name},
-      }).catch(()=>{});
+    } else {
+      const dec=decryptCrmCustomer(customer);
+      if(cleanEmail&&dec.email.endsWith('@phone.zyntek.local')) {
+        const encEmail=encryptCrmCustomerFields(customer.id,{email:cleanEmail});
+        await client.crmCustomer.update({
+          where:{id:customer.id},
+          data:{email:encEmail.email!,emailHash:encEmail.emailHash,name:input.name},
+        }).catch(()=>{});
+      }
     }
     const customerId=customer.id;
 
