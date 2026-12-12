@@ -2,7 +2,9 @@
 
 import {useEffect,useRef,useState,type ComponentProps,type ReactNode} from 'react';
 import dynamic from 'next/dynamic';
-import type {FacilitySummary} from '@/lib/storefront-tools';
+import type {BrandCaseStudy,FacilitySummary,FulfillmentBundleOverrides,SavingsModelOverrides,StorefrontHub} from '@/lib/storefront-tools';
+import type {GraderCustomConfig} from '@/lib/readiness-grader';
+import type {WalkthroughStepCmsItem} from '@/lib/cms-modules-shared';
 import type {CrossSellProduct} from './pallet-previewer';
 
 function SectionPlaceholder({minHeight,label}:{minHeight:number;label:string}) {
@@ -71,25 +73,25 @@ const ImpactWallDynamic=dynamic(
   {ssr:false,loading:()=><SectionPlaceholder minHeight={420} label="Loading brand case studies…"/>},
 );
 
-export function LazyHubNetworkMap(props:{facilities?:FacilitySummary[];compact?:boolean}) {
+export function LazyHubNetworkMap(props:{facilities?:FacilitySummary[];compact?:boolean;customHubs?:readonly StorefrontHub[]}) {
   return <DeferredMount minHeight={460} label="Loading logistics network map…">
     <HubNetworkMapDynamic {...props}/>
   </DeferredMount>;
 }
 
-export function LazySavingsCalculator(props:{compact?:boolean}) {
+export function LazySavingsCalculator(props:{compact?:boolean;rates?:SavingsModelOverrides}) {
   return <DeferredMount minHeight={420} label="Loading ROI calculator…">
     <SavingsCalculatorDynamic {...props}/>
   </DeferredMount>;
 }
 
-export function LazyFulfillmentConfigurator() {
+export function LazyFulfillmentConfigurator(props:{config?:FulfillmentBundleOverrides}) {
   return <DeferredMount minHeight={440} label="Loading fulfillment bundle configurator…">
-    <FulfillmentConfiguratorDynamic/>
+    <FulfillmentConfiguratorDynamic {...props}/>
   </DeferredMount>;
 }
 
-export function LazyMarketplaceGrader(props:{title?:string}) {
+export function LazyMarketplaceGrader(props:{title?:string;config?:GraderCustomConfig}) {
   return <DeferredMount minHeight={420} label="Loading readiness grader…">
     <MarketplaceGraderDynamic {...props}/>
   </DeferredMount>;
@@ -107,13 +109,13 @@ export function LazyFacilityTour(props:ComponentProps<typeof FacilityTourDynamic
   </DeferredMount>;
 }
 
-export function LazyFulfillmentWalkthrough() {
+export function LazyFulfillmentWalkthrough(props:{steps?:readonly WalkthroughStepCmsItem[]}={}) {
   return <DeferredMount minHeight={420} label="Loading fulfillment walkthrough…">
-    <FulfillmentWalkthroughDynamic/>
+    <FulfillmentWalkthroughDynamic {...props}/>
   </DeferredMount>;
 }
 
-export function LazyImpactWall(props:{limit?:number}) {
+export function LazyImpactWall(props:{limit?:number;caseStudies?:readonly BrandCaseStudy[]}) {
   return <DeferredMount minHeight={420} label="Loading brand case studies…">
     <ImpactWallDynamic {...props}/>
   </DeferredMount>;

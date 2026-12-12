@@ -99,6 +99,7 @@ export function Workflow({steps}:{steps:{name:string;detail:string}[]}) {
 export function ImageGallery({images,product=false}:{images:Visual[];product?:boolean}) {
   const [index,setIndex]=useState(0),[zoom,setZoom]=useState(false);
   const dialog=useRef<HTMLDialogElement>(null);
+  const touchStartX=useRef<number|null>(null);
   const reduce=useReducedMotion();
   const image=images[index]??images[0];
   const move=(delta:number)=>setIndex(i=>(i+delta+images.length)%images.length);
@@ -107,22 +108,72 @@ export function ImageGallery({images,product=false}:{images:Visual[];product?:bo
     if(zoom&&box&&!box.open)box.showModal();
     if(!zoom&&box?.open)box.close();
   },[zoom]);
-  return <figure className="product-gallery select-none" aria-label="Image gallery" onKeyDown={event=>{
-    if(images.length>1&&['ArrowLeft','ArrowRight'].includes(event.key)){event.preventDefault();move(event.key==='ArrowRight'?1:-1);}
-  }}>
-    <div className={'gallery-stage'+(product?' product-gallery-stage':'')}>
+  useEffect(()=>{
+    if(!zoom||images.length<=1)return;
+    const onKey=(e:KeyboardEvent)=>{
+      if(e.key==='ArrowRight'){e.preventDefault();move(1);}
+      else if(e.key==='ArrowLeft'){e.preventDefault();move(-1);}
+      else if(e.key==='Escape'){setZoom(false);}
+    };
+    window.addEventListener('keydown',onKey);
+    return()=>window.removeEventListener('keydown',onKey);
+  },[zoom,images.length]);
+  return <figure
+    className="product-gallery select-none"
+    tabIndex={0}
+    aria-label="Image gallery"
+    onKeyDown={event=>{
+      if(images.length>1&&['ArrowLeft','ArrowRight'].includes(event.key)){event.preventDefault();move(event.key==='ArrowRight'?1:-1);}
+    }}
+  >
+    <div
+      className={'gallery-stage'+(product?' product-gallery-stage':'')}
+      onTouchStart={e=>{touchStartX.current=e.touches[0]?.clientX??null;}}
+      onTouchEnd={e=>{
+        if(touchStartX.current==null||images.length<=1)return;
+        const delta=(e.changedTouches[0]?.clientX??touchStartX.current)-touchStartX.current;
+        touchStartX.current=null;
+        if(Math.abs(delta)>42)move(delta<0?1:-1);
+      }}
+    >
       <AnimatePresence initial={false} mode="sync">
-        <motion.div key={image?.src??'photo-unavailable'} className="gallery-image" initial={reduce?false:{opacity:.15}}
-          animate={{opacity:1}} exit={{opacity:0}} transition={{duration:reduce?0:.24}}>
+        <motion.div
+          key={image?.src??'photo-unavailable'}
+          className="gallery-image"
+          initial={reduce?false:{opacity:.15,scale:.99}}
+          animate={{opacity:1,scale:1}}
+          exit={{opacity:0}}
+          transition={{duration:reduce?0:.26,ease:[0.22,1,0.36,1]}}
+          onClick={()=>{if(image)setZoom(true);}}
+          style={{cursor:image?'zoom-in':'default'}}
+        >
           <ImageFrame image={image} sizes="(max-width: 720px) 100vw, 55vw"/>
         </motion.div>
       </AnimatePresence>
+      {image?.caption&&<span className="gallery-view-badge">{image.caption}</span>}
       {image&&<button className="icon-btn gallery-zoom" type="button" aria-label="Enlarge image" onClick={()=>setZoom(true)}><ZoomIn size={19}/></button>}
-      {images.length>1&&<div className="gallery-navigation"><button className="icon-btn" type="button" aria-label="Previous image" onClick={()=>move(-1)}><ChevronLeft size={18}/></button><span aria-live="polite">{index+1} / {images.length}</span><button className="icon-btn" type="button" aria-label="Next image" onClick={()=>move(1)}><ChevronRight size={18}/></button></div>}
+      {images.length>1&&<div className="gallery-navigation">
+        <button className="icon-btn" type="button" aria-label="Previous image" onClick={()=>move(-1)}><ChevronLeft size={18}/></button>
+        <span aria-live="polite" className="tabular-nums">{index+1} / {images.length}</span>
+        <button className="icon-btn" type="button" aria-label="Next image" onClick={()=>move(1)}><ChevronRight size={18}/></button>
+      </div>}
     </div>
     {image?.caption&&<figcaption>{image.caption}</figcaption>}
-    {images.length>1&&<div className="gallery-thumbs">{images.map((item,i)=><button key={i} type="button" aria-label={'Show image '+(i+1)+': '+item.alt} aria-pressed={index===i} onClick={()=>setIndex(i)}><ImageFrame image={item} sizes="72px"/></button>)}</div>}
-    <dialog className="image-dialog" aria-label="Enlarged image" ref={dialog} onCancel={()=>setZoom(false)}><button autoFocus type="button" className="icon-btn" onClick={()=>setZoom(false)} aria-label="Close enlarged image"><X size={20}/></button>{zoom&&<div className="image-dialog-photo"><ImageFrame image={image} sizes="95vw" contain/></div>}</dialog>
+    {images.length>1&&<div className="gallery-thumbs" role="tablist" aria-label="Product photo thumbnails">{images.map((item,i)=><button key={item.src||i} type="button" className={index===i?'is-active':undefined} aria-label={'Show image '+(i+1)+': '+(item.caption||item.alt)} aria-pressed={index===i} onClick={()=>setIndex(i)}><ImageFrame image={item} sizes="84px"/></button>)}</div>}
+    <dialog className="image-dialog" aria-label="Enlarged image" ref={dialog} onCancel={()=>setZoom(false)} onClick={e=>{if(e.target===dialog.current)setZoom(false);}}>
+      <button autoFocus type="button" className="icon-btn image-dialog-close" onClick={()=>setZoom(false)} aria-label="Close enlarged image"><X size={20}/></button>
+      {images.length>1&&<>
+        <button type="button" className="icon-btn image-dialog-prev" onClick={()=>move(-1)} aria-label="Previous enlarged image"><ChevronLeft size={22}/></button>
+        <button type="button" className="icon-btn image-dialog-next" onClick={()=>move(1)} aria-label="Next enlarged image"><ChevronRight size={22}/></button>
+      </>}
+      {zoom&&<div className="image-dialog-photo">
+        <ImageFrame image={image} sizes="95vw" contain/>
+        <div className="image-dialog-caption tabular-nums">
+          <span>{image?.caption||image?.alt}</span>
+          {images.length>1&&<span>{index+1} / {images.length}</span>}
+        </div>
+      </div>}
+    </dialog>
   </figure>;
 }
 export function EmptyState({title,description,action,image}:{title:string;description?:string;action?:ReactNode;image?:Visual}) {

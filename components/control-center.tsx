@@ -1,28 +1,43 @@
 'use client';
 
-import {useState} from 'react';
+import {useMemo,useState} from 'react';
 import {motion} from 'framer-motion';
-import {Globe,History,Layers3,Package,Warehouse} from 'lucide-react';
+import {Globe,History,Layers3,LayoutGrid,Package,Percent,SlidersHorizontal,Warehouse} from 'lucide-react';
 import type {ControlCenterData} from '@/lib/control-center';
+import type {SiteConfig} from '@/lib/site-config-shared';
+import {GlobalPricingManager} from './control-center-global-pricing';
+import {BulkPricingManager} from './control-center-bulk-pricing';
 import {ProductsManager,ServicesManager} from './control-center-catalogue';
 import {WarehouseControlManager} from './control-center-warehouse';
 import {AuditTrailPanel,StorefrontManager} from './control-center-storefront';
+import {SiteModulesCmsManager} from './control-center-cms-modules';
 import {InfoTip} from './dashboard-clarity';
 
-type TabId='services'|'products'|'warehouses'|'storefront'|'audit';
+type TabId='global-pricing'|'services'|'products'|'warehouses'|'bulk-pricing'|'storefront'|'cms-modules'|'audit';
 
 const TABS:{id:TabId;label:string;icon:typeof Layers3}[]=[
+  {id:'global-pricing',label:'Global Pricing & GST',icon:Percent},
   {id:'services',label:'Services & Packages',icon:Layers3},
   {id:'products',label:'Products & Variants',icon:Package},
   {id:'warehouses',label:'Warehouse Pricing & Slots',icon:Warehouse},
+  {id:'bulk-pricing',label:'Bulk Price & GST',icon:SlidersHorizontal},
   {id:'storefront',label:'Storefront & Content',icon:Globe},
+  {id:'cms-modules',label:'Site Modules CMS',icon:LayoutGrid},
   {id:'audit',label:'Audit Trail',icon:History},
 ];
 
 export function ControlCenter({initial,initialTab}:{initial:ControlCenterData;initialTab?:string}) {
-  const defaultTab:TabId=TABS.some(t=>t.id===initialTab)?(initialTab as TabId):'services';
+  const defaultTab:TabId=TABS.some(t=>t.id===initialTab)?(initialTab as TabId):'global-pricing';
   const [tab,setTab]=useState<TabId>(defaultTab);
   const [revisionCount,setRevisionCount]=useState(0);
+  const [siteConfig,setSiteConfig]=useState<SiteConfig>(initial.siteConfig);
+
+  const productCategories=useMemo(
+    ()=>[...new Set(initial.products.map(p=>String(p.category||'').trim()).filter(Boolean))].sort(),
+    [initial.products],
+  );
+  const serviceGroups=useMemo(()=>initial.groups.map(g=>g.key),[initial.groups]);
+  const warehouseKeys=useMemo(()=>initial.warehouses.map(w=>({key:w.key,title:w.title})),[initial.warehouses]);
 
   function selectTab(next:TabId) {
     setTab(next);
@@ -73,31 +88,60 @@ export function ControlCenter({initial,initialTab}:{initial:ControlCenterData;in
       })}
     </div>
 
+    {tab==='global-pricing'&&<GlobalPricingManager
+      initialConfig={siteConfig}
+      canEdit={initial.permissions.settings}
+      onSaved={next=>{setSiteConfig(next);setRevisionCount(c=>c+1);}}/>}
+
     {tab==='services'&&<ServicesManager
       initialServices={initial.services}
       groups={initial.groups}
       media={initial.media}
+      globalGstPct={siteConfig.tax.defaultServiceGstPct}
       canEdit={initial.permissions.service}
       onMutated={()=>setRevisionCount(c=>c+1)}/>}
 
     {tab==='products'&&<ProductsManager
       initialProducts={initial.products}
       media={initial.media}
+      globalGstPct={siteConfig.tax.defaultProductGstPct}
+      globalShippingInr={siteConfig.commerce.defaultShippingFeeInr}
       canEdit={initial.permissions.product}
       onMutated={()=>setRevisionCount(c=>c+1)}/>}
 
     {tab==='warehouses'&&<WarehouseControlManager
       initialWarehouses={initial.warehouses}
+      globalTaxPct={siteConfig.tax.defaultWarehouseGstPct}
+      globalDepositPercent={siteConfig.commerce.defaultDepositPercent}
+      standardAddonsList={siteConfig.calculators.standardWarehouseAddons}
       canEdit={initial.permissions.warehouse}
+      onMutated={()=>setRevisionCount(c=>c+1)}/>}
+
+    {tab==='bulk-pricing'&&<BulkPricingManager
+      initialBatches={initial.bulkBatches}
+      productCategories={productCategories}
+      serviceGroups={serviceGroups}
+      warehouseKeys={warehouseKeys}
+      canEdit={initial.permissions.product||initial.permissions.service||initial.permissions.warehouse||initial.permissions.settings}
       onMutated={()=>setRevisionCount(c=>c+1)}/>}
 
     {tab==='storefront'&&<StorefrontManager
       initialWebsite={initial.website}
+      initialSiteConfig={siteConfig}
+      initialCategories={initial.categories}
+      defaultGroups={initial.groups}
       initialCoupons={initial.coupons}
       initialFaqs={initial.faqs}
       initialTestimonials={initial.testimonials}
       initialLegal={initial.legal}
       permissions={initial.permissions}
+      onSiteConfigSaved={next=>{setSiteConfig(next);setRevisionCount(c=>c+1);}}
+      onMutated={()=>setRevisionCount(c=>c+1)}/>}
+
+    {tab==='cms-modules'&&<SiteModulesCmsManager
+      media={initial.media}
+      canEditSettings={initial.permissions.settings}
+      canEditWarehouse={initial.permissions.warehouse}
       onMutated={()=>setRevisionCount(c=>c+1)}/>}
 
     {tab==='audit'&&<AuditTrailPanel audits={initial.audits}/>}

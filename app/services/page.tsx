@@ -2,6 +2,7 @@ import type {Metadata} from 'next';
 import {permanentRedirect} from 'next/navigation';
 import {list,type Row} from '@/lib/db';
 import {decorateCatalogue,dedupeServiceVisuals} from '@/lib/catalogue-media';
+import {getCmsModule} from '@/lib/cms-modules';
 import {PublicFrame,ServiceIndex,cleanRows} from '@/components/public';
 import {buildBreadcrumbNode} from '@/lib/seo-helpers';
 import {buildCompanySchema,buildRouteMetadata,getRouteShellData,JsonLdScript} from '@/lib/page-loaders';
@@ -15,9 +16,10 @@ export async function generateMetadata():Promise<Metadata> {
 export default async function ServicesPage({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}) {
   const rawQuery=await searchParams;
   const query=Object.fromEntries(Object.entries(rawQuery).map(([k,v])=>[k,Array.isArray(v)?v[0]:v]));
-  const [{site,current,assistant,assets,seo},svcRows]=await Promise.all([
+  const [{site,siteConfig,current,assistant,assets,seo},svcRows,marketplaceCatalog]=await Promise.all([
     getRouteShellData('/services'),
     list('service'),
+    getCmsModule('marketplace_catalog'),
   ]);
   if(seo?.redirect&&seo.redirect!=='/services'&&/^\/(?!\/)[^\\\s]+$/.test(seo.redirect))permanentRedirect(seo.redirect);
 
@@ -26,6 +28,6 @@ export default async function ServicesPage({searchParams}:{searchParams:Promise<
 
   return <PublicFrame site={site} signedIn={!!current} userRole={current?.role} assistant={assistant}>
     <JsonLdScript items={[...buildCompanySchema(site),buildBreadcrumbNode([{name:'Home',path:'/'},{name:'Ecommerce Services',path:'/services'}])]}/>
-    <ServiceIndex services={svcs} query={query.q}/>
+    <ServiceIndex services={svcs} query={query.q} siteConfig={siteConfig} marketplaceCatalog={marketplaceCatalog}/>
   </PublicFrame>;
 }

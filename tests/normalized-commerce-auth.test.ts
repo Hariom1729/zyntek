@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { after, test } from 'node:test';
 import { db, save } from '../lib/db';
 import { confirmPayment } from '../lib/commerce';
@@ -202,9 +202,11 @@ test('normalized relational integrity (Order, OrderItem, WarehouseBooking, Payme
     }),
   });
   assert.equal(orderRes.status, 200, await orderRes.clone().text());
-  const rzpOrder = (await orderRes.json()) as { razorpayOrderId: string; bookingKey: string; sandboxPaymentId: string; sandboxSignature: string; amount: number };
+  const rzpOrder = (await orderRes.json()) as { razorpayOrderId: string; bookingKey: string; sandbox?: boolean; sandboxPaymentId?: string; sandboxSignature?: string; amount: number };
+  const payId = rzpOrder.sandboxPaymentId ?? `pay_norm_bk_${runId}`;
+  const paySig = rzpOrder.sandboxSignature ?? createHmac('sha256', process.env.RAZORPAY_KEY_SECRET!).update(`${rzpOrder.razorpayOrderId}|${payId}`).digest('hex');
   createdBookingKeys.push(rzpOrder.bookingKey);
-  createdPaymentIds.push(rzpOrder.sandboxPaymentId);
+  createdPaymentIds.push(payId);
 
   const verifyRes = await fetch(`${base}/api/warehouses/bookings/razorpay-verify`, {
     method: 'POST',
@@ -212,8 +214,8 @@ test('normalized relational integrity (Order, OrderItem, WarehouseBooking, Payme
     body: JSON.stringify({
       bookingKey: rzpOrder.bookingKey,
       razorpay_order_id: rzpOrder.razorpayOrderId,
-      razorpay_payment_id: rzpOrder.sandboxPaymentId,
-      razorpay_signature: rzpOrder.sandboxSignature,
+      razorpay_payment_id: payId,
+      razorpay_signature: paySig,
     }),
   });
   assert.equal(verifyRes.status, 200, await verifyRes.clone().text());

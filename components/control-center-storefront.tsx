@@ -3,31 +3,56 @@
 import {useMemo,useState} from 'react';
 import {Archive,ArrowUpRight,History,Plus,Save,Search,SlidersHorizontal,Tag,Trash2} from 'lucide-react';
 import type {AuditRow,ControlCenterPermissions} from '@/lib/control-center';
+import type {SiteConfig} from '@/lib/site-config-shared';
 import {rupees} from '@/lib/space-shared';
 import {AdminDrawer} from './admin-drawer';
 import {post,Status,useJob} from './interactive';
 
 type AnyRow=Record<string,any>;
-type SubTab='hero'|'coupons'|'faqs'|'testimonials'|'contact-legal';
+type SubTab='hero'|'categories'|'blocks'|'coupons'|'faqs'|'testimonials'|'contact-legal';
 
 export function StorefrontManager({
   initialWebsite,
+  initialSiteConfig,
+  initialCategories=[],
+  defaultGroups=[],
   initialCoupons,
   initialFaqs,
   initialTestimonials,
   initialLegal,
   permissions,
+  onSiteConfigSaved,
   onMutated,
 }:{
   initialWebsite:AnyRow;
+  initialSiteConfig?:SiteConfig;
+  initialCategories?:AnyRow[];
+  defaultGroups?:{key:string;title:string;description:string}[];
   initialCoupons:AnyRow[];
   initialFaqs:AnyRow[];
   initialTestimonials:AnyRow[];
   initialLegal:AnyRow[];
   permissions:ControlCenterPermissions;
+  onSiteConfigSaved?:(next:SiteConfig)=>void;
   onMutated:()=>void;
 }) {
   const [subTab,setSubTab]=useState<SubTab>('hero');
+  const [announcementEnabled,setAnnouncementEnabled]=useState<boolean>(Boolean(initialSiteConfig?.storefront?.announcementEnabled));
+  const [announcementLink,setAnnouncementLink]=useState<string>(initialSiteConfig?.storefront?.announcementLink??'/warehouse-booking');
+  const [announcementCta,setAnnouncementCta]=useState<string>(initialSiteConfig?.storefront?.announcementCta??'Book a Slot');
+  const [authorityStats,setAuthorityStats]=useState(initialSiteConfig?.storefront?.authorityStats??[]);
+  const [growthSteps,setGrowthSteps]=useState(initialSiteConfig?.storefront?.growthSteps??[]);
+  const [trustPillars,setTrustPillars]=useState(initialSiteConfig?.storefront?.trustPillars??[]);
+  const [categories,setCategories]=useState<AnyRow[]>(()=>{
+    const map=new Map(initialCategories.map(c=>[c.key,c]));
+    return defaultGroups.map((g,idx)=>({
+      key:g.key,
+      title:map.get(g.key)?.title??g.title,
+      description:map.get(g.key)?.description??g.description,
+      published:map.get(g.key)?.published!==false,
+      sort:Number(map.get(g.key)?.sort??idx*10),
+    }));
+  });
 
   // Website settings state
   const [site,setSite]=useState<AnyRow>({
@@ -84,8 +109,61 @@ export function StorefrontManager({
       };
       const saved=await post('admin/settings',{key:'website',patch:true,data:payload});
       setSite(prev=>({...prev,...saved}));
+      if(initialSiteConfig) {
+        const nextCfg=await post('admin/site-config',{
+          partial:true,
+          data:{
+            storefront:{
+              announcementEnabled,
+              announcementText:String(site.announcement||'').trim()||'End-to-end marketplace management and warehouse fulfillment.',
+              announcementLink:announcementLink.trim()||'/warehouse-booking',
+              announcementCta:announcementCta.trim()||'Book a Slot',
+              authorityStats,
+              growthSteps,
+              trustPillars,
+            },
+          },
+        }) as SiteConfig;
+        onSiteConfigSaved?.(nextCfg);
+      }
       onMutated();
-      return 'Website storefront settings saved and published.';
+      return 'Website storefront settings & announcement bar published live.';
+    });
+  }
+
+  async function saveCategory(cat:AnyRow) {
+    if(!permissions.category)return;
+    await job.run(async()=>{
+      await post('admin/category',{
+        key:cat.key,
+        data:{
+          title:String(cat.title||'').trim(),
+          description:String(cat.description||'').trim(),
+          published:cat.published!==false,
+          sort:Number(cat.sort)||0,
+        },
+      });
+      onMutated();
+      return `Saved featured category "${cat.title}".`;
+    });
+  }
+
+  async function saveHomepageBlocks() {
+    if(!permissions.settings)return;
+    await job.run(async()=>{
+      const nextCfg=await post('admin/site-config',{
+        partial:true,
+        data:{
+          storefront:{
+            authorityStats,
+            growthSteps,
+            trustPillars,
+          },
+        },
+      }) as SiteConfig;
+      onSiteConfigSaved?.(nextCfg);
+      onMutated();
+      return 'Homepage stats, growth framework, and trust pillars published live.';
     });
   }
 
@@ -174,7 +252,9 @@ export function StorefrontManager({
 
   return <section className="cc-section">
     <div className="cc-subtabs" role="tablist" aria-label="Storefront content sections">
-      <button type="button" role="tab" aria-selected={subTab==='hero'} onClick={()=>setSubTab('hero')}>Homepage &amp; Hero</button>
+      <button type="button" role="tab" aria-selected={subTab==='hero'} onClick={()=>setSubTab('hero')}>Homepage &amp; Announcement</button>
+      <button type="button" role="tab" aria-selected={subTab==='categories'} onClick={()=>setSubTab('categories')}>Featured Categories ({categories.length})</button>
+      <button type="button" role="tab" aria-selected={subTab==='blocks'} onClick={()=>setSubTab('blocks')}>Homepage Blocks</button>
       <button type="button" role="tab" aria-selected={subTab==='coupons'} onClick={()=>setSubTab('coupons')}>Coupons ({coupons.length})</button>
       <button type="button" role="tab" aria-selected={subTab==='faqs'} onClick={()=>setSubTab('faqs')}>FAQs ({faqs.length})</button>
       <button type="button" role="tab" aria-selected={subTab==='testimonials'} onClick={()=>setSubTab('testimonials')}>Testimonials ({testimonials.length})</button>
@@ -197,9 +277,25 @@ export function StorefrontManager({
         </div>
       </div>
 
+      <div className="cc-subpanel">
+        <div className="cc-subpanel-head">
+          <strong>Live Top Announcement Bar</strong>
+          <label className="inline-label">
+            <input type="checkbox" disabled={!permissions.settings} checked={announcementEnabled}
+              onChange={e=>setAnnouncementEnabled(e.target.checked)}/>
+            Show Announcement Bar on Public Site
+          </label>
+        </div>
+        <div className="split">
+          <label>Announcement Message<input disabled={!permissions.settings} value={site.announcement} onChange={e=>setSite({...site,announcement:e.target.value})}/></label>
+          <label>CTA Label<input disabled={!permissions.settings} value={announcementCta} onChange={e=>setAnnouncementCta(e.target.value)}/></label>
+          <label>CTA Link<input disabled={!permissions.settings} value={announcementLink} onChange={e=>setAnnouncementLink(e.target.value)}/></label>
+        </div>
+      </div>
+
       <div className="split">
         <label>Hero Headline *<input disabled={!permissions.settings} value={site.headline} onChange={e=>setSite({...site,headline:e.target.value})}/></label>
-        <label>Top Announcement Bar<input disabled={!permissions.settings} value={site.announcement} onChange={e=>setSite({...site,announcement:e.target.value})}/></label>
+        <label>Hero Fallback Image URL<input disabled={!permissions.settings} value={site.hero} onChange={e=>setSite({...site,hero:e.target.value})}/></label>
       </div>
       <label>Hero Subheadline / Description<textarea rows={2} disabled={!permissions.settings} value={site.description} onChange={e=>setSite({...site,description:e.target.value})}/></label>
       <div className="split">
@@ -245,6 +341,70 @@ export function StorefrontManager({
                 onClick={()=>setSite({...site,heroSlides:site.heroSlides.filter((_:unknown,i:number)=>i!==idx)})}><Trash2 size={14}/></button>}
             </div>)}
           </div>}
+      </div>
+    </div>}
+
+    {subTab==='categories'&&<div className="panel cc-card form">
+      <div className="cc-card-head">
+        <div>
+          <h3>Featured Service Categories (Homepage &amp; Navigation)</h3>
+          <small>Updates the 3 featured category cards on the homepage and the Services dropdown immediately.</small>
+        </div>
+        <a className="button secondary small" href="/#services" target="_blank" rel="noopener noreferrer">View Live <ArrowUpRight size={14}/></a>
+      </div>
+      <div className="cc-variant-list">
+        {categories.map((cat,idx)=><div key={cat.key} className="ops-card cc-card-form">
+          <div className="split">
+            <label>Category Title<input disabled={!permissions.category} value={cat.title}
+              onChange={e=>setCategories(list=>list.map((c,i)=>i===idx?{...c,title:e.target.value}:c))}/></label>
+            <label>Route Slug<input disabled value={'/'+cat.key}/></label>
+          </div>
+          <label>Description<textarea rows={2} disabled={!permissions.category} value={cat.description}
+            onChange={e=>setCategories(list=>list.map((c,i)=>i===idx?{...c,description:e.target.value}:c))}/></label>
+          <div className="actions">
+            <a className="button secondary small" href={'/'+cat.key} target="_blank" rel="noopener noreferrer">View Live <ArrowUpRight size={13}/></a>
+            {permissions.category&&<button type="button" className="button small" disabled={job.busy} onClick={()=>void saveCategory(cat)}>
+              <Save size={13}/> Save Category
+            </button>}
+          </div>
+        </div>)}
+      </div>
+    </div>}
+
+    {subTab==='blocks'&&<div className="panel cc-card form">
+      <div className="cc-card-head">
+        <div>
+          <h3>Homepage Authority Stats, Growth Steps &amp; Trust Pillars</h3>
+          <small>Directly controls the KPI strip, 3-step growth framework, and 6 operational pillars on the homepage.</small>
+        </div>
+        <div className="actions">
+          <a className="button secondary small" href="/" target="_blank" rel="noopener noreferrer">View Live <ArrowUpRight size={14}/></a>
+          {permissions.settings&&<button type="button" className="button small" disabled={job.busy} onClick={()=>void saveHomepageBlocks()}>
+            <Save size={14}/> {job.busy?'Saving…':'Publish Blocks'}
+          </button>}
+        </div>
+      </div>
+
+      <h4 className="cc-subhead">Authority KPI Strip ({authorityStats.length})</h4>
+      <div className="cc-inline-rows">
+        {authorityStats.map((stat,idx)=><div key={idx} className="split" style={{alignItems:'end'}}>
+          <label>Metric Value<input type="number" step="0.1" disabled={!permissions.settings} className="tabular-nums" value={stat.value}
+            onChange={e=>setAuthorityStats(list=>list.map((s,i)=>i===idx?{...s,value:Number(e.target.value)||0}:s))}/></label>
+          <label>Suffix<input disabled={!permissions.settings} value={stat.suffix}
+            onChange={e=>setAuthorityStats(list=>list.map((s,i)=>i===idx?{...s,suffix:e.target.value}:s))}/></label>
+          <label>Label<input disabled={!permissions.settings} value={stat.label}
+            onChange={e=>setAuthorityStats(list=>list.map((s,i)=>i===idx?{...s,label:e.target.value}:s))}/></label>
+        </div>)}
+      </div>
+
+      <h4 className="cc-subhead">Six Operational Trust Pillars ({trustPillars.length})</h4>
+      <div className="cc-inline-rows">
+        {trustPillars.map((pillar,idx)=><div key={pillar.code+idx} className="split" style={{alignItems:'start'}}>
+          <label>Title ({pillar.code})<input disabled={!permissions.settings} value={pillar.title}
+            onChange={e=>setTrustPillars(list=>list.map((p,i)=>i===idx?{...p,title:e.target.value}:p))}/></label>
+          <label>Detail<textarea rows={2} disabled={!permissions.settings} value={pillar.detail}
+            onChange={e=>setTrustPillars(list=>list.map((p,i)=>i===idx?{...p,detail:e.target.value}:p))}/></label>
+        </div>)}
       </div>
     </div>}
 

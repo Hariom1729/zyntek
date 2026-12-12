@@ -166,8 +166,9 @@ test('Control Center patch mutations, warehouse unit overrides, RBAC and audit d
     await db.warehouseLayoutVersion.deleteMany({where:{warehouse:warehouseKey}});
     await db.warehouseLayout.deleteMany({where:{warehouse:warehouseKey}});
     await db.entry.deleteMany({where:{kind:{in:['product','service','warehouse']},key:{in:[productKey,serviceKey,warehouseKey]}}});
-    await db.entry.deleteMany({where:{kind:'audit',data:{path:['actor'],equals:admin.email}}});
-    await db.entry.deleteMany({where:{kind:'audit',data:{path:['actor'],equals:contentMgr.email}}});
-    await db.user.deleteMany({where:{email:{in:[admin.email,contentMgr.email,support.email]}}});
+    if(admin.email)await db.entry.deleteMany({where:{kind:'audit',data:{path:['actor'],equals:admin.email}}});
+    if(contentMgr.email)await db.entry.deleteMany({where:{kind:'audit',data:{path:['actor'],equals:contentMgr.email}}});
+    const emails=[admin.email,contentMgr.email,support.email].filter((e):e is string=>Boolean(e));
+    if(emails.length)await db.user.deleteMany({where:{email:{in:emails}}});
   }
 });

@@ -18,11 +18,15 @@ import {BookingJourneyStepper,SpaceMapPicker,StorageLocationPreview} from './war
 import {SpaceCheckout,WarehouseCancel} from './space-checkout';
 import {GatePassCard} from './gate-pass';
 import {buildBookingGatePass} from '@/lib/gate-pass';
+import {getSiteConfig} from '@/lib/site-config';
+import {getCmsModule} from '@/lib/cms-modules';
 import {SpaceCalculator} from './space-calculator';
 import {LiveCapacityBar} from './live-capacity-bar';
 import {LazyFacilityTour,LazyHubNetworkMap} from './lazy-storefront';
 import {SpaceUnitSwitcher} from './unit-context';
 import {FacilityCapacityUnitBadge} from './warehouse-unit-readout';
+import {WhatsAppButton} from './whatsapp-button';
+import {buildOrderOrBookingWhatsAppMessage,buildWarehouseWhatsAppMessage} from '@/lib/whatsapp-shared';
 
 type Identity={id:string;name:string;email:string;role:string};
 type Query=Record<string,string|undefined>;
@@ -35,18 +39,23 @@ function bookingHref(warehouse:string,query:Query={}) {
 }
 
 export async function WarehouseDirectory({facilities,booking=false,query={}}:{facilities:Mapped[];booking?:boolean;query?:Query}) {
-  const [assets,posGroups]=await Promise.all([
+  const [assets,posGroups,site,siteConfig,networkCms]=await Promise.all([
     publicMedia(),
     db.storagePosition.groupBy({by:['warehouse'],_count:true}),
+    get('settings','website'),
+    getSiteConfig(),
+    booking?Promise.resolve(null):getCmsModule('network_cases_workflow'),
   ]);
+  const waPhone=site?.whatsapp?String(site.whatsapp):undefined;
+  const waEnabled=site?.whatsappEnabled!==false;
   const posCountMap=new Map<string,number>(posGroups.map(g=>[g.warehouse,g._count]));
   return <><PageIntro label="Warehouse network" title={booking?'Book warehouse space':'Warehouses'}
     description="Choose a facility, check dates and see exactly which positions are available before you book."/>
     <section className="shell section">
       <div style={{marginBottom:22,display:'flex',justifyContent:'flex-end'}}><SpaceUnitSwitcher compact layoutId="dir-unit-pill"/></div>
-      {!booking&&<div style={{marginBottom:42}}><LazyHubNetworkMap facilities={facilities.map(({key,title})=>({key,title,mapped:true}))}/></div>}
+      {!booking&&<div style={{marginBottom:42}}><LazyHubNetworkMap facilities={facilities.map(({key,title})=>({key,title,mapped:true}))} customHubs={networkCms?.hubs}/></div>}
       {booking&&<div style={{marginBottom:20}}><BookingJourneyStepper currentStep={1}/></div>}
-      {booking&&facilities.length>0&&<div style={{marginBottom:24}}><SpaceCalculator facilities={facilities.map(f=>({key:f.key,title:f.title}))}/></div>}
+      {booking&&facilities.length>0&&<div style={{marginBottom:24}}><SpaceCalculator facilities={facilities.map(f=>({key:f.key,title:f.title}))} bufferPct={siteConfig.calculators.volumetricBufferPct}/></div>}
       {facilities.length?<SpotlightCardGroup className="warehouse-directory">{facilities.map(facility=>{
         const bayCount=posCountMap.get(facility.key)??55;
         return <SpotlightCard className="service-card image-card warehouse-facility-card" key={facility.key}>
@@ -60,7 +69,14 @@ export async function WarehouseDirectory({facilities,booking=false,query={}}:{fa
           <FacilityCapacityUnitBadge positionCount={bayCount} totalSqFt={bayCount*16}/>
           <LiveCapacityBar warehouse={facility.key} compact/>
           <div className="actions card-actions"><Link className="button small" href={bookingHref(facility.key,query)}>Select warehouse &amp; map <ArrowUpRight size={15}/></Link>
-            {!booking&&<Link className="text-link animated-link cta-learn-more" href={'/warehouses/'+facility.key}><span>Facility details</span> <ArrowUpRight size={15}/></Link>}</div></div></SpotlightCard>;
+            {!booking&&<Link className="text-link animated-link cta-learn-more" href={'/warehouses/'+facility.key}><span>Facility details</span> <ArrowUpRight size={15}/></Link>}
+            <WhatsAppButton
+              phone={waPhone}
+              enabled={waEnabled}
+              message={buildWarehouseWhatsAppMessage({warehouseTitle:facility.title})}
+              label="WhatsApp"
+              variant="compact"
+            /></div></div></SpotlightCard>;
       })}</SpotlightCardGroup>:
         <EmptyState title="No warehouse layouts are open yet" description="Send your storage requirements and the team can follow up." image={visuals.hero} action={<Link className="button secondary" href="/warehouse-booking?legacy=1">Book or send a storage enquiry</Link>}/>}
       {!booking&&<div style={{marginTop:48}}><LazyFacilityTour facilities={facilities.map(f=>({key:f.key,title:f.title}))}/></div>}
@@ -74,7 +90,7 @@ export async function WarehousePublic({path,query,current}:{path:string[];query:
     if(view)notFound();
     if(!id)return <WarehouseDirectory facilities={await mappedFacilities()}/>;
     const {facility,design}=await mappedWarehouse(id);
-    const assets=await publicMedia();
+    const [assets,site]=await Promise.all([publicMedia(),get('settings','website')]);
     const image=assets.get(facility.galleryMedia?.[0])??(design.background?assets.get(design.background):undefined)??visuals.hero;
     return <><PageIntro label="Warehouse network" title={facility.title} description={facility.description}/><section className="shell section two-col warehouse-detail-public">
       <div className="directory-photo"><CurtainImage aspectRatio="16 / 10" immediate><ImageFrame image={image} sizes="(max-width: 700px) 100vw, 45vw"/></CurtainImage></div>
@@ -84,7 +100,16 @@ export async function WarehousePublic({path,query,current}:{path:string[];query:
         {facility.openingHours&&<p>Receiving hours: {facility.openingHours} IST</p>}{facility.contact&&<p>Warehouse contact: {facility.contact}</p>}
         <p>{design.units.filter(unit=>unit.state==='open').length} bookable positions on the floor plan.</p>
         <FacilityCapacityUnitBadge positionCount={design.units.length} totalSqFt={design.units.reduce((sum,u)=>sum+(u.width*u.length),0)}/>
-        <Link href={bookingHref(id)} className="button">Check dates and positions <ArrowUpRight size={16}/></Link>
+        <div className="actions">
+          <Link href={bookingHref(id)} className="button">Check dates and positions <ArrowUpRight size={16}/></Link>
+          <WhatsAppButton
+            phone={site?.whatsapp?String(site.whatsapp):facility.contact}
+            enabled={site?.whatsappEnabled!==false}
+            message={buildWarehouseWhatsAppMessage({warehouseTitle:facility.title})}
+            label="Inquire on WhatsApp"
+            variant="secondary"
+          />
+        </div>
       </AnimatedCard></section><section className="shell section"><LazyFacilityTour facilities={[{key:id,title:facility.title}]}/></section></>;
   }
   if(!id)return <WarehouseDirectory facilities={await mappedFacilities()} query={query} booking/>;
@@ -113,9 +138,10 @@ export async function WarehousePublic({path,query,current}:{path:string[];query:
     const booking=await getOwnedBookingNormalized(view,current.id,false).catch(()=>null);
     if(!booking?.mapped||booking.ownerId!==current.id)notFound();
     const confirmed=['confirmed','rescheduled','active','completed'].includes(booking.status);
-    const [mappedInfo,liveAvail]=await Promise.all([
+    const [mappedInfo,liveAvail,site]=await Promise.all([
       mappedWarehouse(booking.facility).catch(()=>null),
       mappedAvailability(booking.facility,booking.start,booking.end).catch(()=>null),
+      get('settings','website'),
     ]);
     return <><PageIntro label="Warehouse booking" title={confirmed?'Booking confirmed':'Warehouse booking status'} description={confirmed?'Keep the confirmation handy for your receiving appointment.':booking.note}/><section className="shell section">
       <div style={{marginBottom:20}}><BookingJourneyStepper currentStep={10}/></div>
@@ -128,6 +154,13 @@ export async function WarehousePublic({path,query,current}:{path:string[];query:
         {confirmed&&(()=>{const gp=buildBookingGatePass(booking);return <div style={{marginTop:18}}><GatePassCard pass={{...gp.payload,token:gp.token}}/></div>;})()}
         <div className="actions">
           {confirmed&&booking.receipt&&<><a href={'/api/download/booking/'+booking.key} className="button">Download confirmation</a><a className="button secondary" href={'/api/download/invoice/'+booking.receipt}>Download commercial invoice</a></>}
+          <WhatsAppButton
+            phone={site?.whatsapp?String(site.whatsapp):booking.facilityContact}
+            enabled={site?.whatsappEnabled!==false}
+            message={buildOrderOrBookingWhatsAppMessage({reference:booking.key,kind:'booking',facilityOrSummary:booking.facilityName})}
+            label="Need help? WhatsApp Support"
+            variant="secondary"
+          />
           <Link href="/account/bookings" className="text-link">Your bookings <ArrowUpRight size={16}/></Link>
         </div>{confirmed&&booking.facilityContact&&<p>Warehouse contact: {booking.facilityContact}</p>}
         {confirmed&&booking.received===undefined&&booking.status!=='completed'&&<WarehouseCancel warehouse={booking.facility} reference={booking.key}/>}

@@ -23,11 +23,12 @@ import {groups} from '@/lib/seed-data';
 import {currentRate,amountINR} from '@/lib/commerce';
 import {indiaDate} from '@/lib/space-shared';
 import {portalHeaderInfo} from '@/lib/portal-shared';
-import {CartAdd,ContactForm,Consent,MobileNav,NavLink,StickyHeader,StorageJump} from './interactive';
+import {BrandLink,CartAdd,ContactForm,Consent,MobileNav,NavLink,StickyHeader,StorageJump} from './interactive';
+import {ExploreAuthLink,HeaderAuthControls} from './header-auth';
 import {ServicesCarousel} from './services-carousel';
 import {SectionNavigation,SiteScroll} from './site-scroll';
 import {ThemeToggle} from './theme-toggle';
-import {LocaleToggle,T} from './locale-context';
+import {LocaleOverridesProvider,LocaleToggle,NavLabel,T} from './locale-context';
 import {CommandPalette} from './command-palette';
 import {CartPreviewTrigger} from './cart-drawer';
 import {
@@ -45,46 +46,106 @@ import {HomepageSlideshow} from './homepage-slideshow';
 import {HERO_3D_SLIDES,OPERATIONS_SLIDES,homepageHeroSlides} from '@/lib/hero-media';
 import {ProductQuickViewHost,ProductQuickViewTrigger} from './quick-view-drawer';
 import {CompareToggleButton,CompareTrayHost} from './compare-tray';
+import {WhatsAppButton} from './whatsapp-button';
+import {MarketplaceNetworkGrid,QuickCommerceHomeStrip} from './marketplace-network';
+import type {SiteConfig} from '@/lib/site-config-shared';
+import {
+  DEFAULT_NAVIGATION_I18N,
+  type HomeMediaWalkthroughConfig,
+  type MarketplaceCatalogConfig,
+  type NavigationI18nConfig,
+  type NetworkCasesWorkflowConfig,
+  type ReadinessGraderConfig,
+  type TechStackLeadershipConfig,
+} from '@/lib/cms-modules-shared';
+import {FreeAuditSection} from './free-audit-widget';
+import {
+  ClientStoriesCarousel,
+  GrowthFrameworkSection,
+  OpsTechStackSection,
+  SplitFaqSection,
+  TrustPillarsSection,
+} from './trust-showcase';
+import {buildGeneralWhatsAppMessage,buildWhatsAppUrl} from '@/lib/whatsapp-shared';
 import type {StorefrontCompareItem} from '@/lib/storefront-tools';
 import type {TranslationKey} from '@/lib/storefront-i18n';
 export function Brand({site}:{site:Row}) {
-  return <Link className="brand" href="/" aria-label={site.brand+' home'}>{site.logo?<img src={site.logo} alt="" width="38" height="38"/>:<span className="brand-mark"><Layers3 size={20} strokeWidth={2.5}/></span>}<strong>{site.brand}<i>.</i></strong></Link>;
+  return <BrandLink label={site.brand+' home'}>{site.logo?<img src={site.logo} alt="" width="38" height="38"/>:<span className="brand-mark"><Layers3 size={20} strokeWidth={2.5}/></span>}<strong>{site.brand}<i>.</i></strong></BrandLink>;
 }
-const navigation:[TranslationKey,string,string][]=[
-  ['nav.home','Home','/'],
-  ['nav.warehouseBooking','Warehouse Booking','/warehouse-booking'],
-  ['nav.products','Products','/products'],
-  ['nav.about','About','/about'],
-  ['nav.contact','Contact','/contact'],
-];
 export function Header({site,signedIn,userRole}:{site:Row;signedIn:boolean;userRole?:string}) {
-  const drawer=[navigation[0].slice(1),['Services','/services'],['Track Order / Booking','/track'],...navigation.slice(1).map(([,label,href])=>[label,href])];
+  const navConfig=(site.navigationI18n as NavigationI18nConfig|undefined)??DEFAULT_NAVIGATION_I18N;
+  const activeNav=navConfig.headerNav.filter(item=>item.enabled!==false);
+  const firstNav=activeNav[0]??DEFAULT_NAVIGATION_I18N.headerNav[0];
+  const restNav=activeNav.slice(1);
+  const dropdownExtras=navConfig.servicesDropdownExtras??DEFAULT_NAVIGATION_I18N.servicesDropdownExtras;
+  const drawer=[
+    [firstNav.label,firstNav.href],
+    ['Services','/services'],
+    ...dropdownExtras.map(ex=>[ex.title,ex.href]),
+    ['Track Order / Booking','/track'],
+    ...restNav.map(item=>[item.label,item.href]),
+  ];
   const portal=signedIn?portalHeaderInfo(userRole):null;
-  return <StickyHeader><div className="shell header-row"><Brand site={site}/><nav aria-label="Main navigation" className="desktop-nav">
-    <NavLink href="/"><T k="nav.home"/></NavLink><div className="services-menu"><NavLink href="/services"><T k="nav.services"/> <ChevronDown size={13}/></NavLink><div className="menu-panel">{groups.map(g=><Link key={g.key} href={'/'+g.key}><strong>{g.title}</strong><span>{g.description}</span></Link>)}<Link href="/services">Browse all services <ArrowRight size={15}/></Link></div></div>
-    {navigation.slice(1).map(([key,fallback,href])=><NavLink key={href} href={href}><T k={key} fallback={fallback}/></NavLink>)}</nav>
+  const waHref=site.whatsappEnabled!==false?buildWhatsAppUrl(site.whatsapp,buildGeneralWhatsAppMessage()):null;
+  const navGroups=(Array.isArray(site.categories)&&site.categories.length?site.categories:groups) as typeof groups;
+  const cfg=site.siteConfig as SiteConfig|undefined;
+  const announcementEnabled=Boolean(cfg?.storefront?.announcementEnabled);
+  const announcementText=String(cfg?.storefront?.announcementText||site.announcement||'').trim();
+  const announcementLink=String(cfg?.storefront?.announcementLink||'/warehouse-booking').trim();
+  const announcementCta=String(cfg?.storefront?.announcementCta||'Explore').trim();
+  return <>
+    {announcementEnabled&&announcementText&&<div className="site-announcement-bar" role="region" aria-label="Storefront announcement">
+      <div className="shell site-announcement-inner">
+        <span>{announcementText}</span>
+        {announcementLink&&<Link href={announcementLink} className="site-announcement-cta">{announcementCta} <ArrowRight size={13} aria-hidden="true"/></Link>}
+      </div>
+    </div>}
+    <StickyHeader><div className="shell header-row"><Brand site={site}/><nav aria-label="Main navigation" className="desktop-nav">
+    <NavLink href={firstNav.href}><NavLabel itemKey={firstNav.key} label={firstNav.label}/></NavLink><div className="services-menu"><NavLink href="/services"><T k="nav.services"/> <ChevronDown size={13}/></NavLink><div className="menu-panel">{navGroups.map(g=><Link key={g.key} href={'/'+g.key}><strong>{g.title}</strong><span>{g.description}</span></Link>)}{dropdownExtras.map(ex=><Link key={ex.href+ex.title} href={ex.href}><strong>{ex.title}</strong><span>{ex.description}</span></Link>)}<Link href="/services">Browse all services <ArrowRight size={15}/></Link></div></div>
+    {restNav.map(item=><NavLink key={item.href+item.label} href={item.href}><NavLabel itemKey={item.key} label={item.label}/></NavLink>)}</nav>
     <div className="header-actions"><CommandPalette userRole={userRole}/><CartPreviewTrigger/><ThemeToggle className="desktop-theme-toggle"/><LocaleToggle variant="compact"/>
-      {portal?<Link className="login-link header-portal-link" href={portal.href}>{portal.label}<span className="header-role-badge">{portal.badge}</span></Link>:<Link className="login-link" href="/login"><T k="nav.login"/></Link>}
+      <HeaderAuthControls initialSignedIn={signedIn} initialRole={userRole}/>
       <MagneticButton><Link className="button small header-cta" href="/warehouse-booking"><T k="nav.bookSlot"/></Link></MagneticButton>
-      <MobileNav items={[...drawer,[portal?`${portal.label} (${portal.badge})`:'Login',portal?portal.href:'/login'],['Book a Slot','/warehouse-booking']]}/></div>
-  </div></StickyHeader>;
+      <MobileNav signedIn={signedIn} items={[...drawer,...(waHref?[['Chat on WhatsApp',waHref]]:[]),...(portal?[[`${portal.label} (${portal.badge})`,portal.href]]:[]),['Book a Slot','/warehouse-booking']]}/></div>
+  </div></StickyHeader></>;
 }
 export function Footer({site}:{site:Row}) {
-  const links=[['Privacy Policy','/privacy-policy'],['Terms','/terms'],['Refund Policy','/refund-policy'],['Shipping Policy','/shipping-policy'],['Cookie Policy','/cookie-policy'],...(site.footerLinks??[]).map((l:Row)=>[l.label,l.url])];
-  return <footer className="footer"><div className="shell footer-grid">
-    <div><Brand site={site}/><p>{site.about}</p></div>
-    <div><strong><T k="footer.services"/></strong>{groups.map(g=><Link key={g.key} href={'/'+g.key}>{g.title}</Link>)}<Link href="/products"><T k="nav.products"/></Link></div>
-    <div><strong><T k="footer.explore"/></strong><Link href="/track"><T k="nav.track"/></Link><Link href="/warehouses"><T k="footer.warehouses"/></Link><Link href="/how-it-works"><T k="footer.howItWorks"/></Link><Link href="/blog"><T k="footer.resources"/></Link><Link href="/faq"><T k="footer.faqs"/></Link><Link href="/about"><T k="nav.about"/></Link></div>
-    <div><strong><T k="footer.contact"/></strong><span><MapPin size={15}/> {site.address}</span><a href={'tel:'+site.phone.replace(/\s/g,'')}><Phone size={15}/> {site.phone}</a><a href={'mailto:'+site.email}><Mail size={15}/> {site.email}</a><a href={'https://wa.me/'+site.whatsapp}>WhatsApp</a>{site.gst&&<span>GSTIN {site.gst}</span>}{site.socials?.map((social:Row)=><a key={social.url} href={social.url}>{social.label}</a>)}</div>
-  </div><div className="shell footer-bottom"><span>© {new Date().getFullYear()} {site.brand}</span><div>{links.map(([label,url])=><Link key={url} href={url}>{label}</Link>)}</div></div></footer>;
+  const navConfig=(site.navigationI18n as NavigationI18nConfig|undefined)??DEFAULT_NAVIGATION_I18N;
+  const footerColumns=navConfig.footerColumns?.length?navConfig.footerColumns:DEFAULT_NAVIGATION_I18N.footerColumns;
+  const policyLinks=[['Privacy Policy','/privacy-policy'],['Terms','/terms'],['Refund Policy','/refund-policy'],['Shipping Policy','/shipping-policy'],['Cookie Policy','/cookie-policy'],...(site.footerLinks??[]).map((l:Row)=>[l.label,l.url])];
+  return <footer className="footer mega-footer">
+    <div className="shell mega-footer-grid">
+      <div className="mega-footer-brand">
+        <Brand site={site}/>
+        <p>{site.about}</p>
+        <div className="mega-footer-contact">
+          <span><MapPin size={14} aria-hidden="true"/> {site.address}</span>
+          <a href={'tel:'+site.phone.replace(/\s/g,'')}><Phone size={14} aria-hidden="true"/> {site.phone}</a>
+          <a href={'mailto:'+site.email}><Mail size={14} aria-hidden="true"/> {site.email}</a>
+          <WhatsAppButton phone={site.whatsapp} enabled={site.whatsappEnabled!==false} message={buildGeneralWhatsAppMessage()} label="WhatsApp Support" variant="inline"/>
+          {site.gst&&<span className="tabular-nums">GSTIN {site.gst}</span>}
+        </div>
+      </div>
+
+      {footerColumns.map(col=><div key={col.id}>
+        <strong>{col.title}</strong>
+        {col.links.map(link=><Link key={col.id+link.href+link.label} href={link.href}>{link.label}</Link>)}
+      </div>)}
+    </div>
+    <div className="shell footer-bottom">
+      <span>© {new Date().getFullYear()} {site.brand}</span>
+      <div>{policyLinks.map(([label,url])=><Link key={url} href={url}>{label}</Link>)}</div>
+    </div>
+  </footer>;
 }
-export function PublicFrame({site,signedIn,userRole,assistant,children,checkoutPage,blockEnquiry}:{site:Row;signedIn:boolean;userRole?:string;assistant:Row|null;children:React.ReactNode;checkoutPage?:boolean;blockEnquiry?:boolean}) {
-  return <><InteractiveSheenController/><Header site={site} signedIn={signedIn} userRole={userRole}/><main id="main"><PageTransition>{children}</PageTransition></main><Footer site={site}/>
+export function PublicFrame({site,signedIn,userRole,assistant,children,checkoutPage}:{site:Row;signedIn:boolean;userRole?:string;assistant:Row|null;children:React.ReactNode;checkoutPage?:boolean;blockEnquiry?:boolean}) {
+  const navConfig=site.navigationI18n as NavigationI18nConfig|undefined;
+  return <LocaleOverridesProvider overrides={navConfig?.i18nOverrides}><InteractiveSheenController/><Header site={site} signedIn={signedIn} userRole={userRole}/><main id="main"><PageTransition>{children}</PageTransition></main><Footer site={site}/>
     <SiteScroll/>
     <ChatbotWidget inline={checkoutPage} config={{name:assistantName(assistant?.name),suggestions:assistant?.suggestions??[],
       chatGreeting:assistant?.welcome==='Hello! Ask me about marketplace services, products or warehouse storage.'?undefined:assistant?.welcome,
       voice:assistant?.voice!==false,voiceReady:speechConfigured(),whatsapp:site.whatsapp,
-      layoutPreview:process.env.ZYNTEK_VOICE_LAYOUT_PREVIEW==='1'&&/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(process.env.APP_URL??'')}}/><ProductQuickViewHost/><CompareTrayHost/><Consent/></>;
+      layoutPreview:process.env.ZYNTEK_VOICE_LAYOUT_PREVIEW==='1'&&/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(process.env.APP_URL??'')}}/><ProductQuickViewHost/><CompareTrayHost/><Consent/></LocaleOverridesProvider>;
 }
 const serviceIcons=[Store,TrendingUp,Warehouse];
 export function ServiceCard({item,image,eager=false,compareItem,disableTilt=false,immediate=false}:{item:{
@@ -138,12 +199,13 @@ export function CatalogueServiceCard({item,eager=false,disableTilt=false}:{item:
   }}/>;
 }
 const groupCategories=['Marketplace operations','Growth services','Fulfillment & warehouse'];
-function ServiceGroups({images}:{images:Visual[]}) {
+function ServiceGroups({images,categories}:{images:Visual[];categories?:typeof groups}) {
+  const list=categories?.length?categories.slice(0,3):groups;
   return <SpotlightCardGroup className="featured-service-grid">
-    {groups.map((group,index)=><ServiceCard
+    {list.map((group,index)=><ServiceCard
       key={group.key}
       image={images[index]}
-      item={{...group,category:groupCategories[index],href:'/'+group.key,icon:index}}
+      item={{...group,category:groupCategories[index]??'Featured category',href:'/'+group.key,icon:index}}
     />)}
   </SpotlightCardGroup>;
 }
@@ -160,7 +222,9 @@ export function ProductCard({item,disableTilt=false}:{item:Row;disableParallax?:
   const directCart=item.checkout&&item.priceType!=='quote'&&item.stock>0&&!item.variants?.length;
   const href='/products/'+item.key;
   const primary:Visual|undefined=item.thumbnail;
-  const second:Visual|undefined=item.visuals?.find((image:Visual)=>image.src!==primary?.src);
+  const allVisuals:Visual[]=Array.isArray(item.visuals)?item.visuals:(primary?[primary]:[]);
+  const second:Visual|undefined=allVisuals.find((image:Visual)=>image.src!==primary?.src);
+  const photoCount=allVisuals.length;
   const rateInr=item.priceType!=='quote'&&currentRate(item)!=null?Number(currentRate(item)):null;
   const priceLabel=item.priceType==='quote'||rateInr==null?'Request a quote':amountINR(rateInr*100);
   const quickEntry:StorefrontCompareItem={
@@ -175,6 +239,7 @@ export function ProductCard({item,disableTilt=false}:{item:Row;disableParallax?:
     inStock:available,
     imageSrc:primary?.src??visuals.catalogue.src,
     imageAlt:primary?.alt??item.title,
+    gallery:allVisuals.map(v=>({src:v.src,alt:v.alt,caption:v.caption})),
     specs:item.specifications||item.description||'Genuine commercial fulfillment and packaging equipment.',
     highlights:Array.isArray(item.benefits)?item.benefits.slice(0,3):[],
     checkout:!!item.checkout,
@@ -186,7 +251,10 @@ export function ProductCard({item,disableTilt=false}:{item:Row;disableParallax?:
       <CurtainImage
         className="product-parallax-frame"
         aspectRatio="1.65"
-        overlay={second?<span className="product-second-photo" aria-hidden="true"><ImageFrame image={{...second,alt:''}} sizes="(max-width: 650px) 94vw, 390px"/></span>:undefined}
+        overlay={<>
+          {second&&<span className="product-second-photo" aria-hidden="true"><ImageFrame image={{...second,alt:''}} sizes="(max-width: 650px) 94vw, 390px"/></span>}
+          {photoCount>1&&<span className="product-photo-count tabular-nums" aria-label={`${photoCount} product photos`}>1 / {photoCount} photos</span>}
+        </>}
       >
         <ImageFrame image={primary} sizes="(max-width: 650px) 94vw, 390px"/>
       </CurtainImage>
@@ -204,8 +272,29 @@ export function ProductCard({item,disableTilt=false}:{item:Row;disableParallax?:
     </div>
   </SpotlightCard>;
 }
-export function Home({site,services,products,faqs,testimonials,warehouses}:{site:Row;services:Row[];products:Row[];faqs:Row[];testimonials:Row[];warehouses:Row[]}) {
-  const featured=products.filter(row=>row.featured);
+export function Home({
+  site,
+  services,
+  products,
+  faqs,
+  testimonials,
+  warehouses,
+  cmsModules,
+}:{
+  site:Row;
+  services:Row[];
+  products:Row[];
+  faqs:Row[];
+  testimonials:Row[];
+  warehouses:Row[];
+  cmsModules?:{
+    marketplace_catalog?:MarketplaceCatalogConfig;
+    home_media_walkthrough?:HomeMediaWalkthroughConfig;
+    tech_stack_leadership?:TechStackLeadershipConfig;
+    network_cases_workflow?:NetworkCasesWorkflowConfig;
+  };
+}) {
+  const featured=products.filter(row=>row.featured).slice(0,8);
   const media=site.visuals??{};
   const workflow=site.workflow?.length?site.workflow:(site.steps as string[]).map(name=>({name,detail:''}));
   const serviceImages=[media.marketplace??visuals.marketplace,media.growth??media.catalogue??visuals.marketplace,media.warehouse??visuals.hero];
@@ -213,6 +302,18 @@ export function Home({site,services,products,faqs,testimonials,warehouses}:{site
   const bookingVisual=media.warehouseBooking??media.fulfillment??visuals.fulfillment;
   const workflowVisual=media.fulfillment??visuals.fulfillment;
   const heroOverride=media.hero??(site.hero&&site.hero!=='/warehouse.jpg'?{src:site.hero,alt:site.heroAlt}:undefined);
+  const operationsSlides=cmsModules?.home_media_walkthrough?.operationsSlides?.length
+    ?cmsModules.home_media_walkthrough.operationsSlides.map(slide=>({
+      id:slide.id,
+      src:slide.src,
+      alt:slide.alt,
+      eyebrow:slide.eyebrow??'',
+      title:slide.title??'',
+      subtitle:slide.subtitle??'',
+      objectPosition:slide.objectPosition,
+      ...(slide.ctaLabel&&slide.ctaHref?{cta:{label:slide.ctaLabel,href:slide.ctaHref}}:{}),
+    }))
+    :OPERATIONS_SLIDES;
   const customSlides=Array.isArray(site.heroSlides)?site.heroSlides.filter((s:Row)=>s?.src).map((s:Row,idx:number)=>({id:'custom-'+idx,src:String(s.src),alt:String(s.alt||site.heroAlt||'ZYNTEK warehouse'),eyebrow:'Featured',title:String(s.caption||s.alt||site.brand||'ZYNTEK warehouse'),subtitle:String(s.caption||''),caption:s.caption?String(s.caption):undefined})):[];
   const opsIds=new Set(OPERATIONS_SLIDES.map(s=>s.id));
   const heroSlides=[...customSlides,...HERO_3D_SLIDES,...homepageHeroSlides(heroOverride,[
@@ -232,13 +333,17 @@ export function Home({site,services,products,faqs,testimonials,warehouses}:{site
           <MaskedHeadline as="h2"><T k="home.servicesHeading"/></MaskedHeadline>
           <p className="section-lead"><T k="home.servicesLead"/></p>
         </div>
-        <Link className="button secondary section-cta" href="/services"><T k="home.viewAllServices"/> <ArrowUpRight size={16}/></Link>
+        <ExploreAuthLink className="button secondary section-cta" href="/services" heading="Verify to explore ZYNTEK services"><T k="home.viewAllServices"/> <ArrowUpRight size={16}/></ExploreAuthLink>
       </RevealSection>
-      <ServiceGroups images={serviceImages}/>
+      <ServiceGroups images={serviceImages} categories={Array.isArray(site.categories)?site.categories:undefined}/>
       <ServicesCarousel count={secondaryServices.length}>
         {secondaryServices.map(item=><CatalogueServiceCard key={item.key} item={item} eager disableTilt/>)}
       </ServicesCarousel>
-      <BillingCycleShowcase context="services"/>
+      <BillingCycleShowcase
+        context="services"
+        cycles={(site.siteConfig as SiteConfig|undefined)?.commerce?.billingCycles}
+        plans={(site.siteConfig as SiteConfig|undefined)?.commerce?.billingShowcasePlans}
+      />
     </section>
     <section className="operations-showcase section" id="inside-zyntek" aria-labelledby="inside-zyntek-title">
       <div className="shell">
@@ -250,7 +355,7 @@ export function Home({site,services,products,faqs,testimonials,warehouses}:{site
           </div>
         </RevealSection>
         <ScrollScaleFrame>
-          <HomepageSlideshow slides={OPERATIONS_SLIDES}/>
+          <HomepageSlideshow slides={operationsSlides}/>
         </ScrollScaleFrame>
       </div>
     </section>
@@ -273,59 +378,130 @@ export function Home({site,services,products,faqs,testimonials,warehouses}:{site
                 </CurtainImage>
               </div>
               <div className="actions">
-                <Link className="button secondary" href="/warehouses"><T k="home.exploreWarehouses"/> <ArrowUpRight size={16}/></Link>
+                <ExploreAuthLink className="button secondary" href="/warehouses" heading="Verify to explore ZYNTEK warehouses"><T k="home.exploreWarehouses"/> <ArrowUpRight size={16}/></ExploreAuthLink>
               </div>
             </div>
           </ScrollReveal>
           <StorageJump facilities={warehouses.map(({key,title,mapped})=>({key,title,mapped}))} today={indiaDate()}/>
         </div>
       </ScrollScaleFrame>
-      <div className="shell" style={{marginTop:22}}><BillingCycleShowcase context="storage"/></div>
-      <div className="shell" style={{marginTop:36}}><LazyHubNetworkMap facilities={warehouses.map(({key,title,mapped,address,openingHours})=>({key,title,mapped,address,openingHours}))} compact/></div>
+      <div className="shell" style={{marginTop:22}}>
+        <BillingCycleShowcase
+          context="storage"
+          cycles={(site.siteConfig as SiteConfig|undefined)?.commerce?.billingCycles}
+          plans={(site.siteConfig as SiteConfig|undefined)?.commerce?.billingShowcasePlans}
+        />
+      </div>
+      <div className="shell" style={{marginTop:36}}><LazyHubNetworkMap facilities={warehouses.map(({key,title,mapped,address,openingHours})=>({key,title,mapped,address,openingHours}))} compact customHubs={cmsModules?.network_cases_workflow?.hubs}/></div>
     </section>
     {site.showPlatforms!==false&&<PlatformMarquee platforms={site.platforms}/>}
-    {!!featured.length&&<section className="shell section" id="products"><RevealSection className="section-head"><div><span className="kicker"><T k="home.productsKicker"/></span><MaskedHeadline as="h2"><T k="home.productsHeading"/></MaskedHeadline></div><Link className="button secondary small" href="/products"><T k="home.browseProducts"/> <ArrowUpRight size={16}/></Link></RevealSection><SpotlightCardGroup className="service-grid">{featured.map(item=><ProductCard key={item.key} item={item}/>)}</SpotlightCardGroup></section>}
-    <LazyFulfillmentWalkthrough/>
-    <div className="shell section"><LazySavingsCalculator compact/></div>
-    <div className="shell section"><LazyImpactWall limit={6}/></div>
-    {!!testimonials.length&&<section className="shell section"><RevealSection className="section-head"><div><span className="kicker">Testimonials</span><MaskedHeadline as="h2">Customer stories</MaskedHeadline></div></RevealSection><RelatedRail label="Customer stories" className="testimonial-rail">{testimonials.map(row=><SpotlightCard key={row.key} className="service-card" tilt={false}>
-      {(row.visual||row.image)&&<div className="testimonial-photo"><ImageFrame image={row.visual??{src:row.image,alt:row.title}} sizes="64px"/></div>}
-      <span className="testimonial-rating" aria-label={row.rating+' out of 5 stars'}>{'★'.repeat(row.rating)}</span><blockquote>{row.quote}</blockquote><strong>{row.title}</strong><small>{row.company} · {row.industry}</small>{row.video&&<a className="text-link animated-link" href={row.video}>Watch testimonial</a>}</SpotlightCard>)}</RelatedRail></section>}
-    <section className="faq-band" id="questions"><div className="shell section faq-layout"><ScrollReveal><span className="kicker">FAQs</span><MaskedHeadline as="h2"><T k="home.faqsHeading"/></MaskedHeadline><Link className="text-link" href="/faq">View all questions <ArrowUpRight size={16}/></Link></ScrollReveal><FAQ rows={faqs.slice(0,5)}/></div></section>
-    <section className="shell final-cta"><div><span className="kicker"><T k="home.getStarted"/></span><MaskedHeadline as="h2">{site.finalHeadline}</MaskedHeadline></div><div className="actions"><MagneticButton><Link href={site.primaryCTALink||'/warehouse-booking'} className="button"><T k="home.heroPrimary" fallback={site.primaryCTA||'Book a Slot'}/></Link></MagneticButton><Link href={site.secondaryCTALink||'/contact'} className="button secondary"><T k="home.heroSecondary" fallback={site.secondaryCTA||'Contact team'}/></Link></div></section>
+    <QuickCommerceHomeStrip/>
+    <div className="shell section"><MarketplaceNetworkGrid catalog={cmsModules?.marketplace_catalog}/></div>
+    {!!featured.length&&<section className="shell section" id="products"><RevealSection className="section-head"><div><span className="kicker"><T k="home.productsKicker"/></span><MaskedHeadline as="h2"><T k="home.productsHeading"/></MaskedHeadline></div><ExploreAuthLink className="button secondary small" href="/products" heading="Verify to browse ZYNTEK products"><T k="home.browseProducts"/> <ArrowUpRight size={16}/></ExploreAuthLink></RevealSection><SpotlightCardGroup className="service-grid">{featured.map(item=><ProductCard key={item.key} item={item}/>)}</SpotlightCardGroup></section>}
+    <LazyFulfillmentWalkthrough steps={cmsModules?.home_media_walkthrough?.walkthroughSteps}/>
+    <GrowthFrameworkSection steps={(site.siteConfig as SiteConfig|undefined)?.storefront?.growthSteps}/>
+    <OpsTechStackSection tabs={cmsModules?.tech_stack_leadership?.techStackTabs}/>
+    <div className="shell section"><LazySavingsCalculator compact rates={(site.siteConfig as SiteConfig|undefined)?.calculators?.savingsModel}/></div>
+    <TrustPillarsSection
+      stats={(site.siteConfig as SiteConfig|undefined)?.storefront?.authorityStats}
+      pillars={(site.siteConfig as SiteConfig|undefined)?.storefront?.trustPillars}
+      leadership={cmsModules?.tech_stack_leadership?.leadership}
+    />
+    <div className="shell section"><LazyImpactWall limit={6} caseStudies={cmsModules?.network_cases_workflow?.caseStudies}/></div>
+    <ClientStoriesCarousel testimonials={testimonials}/>
+    <FreeAuditSection/>
+    <SplitFaqSection rows={faqs.slice(0,8).map((row,idx)=>({key:String(row.key||idx),title:String(row.title??''),answer:String(row.answer??'')}))} showAllLink/>
+    <section className="shell final-cta"><div><span className="kicker"><T k="home.getStarted"/></span><MaskedHeadline as="h2">{site.finalHeadline}</MaskedHeadline></div><div className="actions"><MagneticButton><ExploreAuthLink href={site.primaryCTALink||'/warehouse-booking'} className="button" heading="Verify to book your warehouse slot"><T k="home.heroPrimary" fallback={site.primaryCTA||'Book a Slot'}/></ExploreAuthLink></MagneticButton><Link href={site.secondaryCTALink||'/contact'} className="button secondary"><T k="home.heroSecondary" fallback={site.secondaryCTA||'Contact team'}/></Link></div></section>
   </>;
 }
 export function PageIntro({label,title,description}:{label?:string;title:string;description?:string}) {
   return <div className="page-intro"><div className="shell"><div className="breadcrumb"><Link href="/">Home</Link><span>/</span><span>{label||title}</span></div><MaskedHeadline as="h1" immediate>{title}</MaskedHeadline>{description&&<p>{description}</p>}</div></div>;
 }
-export function ServiceIndex({services,group,query,packagingProducts=[]}:{services:Row[];group?:typeof groups[number];query?:string;packagingProducts?:CrossSellProduct[]}) {
+export function ServiceIndex({services,group,query,packagingProducts=[],siteConfig,marketplaceCatalog,readinessGrader}:{services:Row[];group?:typeof groups[number];query?:string;packagingProducts?:CrossSellProduct[];siteConfig?:SiteConfig;marketplaceCatalog?:MarketplaceCatalogConfig;readinessGrader?:ReadinessGraderConfig}) {
   const rows=services.filter(s=>(!group||s.group===group.key)&&(!query||(s.title+' '+s.description).toLowerCase().includes(query.toLowerCase())));
+  const bundleConfig=siteConfig?{
+    basePickFeeInr:siteConfig.calculators.fulfillmentBundle.basePickFeeInr,
+    gstRatePct:siteConfig.calculators.fulfillmentBundle.gstRatePct??siteConfig.tax.defaultServiceGstPct,
+    modules:siteConfig.calculators.fulfillmentBundle.modules,
+  }:undefined;
   return <><PageIntro label="Services" title={group?.title??'Services for online sellers'} description={group?.description??'Find marketplace, growth, and fulfillment support for your business.'}/><section className="shell section">
     <form className="filter-bar"><label><span>Search services</span><input name="q" defaultValue={query} placeholder="Search by service name"/></label><button className="button"><Search size={17}/> Search</button></form>
     {!rows.length?<EmptyState title="No services match your search" description="Try a marketplace name or a service such as storage." image={visuals.marketplace}/>:<SpotlightCardGroup className="service-grid">{rows.map(item=><CatalogueServiceCard key={item.key} item={item}/>)}</SpotlightCardGroup>}
-    {(group?.key==='marketplace-management'||group?.key==='growth-services')&&<div style={{marginTop:48}}><LazyMarketplaceGrader title={group?.key==='growth-services'?'Score your Ads, Listing & Dispatch Growth Readiness':'Grade your Marketplace Account Health'}/></div>}
+    {(group?.key==='marketplace-management'||group?.key==='growth-services')&&<div style={{marginTop:48}}><LazyMarketplaceGrader title={group?.key==='growth-services'?'Score your Ads, Listing & Dispatch Growth Readiness':'Grade your Marketplace Account Health'} config={readinessGrader}/></div>}
+    {!group&&<div style={{marginTop:48}}><MarketplaceNetworkGrid compact catalog={marketplaceCatalog}/></div>}
+    {!group&&<div style={{marginTop:48}}><FreeAuditSection id="services-free-audit"/></div>}
     {group?.key==='fulfillment'&&<div style={{marginTop:48}}><LazyPalletPreviewer crossSellProducts={packagingProducts}/></div>}
-    {(group?.key==='fulfillment'||!group)&&<div style={{marginTop:48}}><LazyFulfillmentConfigurator/></div>}
-    {!group&&<div style={{marginTop:48}}><LazySavingsCalculator/></div>}
+    {(group?.key==='fulfillment'||!group)&&<div style={{marginTop:48}}><LazyFulfillmentConfigurator config={bundleConfig}/></div>}
+    {!group&&<div style={{marginTop:48}}><LazySavingsCalculator rates={siteConfig?.calculators?.savingsModel}/></div>}
   </section></>;
 }
 export function ContactPage({site,services,selection,description}:{site:Row;services:Row[];selection?:string;description?:string}) {
   return <><PageIntro title="Talk to our team" description="Tell us which marketplace, product or warehouse service you need."/><AnimatedCardGrid className="shell section two-col contact-card-grid" disableParallax>
-    <AnimatedCard as="div" disableParallax className="panel contact-info-card"><h2>Contact {site.brand}</h2><div className="contact-lines"><a href={'tel:'+site.phone.replace(/\s/g,'')}><Phone size={18}/>{site.phone}</a><a href={'mailto:'+site.email}><Mail size={18}/>{site.email}</a><p><MapPin size={18}/>{site.address}</p><a className="button secondary" href={'https://wa.me/'+site.whatsapp}>Chat on WhatsApp</a></div></AnimatedCard>
+    <AnimatedCard as="div" disableParallax className="panel contact-info-card"><h2>Contact {site.brand}</h2><div className="contact-lines"><a href={'tel:'+site.phone.replace(/\s/g,'')}><Phone size={18}/>{site.phone}</a><a href={'mailto:'+site.email}><Mail size={18}/>{site.email}</a><p><MapPin size={18}/>{site.address}</p><WhatsAppButton phone={site.whatsapp} enabled={site.whatsappEnabled!==false} message={buildGeneralWhatsAppMessage(selection)} label="Chat on WhatsApp" variant="secondary"/></div></AnimatedCard>
     <ContactForm choices={services.map(s=>s.title)} selection={selection} description={description}/></AnimatedCardGrid></>;
 }
 export function ProductIndex({products,query,emptyImage=visuals.catalogue}:{products:Row[];query:Record<string,string|undefined>;emptyImage?:Visual}) {
-  const categories=[...new Set(products.map(p=>p.category).filter(Boolean))];
-  let rows=products.filter(p=>(!query.q||(p.title+' '+p.description+' '+p.sku).toLowerCase().includes(query.q!.toLowerCase()))&&
+  const categoryCounts=new Map<string,number>();
+  for(const p of products) {
+    if(p.category)categoryCounts.set(p.category,(categoryCounts.get(p.category)??0)+1);
+  }
+  const categories=[...categoryCounts.keys()];
+  let rows=products.filter(p=>(!query.q||(p.title+' '+p.description+' '+p.sku+' '+(p.category??'')).toLowerCase().includes(query.q!.toLowerCase()))&&
     (!query.category||p.category===query.category)&&(!query.available||p.stock>0||p.variants?.some((v:Row)=>v.stock>0))&&
     (!query.min||p.priceType!=='quote'&&currentRate(p)>=Number(query.min))&&(!query.max||p.priceType!=='quote'&&currentRate(p)<=Number(query.max)));
   if(query.sort==='price') rows=rows.toSorted((a,b)=>(currentRate(a)??Infinity)-(currentRate(b)??Infinity));
-  if(query.sort==='popularity') rows=rows.toSorted((a,b)=>(b.popularity??0)-(a.popularity??0));
-  if(query.sort==='featured') rows=rows.toSorted((a,b)=>Number(!!b.featured)-Number(!!a.featured)||(a.sort??0)-(b.sort??0));
-  return <><PageIntro title="Product catalogue" description="Browse published products and get a quote from the team."/><section className="shell section">
-    <form className="filter-bar"><label>Search products<input name="q" defaultValue={query.q} placeholder="Name or SKU"/></label><label>Category<select name="category" defaultValue={query.category}><option value="">All categories</option>{categories.map(c=><option key={c}>{c}</option>)}</select></label>
+  else if(query.sort==='price-desc') rows=rows.toSorted((a,b)=>(currentRate(b)??0)-(currentRate(a)??0));
+  else if(query.sort==='popularity') rows=rows.toSorted((a,b)=>(b.popularity??0)-(a.popularity??0));
+  else if(query.sort==='featured') rows=rows.toSorted((a,b)=>Number(!!b.featured)-Number(!!a.featured)||(a.sort??999)-(b.sort??999));
+  else rows=rows.toSorted((a,b)=>(a.sort??999)-(b.sort??999));
+
+  const pageSize=12;
+  const totalPages=Math.max(1,Math.ceil(rows.length/pageSize));
+  const rawPage=Number.parseInt(query.page??'1',10);
+  const currentPage=Number.isFinite(rawPage)&&rawPage>=1?Math.min(rawPage,totalPages):1;
+  const startIdx=(currentPage-1)*pageSize;
+  const pageRows=rows.slice(startIdx,startIdx+pageSize);
+
+  const buildUrl=(overrides:Record<string,string|undefined>)=>{
+    const next=new URLSearchParams();
+    const merged={...query,...overrides};
+    for(const [k,v] of Object.entries(merged)) {
+      if(v&&!(k==='page'&&v==='1'))next.set(k,v);
+    }
+    const qs=next.toString();
+    return qs?`/products?${qs}`:'/products';
+  };
+
+  return <><PageIntro title="Product catalogue" description="Browse 50+ commercial packaging, barcoding, hardware, and warehouse fulfillment supplies with instant GST checkout."/><section className="shell section">
+    {categories.length>0&&<nav className="product-category-pills" aria-label="Filter products by category">
+      <Link href={buildUrl({category:undefined,page:'1'})} className={!query.category?'is-active':undefined}>
+        All Supplies <span className="tabular-nums">{products.length}</span>
+      </Link>
+      {categories.map(cat=>(
+        <Link key={cat} href={buildUrl({category:cat,page:'1'})} className={query.category===cat?'is-active':undefined}>
+          {cat} <span className="tabular-nums">{categoryCounts.get(cat)}</span>
+        </Link>
+      ))}
+    </nav>}
+    <form className="filter-bar"><label>Search products<input name="q" defaultValue={query.q} placeholder="Name, category or SKU"/></label><label>Category<select name="category" defaultValue={query.category}><option value="">All categories</option>{categories.map(c=><option key={c}>{c}</option>)}</select></label>
     <label>Min price (₹)<input name="min" min="0" type="number" defaultValue={query.min}/></label><label>Max price (₹)<input name="max" min="0" type="number" defaultValue={query.max}/></label>
-    <label>Availability<select name="available" defaultValue={query.available}><option value="">Any</option><option value="1">In stock</option></select></label><label>Sort by<select name="sort" defaultValue={query.sort}><option value="newest">Newest</option><option value="price">Price</option><option value="featured">Featured</option><option value="popularity">Popularity</option></select></label><button className="button">Apply</button></form>
-    {rows.length?<SpotlightCardGroup className="service-grid">{rows.map(item=><ProductCard item={item} key={item.key}/>)}</SpotlightCardGroup>:<EmptyState title={products.length?'No products match these filters':'No products have been published yet'} description="Ask us about products or get help with a quote." image={emptyImage} action={<Link className="text-link" href="/contact">Contact our team <ArrowUpRight size={16}/></Link>}/>}</section></>;
+    <label>Availability<select name="available" defaultValue={query.available}><option value="">Any</option><option value="1">In stock</option></select></label><label>Sort by<select name="sort" defaultValue={query.sort}><option value="newest">Recommended</option><option value="price">Price: Low to High</option><option value="price-desc">Price: High to Low</option><option value="featured">Featured</option><option value="popularity">Popularity</option></select></label><button className="button">Apply</button></form>
+    {rows.length>0&&<div className="product-catalog-summary tabular-nums">
+      <span>Showing <strong>{startIdx+1}–{Math.min(startIdx+pageSize,rows.length)}</strong> of <strong>{rows.length}</strong> products{query.category?` in ${query.category}`:''}</span>
+      {(query.q||query.category||query.min||query.max||query.available)&&<Link className="text-link" href="/products">Clear filters</Link>}
+    </div>}
+    {pageRows.length?<SpotlightCardGroup className="service-grid">{pageRows.map(item=><ProductCard item={item} key={item.key}/>)}</SpotlightCardGroup>:<EmptyState title={products.length?'No products match these filters':'No products have been published yet'} description="Ask us about products or get help with a quote." image={emptyImage} action={<Link className="text-link" href="/contact">Contact our team <ArrowUpRight size={16}/></Link>}/>}
+    {totalPages>1&&<nav className="product-pagination tabular-nums" aria-label="Product pages">
+      {currentPage>1?<Link className="button secondary small" href={buildUrl({page:String(currentPage-1)})}>← Previous</Link>:<span className="button secondary small is-disabled" aria-disabled="true">← Previous</span>}
+      <div className="product-page-numbers">
+        {Array.from({length:totalPages},(_,idx)=>idx+1).map(pageNum=>(
+          <Link key={pageNum} href={buildUrl({page:String(pageNum)})} className={pageNum===currentPage?'is-current':undefined} aria-current={pageNum===currentPage?'page':undefined}>
+            {pageNum}
+          </Link>
+        ))}
+      </div>
+      {currentPage<totalPages?<Link className="button secondary small" href={buildUrl({page:String(currentPage+1)})}>Next →</Link>:<span className="button secondary small is-disabled" aria-disabled="true">Next →</span>}
+    </nav>}
+  </section></>;
 }
 export const cleanRows=(rows:Row[])=>sorted(rows.filter(active));

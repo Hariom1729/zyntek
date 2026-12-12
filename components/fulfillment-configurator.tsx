@@ -17,6 +17,7 @@ import {
 import {
   calculateFulfillmentBundle,
   FULFILLMENT_MODULES,
+  type FulfillmentBundleOverrides,
   type FulfillmentModuleId,
 } from '@/lib/storefront-tools';
 import {AnimatedCard,AnimatedCardGrid} from './animated-card';
@@ -35,9 +36,10 @@ function inr(value:number) {
   return new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(value);
 }
 
-export function FulfillmentConfigurator() {
+export function FulfillmentConfigurator({config}:{config?:FulfillmentBundleOverrides}) {
+  const modulesList=config?.modules?.length?config.modules:FULFILLMENT_MODULES;
   const [selected,setSelected]=useState<FulfillmentModuleId[]>(
-    FULFILLMENT_MODULES.filter(m=>m.defaultSelected).map(m=>m.id)
+    modulesList.filter(m=>m.defaultSelected).map(m=>m.id)
   );
   const [monthlyOrders,setMonthlyOrders]=useState(1200);
   const reduce=useReducedMotion();
@@ -45,8 +47,8 @@ export function FulfillmentConfigurator() {
   const volumeId=useId();
 
   const estimate=useMemo(
-    ()=>calculateFulfillmentBundle(selected,monthlyOrders),
-    [selected,monthlyOrders]
+    ()=>calculateFulfillmentBundle(selected,monthlyOrders,config),
+    [selected,monthlyOrders,config]
   );
 
   function toggleModule(id:FulfillmentModuleId) {
@@ -64,7 +66,7 @@ export function FulfillmentConfigurator() {
 
     <div className="sf-config-layout">
       <AnimatedCardGrid className="sf-module-grid" disableParallax role="group" aria-label="Fulfillment service modules">
-        {FULFILLMENT_MODULES.map(mod=>{
+        {modulesList.map(mod=>{
           const isSelected=selected.includes(mod.id);
           const Icon=MODULE_ICONS[mod.id]??Box;
           return <AnimatedCard key={mod.id} as="div" disableParallax className="sf-module-card-slot" interactive={false}>
@@ -92,7 +94,7 @@ export function FulfillmentConfigurator() {
       <AnimatedCard as="aside" interactive={false} disableParallax className="panel sf-bundle-summary layer-stack" aria-live="polite">
         <div className="sf-bundle-head">
           <span className="kicker"><Sparkles size={13} aria-hidden="true"/> Live Bundle Estimate</span>
-          <strong>{estimate.selectedModules.length} of {FULFILLMENT_MODULES.length} modules selected</strong>
+          <strong>{estimate.selectedModules.length} of {modulesList.length} modules selected</strong>
         </div>
 
         <label htmlFor={volumeId} className="sf-bundle-vol">

@@ -329,7 +329,7 @@ export function AccountInventoryPortal({initial}:{initial:SellerOpsInitial}) {
             </select></label>
             <label>Date<input type="date" min={indiaDate()} value={dispatchDockDate} onChange={e=>setDispatchDockDate(e.target.value)}/></label>
             <label>Time window<select value={dispatchDockTime} onChange={e=>setDispatchDockTime(e.target.value)}>
-              {DOCK_TIME_SLOTS.map(s=><option key={s} value={s} disabled={isSlotOccupied(dispatchDockDoor,s,60)}>{s} IST {isSlotOccupied(dispatchDockDoor,s,60)?'(Booked)':''}</option>)}
+              {(dockAvail?.slots??DOCK_TIME_SLOTS).map(s=><option key={s} value={s} disabled={isSlotOccupied(dispatchDockDoor,s,60)}>{s} IST {isSlotOccupied(dispatchDockDoor,s,60)?'(Booked)':''}</option>)}
             </select></label>
             <label>Pickup vehicle no.<input value={dispatchVehicle} onChange={e=>setDispatchVehicle(e.target.value)} placeholder="e.g. KA01MJ4410"/></label>
           </div>}
@@ -377,7 +377,7 @@ export function AccountInventoryPortal({initial}:{initial:SellerOpsInitial}) {
             {(dockAvail?.doors??DOCK_DOORS).map(d=><option key={d} value={d}>{d}</option>)}
           </select></label>
           <label>Window start (IST)<select value={asnDockTime} onChange={e=>setAsnDockTime(e.target.value)}>
-            {DOCK_TIME_SLOTS.map(s=><option key={s} value={s} disabled={isSlotOccupied(asnDockDoor,s,asnDockDuration)}>
+            {(dockAvail?.slots??DOCK_TIME_SLOTS).map(s=><option key={s} value={s} disabled={isSlotOccupied(asnDockDoor,s,asnDockDuration)}>
               {s} IST {isSlotOccupied(asnDockDoor,s,asnDockDuration)?'(Booked)':''}
             </option>)}
           </select></label>

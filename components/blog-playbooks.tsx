@@ -153,6 +153,8 @@ export function BlogPlaybookArticle({playbook}:{playbook:SellerPlaybook}) {
         method:'POST',
         headers:{'Content-Type':'application/json'},
         body:JSON.stringify({
+          playbookSlug:playbook.slug,
+          checkedIds,
           title:playbook.title,
           topic:playbook.topic,
           checklistTitle:playbook.checklistTitle,

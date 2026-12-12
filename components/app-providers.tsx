@@ -3,6 +3,8 @@ import type {ReactNode} from 'react';
 import {LazyMotion,MotionConfig} from 'framer-motion';
 import {RouteProgress} from './route-progress';
 import {ToastProvider} from './toast-provider';
+import {AuthModalHost} from './auth-modal';
+import {FreeAuditModalHost} from './free-audit-modal';
 import {LocaleProvider} from './locale-context';
 import {SpaceUnitProvider} from './unit-context';
 
@@ -16,6 +18,8 @@ export function AppProviders({children}:{children:ReactNode}) {
           <ToastProvider>
             <RouteProgress/>
             {children}
+            <AuthModalHost/>
+            <FreeAuditModalHost/>
           </ToastProvider>
         </SpaceUnitProvider>
       </LocaleProvider>

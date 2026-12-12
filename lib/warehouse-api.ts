@@ -13,6 +13,7 @@ import {
   updateDockAppointmentStatus,
 } from './logistics';
 import {DOCK_DOORS,DOCK_TIME_SLOTS} from './logistics-shared';
+import {getCmsModule} from './cms-modules';
 import {getLogisticsOverview,syncMarketplaceOrders} from './marketplace-sync';
 import {checkoutPayload,openMappedCheckout,openWarehouseRazorpayOrder,verifyWarehouseRazorpayPayment} from './commerce';
 import {adminLiveHolds,adminWarehousePricing,availability,blockSpaces,completeMappedBooking,createSpaceHold,mappedFacilities,mappedInventory,mutateMappedBooking,onWarehouseAvailabilityChange,ownedSpaceHold,presentHold,publicSpaceLayout,releaseSpaceHold,removeSpaceBlock,saveSpaceDesign,saveWarehousePricing,saveWarehouseUnitOverrides,simulateWarehouseQuote,spaceBlocks,spaceEditor,spaceReview} from './warehouse-spaces';
@@ -112,9 +113,15 @@ export async function warehouseGet(req:Request,parts:string[]) {
       key:a.key,warehouse:a.warehouse,warehouseName:a.warehouseName,dock:a.dock,date:a.date,startTime:a.startTime,
       endTime:a.endTime,durationMinutes:a.durationMinutes,direction:a.direction,status:a.status,vehicleNumber:'Reserved',company:'Booked',
     });
-    const wh=await get('warehouse',warehouse);
-    const doors:string[]=Array.isArray(wh?.docks)&&wh.docks.length?wh.docks:[...DOCK_DOORS];
-    return {warehouse,date,doors,slots:DOCK_TIME_SLOTS,appointments:sanitized};
+    const [wh,dockDefaults]=await Promise.all([
+      get('warehouse',warehouse),
+      getCmsModule('dock_defaults'),
+    ]);
+    const doors:string[]=Array.isArray(wh?.docks)&&wh.docks.length
+      ?wh.docks
+      :(dockDefaults.doors.length?dockDefaults.doors:[...DOCK_DOORS]);
+    const slots=dockDefaults.timeSlots.length?dockDefaults.timeSlots:[...DOCK_TIME_SLOTS];
+    return {warehouse,date,doors,slots,appointments:sanitized};
   }
   if(op==='ops-summary'){
     await permitOps();

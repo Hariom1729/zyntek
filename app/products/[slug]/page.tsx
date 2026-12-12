@@ -11,6 +11,8 @@ import {PinCodeReachStrip} from '@/components/hub-network-map';
 import {LazyPalletPreviewer} from '@/components/lazy-storefront';
 import {ProductDetail} from '@/components/product-detail';
 import {PageIntro,ProductCard,PublicFrame,cleanRows} from '@/components/public';
+import {WhatsAppButton} from '@/components/whatsapp-button';
+import {buildProductWhatsAppMessage} from '@/lib/whatsapp-shared';
 import {buildBreadcrumbNode,buildProductJsonLd} from '@/lib/seo-helpers';
 import {buildCompanySchema,buildRouteMetadata,getCrossSellProducts,getRouteShellData,JsonLdScript} from '@/lib/page-loaders';
 
@@ -49,6 +51,12 @@ export default async function ProductDetailPage({params,searchParams}:Props) {
   const related=decoratedAll.filter(row=>row.key!==slug&&row.category===item.category).slice(0,8);
   const crossSell=await getCrossSellProducts(assets,slug,decoratedAll);
   const quote=item.quotes!==false?<Link className="button" href={'/contact?service='+encodeURIComponent(item.title)}>Request a quote <ArrowRight size={16}/></Link>:undefined;
+  const priceLabel=price==null?'Quote on request':amountINR(price*100);
+  const whatsappMessage=buildProductWhatsAppMessage({
+    title:item.title,
+    sku:item.sku,
+    priceLabel,
+  });
 
   return <PublicFrame site={site} signedIn={!!current} userRole={current?.role} assistant={assistant} checkoutPage>
     <JsonLdScript items={[
@@ -71,6 +79,15 @@ export default async function ProductDetailPage({params,searchParams}:Props) {
       <p className={'stock-indicator'+(inStock?' is-in-stock':'')}><i aria-hidden="true"/>{inStock?'In stock':'Availability on request'} · SKU {item.sku}</p>
       <p>{item.description}</p>
       {item.specifications&&<><h3>Specifications</h3><p>{item.specifications}</p></>}
+      <div className="product-whatsapp-row">
+        <WhatsAppButton
+          phone={site.whatsapp}
+          enabled={site.whatsappEnabled!==false}
+          message={whatsappMessage}
+          label="Inquire on WhatsApp"
+          variant="secondary"
+        />
+      </div>
       <PinCodeReachStrip productTitle={item.title}/>
       {(item.benefits?.length>0||item.shippingInfo||item.returnInfo)&&<div className="accordion-group">
         {item.benefits?.length>0&&<details><summary>Key benefits</summary><ul>{item.benefits.map((benefit:string)=><li key={benefit}>{benefit}</li>)}</ul></details>}

@@ -8,8 +8,12 @@ datasource db {
 
 model User {
   id                  String               @id @default(uuid())
-  email               String               @unique
-  passwordHash        String
+  email               String?              @unique
+  phone               String?              @unique
+  googleId            String?              @unique
+  avatarUrl           String?
+  authProvider        String               @default("LOCAL")
+  passwordHash        String?
   name                String
   role                String               @default("customer")
   emailVerifiedAt     DateTime?
@@ -553,8 +557,10 @@ model WorkspaceInvoice {
   totalPaise         Int       @default(0)
   paidPaise          Int       @default(0)
   balanceDuePaise    Int       @default(0)
-  linesJson          Json
-  finalizedAt        DateTime?
+  linesJson           Json
+  gstRateBps          Int       @default(0)
+  invoiceSnapshotJson Json?
+  finalizedAt         DateTime?
   paidAt             DateTime?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
@@ -770,6 +776,9 @@ model Order {
   receiptNumber       String?
   carrier             String?
   trackingCode        String?
+  effectiveGstRateBps Int?
+  invoiceSnapshotJson Json?
+  pricingLockedAt     DateTime?
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
   user                User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
@@ -809,11 +818,16 @@ model WarehouseBooking {
   status           String               @default("PENDING_PAYMENT")
   startDate        DateTime             @db.Date
   endDate          DateTime             @db.Date
-  baseRentPaise    Int                  @default(0)
-  addonsPaise      Int                  @default(0)
-  depositPaise     Int                  @default(0)
-  gstPaise         Int                  @default(0)
-  totalPaise       Int
+  baseRentPaise       Int                  @default(0)
+  addonsPaise         Int                  @default(0)
+  handlingPaise       Int                  @default(0)
+  discountPaise       Int                  @default(0)
+  depositPaise        Int                  @default(0)
+  gstPaise            Int                  @default(0)
+  effectiveGstRateBps Int?
+  totalPaise          Int
+  invoiceSnapshotJson Json?
+  pricingLockedAt     DateTime?
   addonsJson       Json?
   positionCodes    Json?
   customerName     String?
@@ -895,7 +909,7 @@ model AuditLog {
 
 model AuthToken {
   id          String    @id @default(uuid())
-  userId      String
+  userId      String?
   purpose     String
   tokenHash   String    @unique
   target      String
@@ -904,8 +918,9 @@ model AuthToken {
   expiresAt   DateTime
   consumedAt  DateTime?
   createdAt   DateTime  @default(now())
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user        User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, purpose, consumedAt])
+  @@index([purpose, target, consumedAt])
   @@index([expiresAt])
 }

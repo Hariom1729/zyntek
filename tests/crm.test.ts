@@ -225,7 +225,7 @@ test('customer lead popup, duplicate prevention, activity tracking and admin CRM
       await db.entry.deleteMany({where:{OR:[{kind:'lead',key:reference},{kind:'notification',data:{path:['reference'],equals:reference}}]}});
     }
     await db.entry.deleteMany({where:{kind:'crm-popup-submitted',key:{in:[...createdVisitorKeys]}}});
-    await db.entry.deleteMany({where:{kind:'audit',data:{path:['actor'],equals:admin.email}}});
+    if(admin.email)await db.entry.deleteMany({where:{kind:'audit',data:{path:['actor'],equals:admin.email}}});
     if(originalSettings)await db.entry.update({where:recordKey,data:{data:originalSettings.data!,ownerId:originalSettings.ownerId}});
     else await db.entry.deleteMany({where:{kind:'crm-settings',key:'popup',ownerId:admin.id}});
     await db.user.deleteMany({where:{email:{in:[...createdEmails]}}});

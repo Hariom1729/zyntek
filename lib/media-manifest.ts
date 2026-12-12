@@ -1,4 +1,5 @@
 import {HERO_3D_SLIDES,LEAD_SLIDES,OPERATIONS_SLIDES} from './hero-media';
+import {buildExtendedProductGallery,EXTENDED_CATALOG_PRODUCTS} from './product-catalog-seed';
 import {visuals} from './visuals';
 
 export type ManagedStaticMediaSpec={
@@ -58,35 +59,131 @@ export const UNIQUE_MANAGED_MEDIA:readonly ManagedStaticMediaSpec[]=[
   },
   {
     key:'unique-product-corrugated-cartons',
-    title:'3-Ply Corrugated Kraft Shipping Cartons Studio Pack',
-    alt:'Stack of crush-resistant 3-ply kraft corrugated shipping cartons arranged on a clean neutral studio surface',
+    title:'5-Ply Corrugated Kraft Shipping Cartons Studio Pack',
+    alt:'Stack of crush-resistant kraft corrugated shipping cartons arranged on a clean neutral studio surface',
     folder:'Product catalogue',
-    tags:['product','packaging'],
+    tags:['product','packaging','main'],
     staticPath:'/images/products/corrugated-cartons-50.webp',
+  },
+  {
+    key:'unique-product-corrugated-cartons-detail',
+    title:'5-Ply Corrugated Carton Double-Flute Material Close-Up',
+    alt:'Macro close-up cross-section of 5-ply double-wall brown kraft corrugated cardboard showing rigid flute layers',
+    folder:'Product catalogue',
+    tags:['product','packaging','detail'],
+    staticPath:'/images/products/corrugated-cartons-50-detail.webp',
+  },
+  {
+    key:'unique-product-corrugated-cartons-pack',
+    title:'5-Ply Corrugated Cartons Flat-Packed Bundle of 50',
+    alt:'Strapped flat-packed commercial bundle of 50 brown corrugated shipping cartons stacked neatly on a neutral floor',
+    folder:'Product catalogue',
+    tags:['product','packaging','pack'],
+    staticPath:'/images/products/corrugated-cartons-50-pack.webp',
+  },
+  {
+    key:'unique-product-corrugated-cartons-warehouse',
+    title:'Corrugated Shipping Cartons at Fulfillment Packing Bench',
+    alt:'Sealed brown corrugated shipping cartons being taped and staged on a warehouse packing bench for courier dispatch',
+    folder:'Product catalogue',
+    tags:['product','packaging','warehouse'],
+    staticPath:'/images/products/corrugated-cartons-50-warehouse.webp',
   },
   {
     key:'unique-product-thermal-labels',
     title:'Direct Thermal 4x6 Shipping Label Roll',
     alt:'Roll of smudge-proof 4x6 inch direct thermal shipping and barcode labels photographed in studio lighting',
     folder:'Product catalogue',
-    tags:['product','labels'],
+    tags:['product','labels','main'],
     staticPath:'/images/products/thermal-labels-4x6.webp',
+  },
+  {
+    key:'unique-product-thermal-labels-detail',
+    title:'Direct Thermal 4x6 Label Perforation & Liner Detail',
+    alt:'Macro close-up of matte white 4x6 direct thermal adhesive shipping labels showing perforated tear line and pale-blue glassine liner',
+    folder:'Product catalogue',
+    tags:['product','labels','detail'],
+    staticPath:'/images/products/thermal-labels-4x6-detail.webp',
+  },
+  {
+    key:'unique-product-thermal-labels-pack',
+    title:'Direct Thermal 4x6 Labels Multi-Roll Master Pack',
+    alt:'Six 4x6 direct thermal shipping label rolls neatly packed upright inside an open kraft master box on a studio table',
+    folder:'Product catalogue',
+    tags:['product','labels','pack'],
+    staticPath:'/images/products/thermal-labels-4x6-pack.webp',
+  },
+  {
+    key:'unique-product-thermal-labels-warehouse',
+    title:'Direct Thermal 4x6 Label Printing at Dispatch Desk',
+    alt:'Desktop thermal label printer outputting a crisp 4x6 barcode shipping label beside a taped corrugated parcel at a warehouse desk',
+    folder:'Product catalogue',
+    tags:['product','labels','warehouse'],
+    staticPath:'/images/products/thermal-labels-4x6-warehouse.webp',
   },
   {
     key:'unique-product-courier-polybags',
     title:'Tamper-Evident POD Courier Polybag Bundle',
     alt:'Water-resistant tamper-evident white courier mailer polybags with integrated transparent POD invoice sleeves',
     folder:'Product catalogue',
-    tags:['product','polybags'],
+    tags:['product','polybags','main'],
     staticPath:'/images/products/tamper-courier-polybags.webp',
+  },
+  {
+    key:'unique-product-courier-polybags-detail',
+    title:'Tamper-Evident Courier Polybag Seal & POD Pouch Close-Up',
+    alt:'Macro close-up of a white courier polybag showing the peel-and-seal tamper-evident adhesive liner and clear front POD document pouch',
+    folder:'Product catalogue',
+    tags:['product','polybags','detail'],
+    staticPath:'/images/products/tamper-courier-polybags-detail.webp',
+  },
+  {
+    key:'unique-product-courier-polybags-pack',
+    title:'Tamper-Evident Courier Polybags Commercial 200 Pack',
+    alt:'Thick neatly stacked pack of 200 opaque white-exterior dark-grey-interior co-extruded courier poly mailers fanned on a clean surface',
+    folder:'Product catalogue',
+    tags:['product','polybags','pack'],
+    staticPath:'/images/products/tamper-courier-polybags-pack.webp',
+  },
+  {
+    key:'unique-product-courier-polybags-warehouse',
+    title:'Courier Polybag Apparel Packing on Fulfillment Bench',
+    alt:'Fulfillment operator sliding a folded garment parcel into a white tamper-evident courier polybag on a stainless steel packing workbench',
+    folder:'Product catalogue',
+    tags:['product','polybags','warehouse'],
+    staticPath:'/images/products/tamper-courier-polybags-warehouse.webp',
   },
   {
     key:'unique-product-wireless-scanner',
     title:'2D Wireless Handheld Warehouse Barcode Scanner',
     alt:'Cordless 2D handheld warehouse barcode and QR scanner seated in its charging dock with USB receiver cable',
     folder:'Product catalogue',
-    tags:['product','hardware'],
+    tags:['product','hardware','main'],
     staticPath:'/images/products/wireless-2d-scanner.webp',
+  },
+  {
+    key:'unique-product-wireless-scanner-detail',
+    title:'2D Wireless Barcode Scanner Optical Lens & Grip Detail',
+    alt:'Macro close-up industrial photo of a rugged matte-black 2D warehouse barcode scanner optical scan window, rubberized bumpers, and trigger',
+    folder:'Product catalogue',
+    tags:['product','hardware','detail'],
+    staticPath:'/images/products/wireless-2d-scanner-detail.webp',
+  },
+  {
+    key:'unique-product-wireless-scanner-pack',
+    title:'2D Wireless Barcode Scanner Cradle & USB Receiver Kit',
+    alt:'Complete wireless 2D barcode scanner kit docked in its desktop charging cradle alongside a compact USB dongle receiver and coiled USB cable',
+    folder:'Product catalogue',
+    tags:['product','hardware','pack'],
+    staticPath:'/images/products/wireless-2d-scanner-pack.webp',
+  },
+  {
+    key:'unique-product-wireless-scanner-warehouse',
+    title:'2D Wireless Barcode Scanner in Active Warehouse Aisle',
+    alt:'Warehouse operator holding a rugged wireless 2D barcode scanner aimed at a pallet rack bay barcode label in a bright modern warehouse aisle',
+    folder:'Product catalogue',
+    tags:['product','hardware','warehouse'],
+    staticPath:'/images/products/wireless-2d-scanner-warehouse.webp',
   },
   {
     key:'unique-warehouse-ranchi-hub',
@@ -104,6 +201,16 @@ export const UNIQUE_MANAGED_MEDIA:readonly ManagedStaticMediaSpec[]=[
     tags:['resources','editorial'],
     staticPath:'/images/warehouses/resources-editorial-cover.webp',
   },
+  ...EXTENDED_CATALOG_PRODUCTS.flatMap(product=>
+    buildExtendedProductGallery(product).map(slot=>({
+      key:slot.mediaKey,
+      title:`${product.title} — ${slot.label}`,
+      alt:slot.alt,
+      folder:'Product catalogue',
+      tags:['product',product.category.toLowerCase().replace(/[^a-z0-9]+/g,'-')],
+      staticPath:slot.url,
+    }))
+  ),
 ] as const;
 
 export const SITE_SLOT_DEFAULT_MEDIA_KEYS:Readonly<Record<string,string>>={
@@ -159,6 +266,50 @@ export const PRODUCT_MEDIA_KEYS:Readonly<Record<string,string>>={
   'thermal-shipping-labels-4x6':'unique-product-thermal-labels',
   'tamper-evident-courier-bags-200':'unique-product-courier-polybags',
   'wireless-warehouse-barcode-scanner':'unique-product-wireless-scanner',
+  ...Object.fromEntries(EXTENDED_CATALOG_PRODUCTS.map(product=>[product.key,`unique-product-${product.key}-main`])),
+};
+
+export type ProductGallerySpec={
+  mediaKey:string;
+  url:string;
+  alt:string;
+  label:string;
+};
+
+const managedByKey=new Map<string,ManagedStaticMediaSpec>(UNIQUE_MANAGED_MEDIA.map(asset=>[asset.key,asset]));
+
+function galleryItem(mediaKey:string,label:string):ProductGallerySpec {
+  const asset=managedByKey.get(mediaKey);
+  if(!asset)throw new Error(`Unknown product mediaKey: ${mediaKey}`);
+  return {mediaKey,url:asset.staticPath,alt:asset.alt,label};
+}
+
+export const PRODUCT_GALLERY_MEDIA:Readonly<Record<string,readonly ProductGallerySpec[]>>={
+  'corrugated-shipping-cartons-50':[
+    galleryItem('unique-product-corrugated-cartons','Main Product View'),
+    galleryItem('unique-product-corrugated-cartons-detail','5-Ply Flute & Edge Detail'),
+    galleryItem('unique-product-corrugated-cartons-pack','Flat-Packed Bundle of 50'),
+    galleryItem('unique-product-corrugated-cartons-warehouse','Fulfillment Packing Bench'),
+  ],
+  'thermal-shipping-labels-4x6':[
+    galleryItem('unique-product-thermal-labels','Main Product View'),
+    galleryItem('unique-product-thermal-labels-detail','Perforation & Peel Liner'),
+    galleryItem('unique-product-thermal-labels-pack','Multi-Roll Master Pack'),
+    galleryItem('unique-product-thermal-labels-warehouse','Thermal Printer Dispatch'),
+  ],
+  'tamper-evident-courier-bags-200':[
+    galleryItem('unique-product-courier-polybags','Main Product View'),
+    galleryItem('unique-product-courier-polybags-detail','Void-Seal & POD Sleeve'),
+    galleryItem('unique-product-courier-polybags-pack','Commercial 200-Pack Stack'),
+    galleryItem('unique-product-courier-polybags-warehouse','Apparel Fulfillment Prep'),
+  ],
+  'wireless-warehouse-barcode-scanner':[
+    galleryItem('unique-product-wireless-scanner','Main Product View'),
+    galleryItem('unique-product-wireless-scanner-detail','Optical Lens & Grip Detail'),
+    galleryItem('unique-product-wireless-scanner-pack','Charging Cradle & USB Kit'),
+    galleryItem('unique-product-wireless-scanner-warehouse','Pallet Rack Bay Scanning'),
+  ],
+  ...Object.fromEntries(EXTENDED_CATALOG_PRODUCTS.map(product=>[product.key,buildExtendedProductGallery(product)])),
 };
 
 export const WAREHOUSE_MEDIA_KEYS:Readonly<Record<string,string>>={

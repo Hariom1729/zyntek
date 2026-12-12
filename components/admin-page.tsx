@@ -71,7 +71,7 @@ export async function Dashboard({current,area,query,brand}:{current:PortalIdenti
   else if(area==='media')content=<MediaAdmin role={current.role} initialKey={query.asset}/>;
   else if(kind==='team')content=<TeamForm roles={[...Object.keys(roles),'seller','customer']}/>;
   else if(kind==='customer') {
-    const output=await db.user.findMany({select:{id:true,name:true,email:true,role:true,createdAt:true},orderBy:{createdAt:'desc'}});
+    const output=await db.user.findMany({select:{id:true,name:true,email:true,phone:true,role:true,createdAt:true},orderBy:{createdAt:'desc'}});
     const crmRecord=query.record?await db.crmCustomer.findUnique({where:{id:query.record},select:{id:true}}):null;
     const selectedUser=output.find(account=>account.id===(query.user||query.record));
     if(crmRecord) {
@@ -83,7 +83,7 @@ export async function Dashboard({current,area,query,brand}:{current:PortalIdenti
       content=<><Link className="text-link" href="/admin/customers?tab=users">All customers &amp; accounts</Link><h2>{selectedUser.name}</h2><p>{selectedUser.email}</p><MilestoneForm customer={selectedUser.id} services={await list('service')}/><div className="record-list">{timeline.map(row=><AccountRecord key={row.key} row={row}/>)}</div></>;
     } else {
       const [crmData,popupSettings]=await Promise.all([listCustomersAndLeads(),getPopupSettings()]);
-      content=<CustomersAndLeadsDashboard data={crmData} settings={await allowed(current.role,'settings')?popupSettings:null} users={output.map(u=>({...u,createdAt:u.createdAt.toISOString()}))} initialTab={query.tab}/>;
+      content=<CustomersAndLeadsDashboard data={crmData} settings={await allowed(current.role,'settings')?popupSettings:null} users={output.map(u=>({...u,email:u.email??u.phone??'',createdAt:u.createdAt.toISOString()}))} initialTab={query.tab}/>;
     }
   } else {
     const source=area==='transcripts'?'conversation':area==='refunds'?'refund':kind;

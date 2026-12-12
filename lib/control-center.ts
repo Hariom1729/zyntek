@@ -1,7 +1,10 @@
 import {allowed} from './auth';
+import {listBulkPricingBatches,type BulkPricingBatchSummary} from './bulk-pricing';
 import {db,get,list,type Row} from './db';
 import {publicMedia} from './media';
 import {groups,settings as defaultSettings} from './seed-data';
+import {getSiteConfig} from './site-config';
+import {resolveEffectiveDepositPercent,resolveEffectiveGstPct,type SiteConfig} from './site-config-shared';
 import {layoutSchema,type Position} from './space-shared';
 
 export type ControlCenterPermissions={
@@ -24,11 +27,13 @@ export type WarehouseControlFacility={
   address:string;
   open:boolean;
   published:boolean;
-  tax:number;
+  tax:number|null;
+  effectiveTax:number;
   handling:number;
   inboundRate:number;
   skuRate:number;
-  depositPercent:number;
+  depositPercent:number|null;
+  effectiveDepositPercent:number;
   minDays:number;
   maxDays:number;
   addons:{key:string;title:string;price:number}[];
@@ -89,6 +94,8 @@ export async function getControlCenterData(role:string) {
     layouts,
     inventoryRows,
     allocations,
+    siteConfig,
+    bulkBatches,
   ]=await Promise.all([
     Promise.all(scopes.map(async s=>[s,await allowed(role,s)] as const)),
     list('service'),
@@ -105,6 +112,8 @@ export async function getControlCenterData(role:string) {
     db.warehouseLayout.findMany(),
     db.warehouseInventory.findMany(),
     db.storageAllocation.findMany({where:{end:{gte:new Date()}}}),
+    getSiteConfig(),
+    listBulkPricingBatches(20),
   ]);
 
   const permissions=Object.fromEntries(permPairs) as ControlCenterPermissions;
@@ -161,11 +170,13 @@ export async function getControlCenterData(role:string) {
         address:w.address??'',
         open:w.open===true,
         published:w.published!==false,
-        tax:Number(w.tax??0),
+        tax:w.tax!==undefined&&w.tax!==null?Number(w.tax):null,
+        effectiveTax:resolveEffectiveGstPct(w.tax,'warehouse',siteConfig),
         handling:Number(w.handling??0),
         inboundRate:Number(w.inboundRate??0),
         skuRate:Number(w.skuRate??0),
-        depositPercent:Number(w.depositPercent??100),
+        depositPercent:w.depositPercent!==undefined&&w.depositPercent!==null?Number(w.depositPercent):null,
+        effectiveDepositPercent:resolveEffectiveDepositPercent(w.depositPercent,siteConfig),
         minDays:Number(w.minDays??1),
         maxDays:Number(w.maxDays??365),
         addons:Array.isArray(w.addons)?w.addons:[],
@@ -205,6 +216,8 @@ export async function getControlCenterData(role:string) {
 
   return {
     permissions,
+    siteConfig:siteConfig as SiteConfig,
+    bulkBatches:bulkBatches as BulkPricingBatchSummary[],
     groups:[...groups],
     services:services.filter(r=>!r.archived).toSorted((a,b)=>(Number(a.sort??0)-Number(b.sort??0))||String(a.title).localeCompare(String(b.title))),
     categories:categories.filter(r=>!r.archived).toSorted((a,b)=>(Number(a.sort??0)-Number(b.sort??0))),

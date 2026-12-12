@@ -7,6 +7,8 @@ import {active,db,get,list,save,transaction,type Row,type Store,type RecordData}
 import {mediaVisual,publicMedia} from './media';
 import {syncWarehouseBookingRecord,writeAuditLog} from './normalized-commerce';
 import {revalidateStorefront} from './revalidate';
+import {getSiteConfig} from './site-config';
+import {resolveEffectiveDepositPercent,resolveEffectiveGstPct} from './site-config-shared';
 import {asDate,bookerSchema,cubicFeet,daysBetween,emptyLayout,indiaDate,iso,layoutSchema,rangeSchema,resolveUnitHierarchy,reviewSchema,selectionSchema,squareFeet,unitOverrideSchema,type Layout,type Position,type PositionInventory,type Review,type Selection,type UnitState} from './space-shared';
 
 const holdDuration=10*60_000;
@@ -319,6 +321,8 @@ export async function releaseSpaceHold(id:string,owner:string) {
   });
 }
 export async function priceSpaces(client:Store,facility:Row,design:Layout,input:Selection,review:Review) {
+  const siteConfig=await getSiteConfig(client);
+  const facilityTaxPct=resolveEffectiveGstPct(facility.tax,'warehouse',siteConfig);
   const days=assertDates(facility,input.start,input.end),months=Math.max(1,Math.ceil(days/30));
   const units=selectedUnits(design,input);
   if(!units.length)throw new Problem('Select at least one position.');
@@ -339,7 +343,8 @@ export async function priceSpaces(client:Store,facility:Row,design:Layout,input:
     const baseRate=rupees(monthly?rate.monthly:rate.daily);
     const sizeExtra=perSqFt*squareFeet(unit)+perCuFt*cubicFeet(unit);
     const unitAmount=Math.round((baseRate+sizeExtra)*periodCount*multiplier*rate.typeMultiplier*rate.zoneMultiplier)+rupees(rate.zoneSurcharge);
-    return {label:unit.code+' · '+(monthly?months+' × 30-day period':days+' day(s)'),amount:unitAmount,tax:unit.tax??facility.tax??0,kind:'base'};
+    const unitTaxPct=unit.tax!==null&&unit.tax!==undefined?unit.tax:facilityTaxPct;
+    return {label:unit.code+' · '+(monthly?months+' × 30-day period':days+' day(s)'),amount:unitAmount,tax:unitTaxPct,kind:'base'};
   });
   const baseAmount=lines.reduce((sum,line)=>sum+line.amount,0);
   const picked=[...new Set(review.addons)];
@@ -349,11 +354,11 @@ export async function priceSpaces(client:Store,facility:Row,design:Layout,input:
     if(!addon)throw new Problem('An add-on is no longer offered by this warehouse.');
     const amount=rupees(addon.price);
     addonAmount+=amount;
-    lines.push({label:addon.title,amount,tax:facility.tax??0,kind:'addon' as const});
+    lines.push({label:addon.title,amount,tax:facilityTaxPct,kind:'addon' as const});
   }
   const extras=[['Handling',rupees(facility.handling)],['Category surcharge',rupees(design.categoryFees.find(row=>row.category.toLowerCase()===input.category.toLowerCase())?.fee)],['Weight surcharge',Math.round(rupees(design.weightFee)*input.weight)]] as const;
   let surchargeAmount=0;
-  for(const [label,amount] of extras)if(amount){surchargeAmount+=amount;lines.push({label,amount,tax:facility.tax??0,kind:'surcharge' as const});}
+  for(const [label,amount] of extras)if(amount){surchargeAmount+=amount;lines.push({label,amount,tax:facilityTaxPct,kind:'surcharge' as const});}
   const subtotal=lines.reduce((sum,line)=>sum+line.amount,0);
   let discount=Math.round(subtotal*design.discount/100);
   if(review.coupon?.trim()) {
@@ -364,11 +369,38 @@ export async function priceSpaces(client:Store,facility:Row,design:Layout,input:
   discount=Math.min(subtotal,discount);
   const tax=Math.round(lines.reduce((sum,line)=>sum+line.amount*line.tax*(subtotal?1-discount/subtotal:1)/100,0));
   const total=subtotal-discount+tax;
-  const amount=review.deposit&&facility.depositPercent?Math.round(total*facility.depositPercent/100):total;
-  if(!Number.isSafeInteger(amount)||amount<100||amount>500_000_000)throw new Problem('The configured quote is outside online checkout limits.');
+  const effectiveDepositPercent=resolveEffectiveDepositPercent(facility.depositPercent,siteConfig);
+  const amount=review.deposit&&effectiveDepositPercent<100?Math.round(total*effectiveDepositPercent/100):total;
+  const minPaise=Math.max(100,Math.round(siteConfig.commerce.minCheckoutAmountInr*100));
+  if(!Number.isSafeInteger(amount)||amount<minPaise||amount>500_000_000)throw new Problem('The configured quote is outside online checkout limits.');
   const storageTypes=[...new Set(units.map(unit=>unit.type))];
-  return {lines:lines.map(({label,amount,tax})=>({label,amount,tax})),baseAmount,addonAmount,surchargeAmount,storageTypes,subtotal,discount,tax,total,amount,days,months,monthly,deposit:total-amount, size,units,
-    token:JSON.stringify([input.start,input.end,input.codes,review,subtotal,discount,tax,total,amount])};
+  const taxableBase=Math.max(0,subtotal-discount);
+  const effectiveTaxRatePct=lines.length>0&&lines.every(l=>l.tax===lines[0].tax)
+    ?lines[0].tax
+    :taxableBase>0?Number(((tax/taxableBase)*100).toFixed(2)):facilityTaxPct;
+  return {
+    lines:lines.map(({label,amount,tax})=>({label,amount,tax})),
+    baseAmount,
+    addonAmount,
+    surchargeAmount,
+    storageTypes,
+    subtotal,
+    discount,
+    tax,
+    effectiveTaxRatePct,
+    effectiveTaxRateBps:Math.round(effectiveTaxRatePct*100),
+    sacCode:siteConfig.tax.defaultWarehouseSacCode,
+    total,
+    amount,
+    days,
+    months,
+    monthly,
+    deposit:total-amount,
+    depositPercent:effectiveDepositPercent,
+    size,
+    units,
+    token:JSON.stringify([input.start,input.end,input.codes,review,subtotal,discount,tax,total,amount]),
+  };
 }
 export async function availableReceiving(facility:Row,start:string,end:string,client:Store=db,excludeBooking?:string) {
   const slots=(await list('slot',client)).filter(slot=>active(slot)&&slot.facility===facility.key&&slot.date>=start&&slot.date<end&&!facility.blockedDates?.includes(slot.date)&&
@@ -745,25 +777,43 @@ export async function remindEndingWarehouseBookings() {
 }
 
 const pricingWarehouseSchema=z.object({
-  tax:z.number().min(0).max(100).default(0),
+  tax:z.number().min(0).max(100).nullable().optional(),
   handling:z.number().min(0).max(10_000_000).default(0),
   inboundRate:z.number().min(0).max(10_000_000).default(0),
   skuRate:z.number().min(0).max(10_000_000).default(0),
-  depositPercent:z.number().min(1).max(100).default(100),
+  depositPercent:z.number().min(1).max(100).nullable().optional(),
   minDays:z.number().int().min(1).max(365).default(1),
   maxDays:z.number().int().min(1).max(365).default(365),
   addons:z.array(z.object({key:z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(100),title:z.string().trim().min(1).max(220),price:z.number().min(0).max(10_000_000)})).max(20).default([]),
 }).refine(w=>w.minDays<=w.maxDays,'Maximum days must exceed minimum days.');
 
 export async function adminWarehousePricing(warehouse:string) {
-  const [facility,layout,coupons]=await Promise.all([warehouseRecord(warehouse),db.warehouseLayout.findUnique({where:{warehouse}}),list('coupon')]);
+  const [facility,layout,coupons,siteConfig]=await Promise.all([
+    warehouseRecord(warehouse),
+    db.warehouseLayout.findUnique({where:{warehouse}}),
+    list('coupon'),
+    getSiteConfig(db),
+  ]);
   const draft=layout?.draft?layoutSchema.parse(layout.draft):emptyLayout;
   const published=layout?.published?layoutSchema.parse(layout.published):null;
   return {
     facility:{
-      key:facility.key,title:facility.title,tax:facility.tax??0,handling:facility.handling??0,inboundRate:facility.inboundRate??0,skuRate:facility.skuRate??0,
-      depositPercent:facility.depositPercent??100,minDays:facility.minDays??1,maxDays:facility.maxDays??365,addons:facility.addons??[],
+      key:facility.key,
+      title:facility.title,
+      tax:facility.tax!==undefined&&facility.tax!==null?Number(facility.tax):null,
+      effectiveTax:resolveEffectiveGstPct(facility.tax,'warehouse',siteConfig),
+      handling:facility.handling??0,
+      inboundRate:facility.inboundRate??0,
+      skuRate:facility.skuRate??0,
+      depositPercent:facility.depositPercent!==undefined&&facility.depositPercent!==null?Number(facility.depositPercent):null,
+      effectiveDepositPercent:resolveEffectiveDepositPercent(facility.depositPercent,siteConfig),
+      minDays:facility.minDays??1,
+      maxDays:facility.maxDays??365,
+      addons:facility.addons??[],
     },
+    globalTaxPct:siteConfig.tax.defaultWarehouseGstPct,
+    globalDepositPercent:siteConfig.commerce.defaultDepositPercent,
+    standardAddons:siteConfig.calculators.standardWarehouseAddons,
     draft,published,revision:layout?.revision??0,version:layout?.version??0,
     coupons:coupons.filter(row=>!row.archived&&(!row.applies||['all','booking'].includes(row.applies))).map(row=>({key:row.key,type:row.type,value:row.value,minimum:row.minimum??0,expires:row.expires,published:row.published})),
   };

@@ -4,7 +4,7 @@ import {useEffect,useId,useMemo,useState,type FormEvent} from 'react';
 import {AnimatePresence,motion} from 'framer-motion';
 import {ArrowUpRight,CheckCircle2,Clock3,MapPin,Navigation,PackageCheck,ShieldCheck,Warehouse} from 'lucide-react';
 import Link from 'next/link';
-import {mergeNetworkHubs,resolvePinCodeReach,type FacilitySummary} from '@/lib/storefront-tools';
+import {mergeNetworkHubs,resolvePinCodeReach,type FacilitySummary,type StorefrontHub} from '@/lib/storefront-tools';
 import {AnimatedCard,AnimatedCardGrid} from './animated-card';
 import {MaskedHeadline,RollingNumber,ScrollScaleFrame,useSafeReducedMotion} from './motion-primitives';
 
@@ -22,11 +22,13 @@ type LiveAvailabilityState={
 export function HubNetworkMap({
   facilities=[],
   compact=false,
+  customHubs,
 }: {
   facilities?:FacilitySummary[];
   compact?:boolean;
+  customHubs?:readonly StorefrontHub[];
 }) {
-  const hubs=useMemo(()=>mergeNetworkHubs(facilities),[facilities]);
+  const hubs=useMemo(()=>mergeNetworkHubs(facilities,customHubs),[facilities,customHubs]);
   const [selectedId,setSelectedId]=useState(()=>hubs[0]?.id??'ranchi');
   const [availabilityMap,setAvailabilityMap]=useState<Record<string,LiveAvailabilityState>>({});
   const [pinInput,setPinInput]=useState('834001');
@@ -58,7 +60,7 @@ export function HubNetworkMap({
     return()=>{cancelled=true;};
   },[activeHub?.key,activeHub?.mapped,availabilityMap]);
 
-  const pinReach=useMemo(()=>resolvePinCodeReach(checkedPin,facilities),[checkedPin,facilities]);
+  const pinReach=useMemo(()=>resolvePinCodeReach(checkedPin,facilities,customHubs),[checkedPin,facilities,customHubs]);
   const live=activeHub.key?availabilityMap[activeHub.key]:undefined;
   const openBayCount=live?.available??activeHub.defaultOpenBays;
 
@@ -67,7 +69,7 @@ export function HubNetworkMap({
     const cleaned=pinInput.replace(/\D/g,'').slice(0,6);
     setPinInput(cleaned);
     setCheckedPin(cleaned);
-    const resolved=resolvePinCodeReach(cleaned,facilities);
+    const resolved=resolvePinCodeReach(cleaned,facilities,customHubs);
     if(resolved.valid)setSelectedId(resolved.nearestHub.id);
   }
 

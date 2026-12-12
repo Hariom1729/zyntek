@@ -42,7 +42,8 @@ export function WarehousePricingManager({warehouse,initial}:{warehouse:string;in
 
   function populateStandardAddons() {
     const existing=new Set(facility.addons.map((a:{key:string})=>a.key));
-    const missing=standardAddons.filter(a=>!existing.has(a.key)).map(a=>({key:a.key,title:a.title,price:a.price}));
+    const source=initial.standardAddons?.length?initial.standardAddons:standardAddons;
+    const missing=source.filter(a=>!existing.has(a.key)).map(a=>({key:a.key,title:a.title,price:a.price}));
     setFacility(f=>({...f,addons:[...f.addons,...missing]}));
   }
 
@@ -51,11 +52,11 @@ export function WarehousePricingManager({warehouse,initial}:{warehouse:string;in
       const res=await post('warehouses/'+warehouse+'/pricing',{
         facility:{
           ...facility,
-          tax:Number(facility.tax)||0,
+          tax:facility.tax===null||facility.tax===undefined?null:Number(facility.tax),
           handling:Number(facility.handling)||0,
           inboundRate:Number(facility.inboundRate)||0,
           skuRate:Number(facility.skuRate)||0,
-          depositPercent:Number(facility.depositPercent)||100,
+          depositPercent:facility.depositPercent===null||facility.depositPercent===undefined?null:Number(facility.depositPercent),
           minDays:Number(facility.minDays)||1,
           maxDays:Number(facility.maxDays)||365,
           addons:facility.addons.filter((a:{key:string;title:string})=>a.key.trim()&&a.title.trim()).map((a:{key:string;title:string;price:number})=>({...a,price:Number(a.price)||0})),
@@ -91,8 +92,8 @@ export function WarehousePricingManager({warehouse,initial}:{warehouse:string;in
       <section className="panel form">
         <h3>Warehouse base pricing &amp; limits</h3>
         <div className="split">
-          <label>GST / Tax (%)<input type="number" min="0" max="100" step="0.1" value={facility.tax} onChange={e=>setFacility(f=>({...f,tax:Number(e.target.value)}))}/><FieldHint hintKey="gstRate"/></label>
-          <label>Deposit percentage (%)<input type="number" min="1" max="100" value={facility.depositPercent} onChange={e=>setFacility(f=>({...f,depositPercent:Number(e.target.value)}))}/><FieldHint hintKey="depositPercent"/></label>
+          <label>GST / Tax (% · blank inherits Global {initial.globalTaxPct}%)<input type="number" min="0" max="100" step="0.1" placeholder={`Global (${initial.globalTaxPct}%)`} value={facility.tax??''} onChange={e=>setFacility(f=>({...f,tax:e.target.value===''?null:Number(e.target.value)}))}/><FieldHint hintKey="gstRate"/></label>
+          <label>Deposit percentage (% · blank inherits Global {initial.globalDepositPercent}%)<input type="number" min="1" max="100" placeholder={`Global (${initial.globalDepositPercent}%)`} value={facility.depositPercent??''} onChange={e=>setFacility(f=>({...f,depositPercent:e.target.value===''?null:Number(e.target.value)}))}/><FieldHint hintKey="depositPercent"/></label>
           <label>Base handling fee (₹)<input type="number" min="0" step="0.01" value={facility.handling} onChange={e=>setFacility(f=>({...f,handling:Number(e.target.value)}))}/></label>
           <label>Layout bulk discount (%)<input type="number" min="0" max="100" step="0.1" value={discount} onChange={e=>setDiscount(Number(e.target.value))}/></label>
           <label>Minimum booking days<input type="number" min="1" max="365" value={facility.minDays} onChange={e=>setFacility(f=>({...f,minDays:Number(e.target.value)}))}/></label>
@@ -202,7 +203,7 @@ export function WarehousePricingManager({warehouse,initial}:{warehouse:string;in
           <label>Weight (kg)<input type="number" min="0" value={simWeight} onChange={e=>setSimWeight(Number(e.target.value))}/></label>
           <label>Category<input value={simCategory} onChange={e=>setSimCategory(e.target.value)} placeholder="e.g. Electronics"/></label>
           <label>Coupon<input value={simCoupon} onChange={e=>setSimCoupon(e.target.value)} placeholder="Optional code"/></label>
-          <label className="inline-label"><input type="checkbox" checked={simDeposit} onChange={e=>setSimDeposit(e.target.checked)}/> Test {facility.depositPercent}% deposit</label>
+          <label className="inline-label"><input type="checkbox" checked={simDeposit} onChange={e=>setSimDeposit(e.target.checked)}/> Test {facility.depositPercent??initial.globalDepositPercent}% deposit</label>
         </div>
         {facility.addons.length>0&&<div className="booking-addons">{facility.addons.map((a:{key:string;title:string})=><label key={a.key} className="inline-label"><input type="checkbox" checked={simAddons.includes(a.key)} onChange={e=>setSimAddons(rows=>e.target.checked?[...rows,a.key]:rows.filter(x=>x!==a.key))}/>{a.title}</label>)}</div>}
         <button type="button" className="button secondary" disabled={simJob.busy||!simCodes.length} onClick={runSimulation}><Percent size={15}/> Calculate live quote</button>

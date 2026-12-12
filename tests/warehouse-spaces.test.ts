@@ -15,8 +15,9 @@ const base=process.env.TEST_APP_URL??'http://localhost:3000';
 const key='spaces-'+randomBytes(5).toString('hex'),warehouse=key+'-facility',slot=key+'-receiving';
 const created=new Set<string>(),auditReferences=new Set<string>([warehouse,slot]);
 const dates={start:iso(new Date(asDate(indiaDate()).getTime()+2*86400_000)),end:iso(new Date(asDate(indiaDate()).getTime()+7*86400_000))};
+const testIp=`198.51.111.${10+(randomBytes(1)[0]%230)}`;
 const api=(path:string,body?:unknown,cookie?:string,signal?:AbortSignal)=>fetch(base+'/api/'+path,{
-  method:body===undefined?'GET':'POST',headers:{origin:base,'Content-Type':'application/json',...(cookie?{cookie}:{})},body:body===undefined?undefined:JSON.stringify(body),signal,
+  method:body===undefined?'GET':'POST',headers:{origin:base,'x-forwarded-for':testIp,'Content-Type':'application/json',...(cookie?{cookie}:{})},body:body===undefined?undefined:JSON.stringify(body),signal,
 });
 const expectStatus=async(response:Response,status:number)=>{
   assert.equal(response.status,status,await response.clone().text());
@@ -38,6 +39,7 @@ function signedEvent(payload:unknown,valid=true) {
 }
 test('mapped warehouse allocation, real-time updates and verified payment lifecycle',async t=>{
   const netFetch=globalThis.fetch;
+  const serverRazorpaySecret=process.env.RAZORPAY_KEY_SECRET;
   let orderNo=0;
   Object.assign(process.env,{RAZORPAY_MODE:'test',RAZORPAY_KEY_ID:'rzp_test_warehouse_fixture',RAZORPAY_KEY_SECRET:randomBytes(24).toString('hex'),
     RAZORPAY_WEBHOOK_SECRET:randomBytes(24).toString('hex')});
@@ -81,7 +83,7 @@ test('mapped warehouse allocation, real-time updates and verified payment lifecy
       const [p1,p2]=await Promise.all([api('warehouses/'+warehouse+'/hold',{selection:selection('A-01')},first.cookie),api('warehouses/'+warehouse+'/hold',{selection:selection('A-01')},second.cookie)]);
       assert.deepEqual([p1.status,p2.status].sort(),[200,409]);
       const winner=p1.ok?first:second;
-      liveHold=await (p1.ok?p1:p2).json();created.add(winner.email);
+      liveHold=await (p1.ok?p1:p2).json();if(winner.email)created.add(winner.email);
       assert.ok(Date.parse(liveHold.expiresAt)-Date.now()>590000);
       assert.match(decoder.decode((await reader.read()).value),/"A-01":"held"/);
       await reader.cancel();
@@ -221,11 +223,14 @@ test('mapped warehouse allocation, real-time updates and verified payment lifecy
       assert.equal(orderRes.amount,pricedHold.quote.amount);
       assert.ok(Date.parse(orderRes.expiresAt)>=shortExpiry.getTime()+7*60_000,'Hold must extend +10m during payment start');
 
+      const testPaymentId=orderRes.sandboxPaymentId??`pay_whspace_${Date.now().toString(36)}`;
+      const testSignature=orderRes.sandboxSignature??createHmac('sha256',serverRazorpaySecret||process.env.RAZORPAY_KEY_SECRET!).update(`${orderRes.razorpayOrderId}|${testPaymentId}`).digest('hex');
+
       // Invalid signature rejected with 400
       await expectStatus(await api('warehouses/bookings/razorpay-verify',{
         bookingKey:orderRes.bookingKey,
         razorpay_order_id:orderRes.razorpayOrderId,
-        razorpay_payment_id:orderRes.sandboxPaymentId??'pay_bad_001',
+        razorpay_payment_id:testPaymentId,
         razorpay_signature:'f'.repeat(64),
       },second.cookie),400);
 
@@ -233,24 +238,24 @@ test('mapped warehouse allocation, real-time updates and verified payment lifecy
       const verified=await expectStatus(await api('warehouses/bookings/razorpay-verify',{
         bookingKey:orderRes.bookingKey,
         razorpay_order_id:orderRes.razorpayOrderId,
-        razorpay_payment_id:orderRes.sandboxPaymentId,
-        razorpay_signature:orderRes.sandboxSignature,
+        razorpay_payment_id:testPaymentId,
+        razorpay_signature:testSignature,
       },second.cookie),200);
       assert.equal(verified.status,'confirmed');
-      assert.equal(verified.razorpayPaymentId,orderRes.sandboxPaymentId);
+      assert.equal(verified.razorpayPaymentId,testPaymentId);
 
       // Duplicate verify replay stays 200 idempotent without duplicating payments
       const duplicate=await expectStatus(await api('warehouses/bookings/razorpay-verify',{
         bookingKey:orderRes.bookingKey,
         razorpay_order_id:orderRes.razorpayOrderId,
-        razorpay_payment_id:orderRes.sandboxPaymentId,
-        razorpay_signature:orderRes.sandboxSignature,
+        razorpay_payment_id:testPaymentId,
+        razorpay_signature:testSignature,
       },second.cookie),200);
       assert.equal(duplicate.receipt,verified.receipt);
 
       const confirmedBooking=await get('booking',orderRes.bookingKey);
       assert.equal(confirmedBooking?.status,'confirmed');
-      assert.equal(confirmedBooking?.razorpayPaymentId,orderRes.sandboxPaymentId);
+      assert.equal(confirmedBooking?.razorpayPaymentId,testPaymentId);
       assert.equal(await db.storageAllocation.count({where:{bookingKey:orderRes.bookingKey,kind:'booking'}}),1);
       const updatedHold=await db.warehouseSpaceHold.findUnique({where:{id:holdRes.id}});
       assert.equal(updatedHold?.state,'confirmed');

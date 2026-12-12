@@ -10,11 +10,13 @@ export function SpaceCalculator({
   onRecommend,
   initialQuantity=20,
   defaultOpen=false,
+  bufferPct=15,
 }:{
   facilities?:Array<{key:string;title:string}>;
   onRecommend?:(result:VolumetricResult,quantity:number)=>void;
   initialQuantity?:number;
   defaultOpen?:boolean;
+  bufferPct?:number;
 }) {
   const router=useRouter();
   const [open,setOpen]=useState(defaultOpen);
@@ -39,7 +41,7 @@ export function SpaceCalculator({
     return()=>mq.removeEventListener('change',sync);
   },[]);
 
-  const result=calculateVolumetricSpace(input);
+  const result=calculateVolumetricSpace(input,bufferPct);
 
   function applyPreset(id:string) {
     const preset=CARTON_PRESETS.find(p=>p.id===id);
@@ -63,7 +65,7 @@ export function SpaceCalculator({
     }
     if(onRecommend){
       onRecommend(result,input.quantity);
-      setStatusMsg(`Matching ${result.recommendedBays} contiguous bay${result.recommendedBays===1?'':'s'} for ${result.palletsRequired} pallet${result.palletsRequired===1?'':'s'} (+15% aisle buffer).`);
+      setStatusMsg(`Matching ${result.recommendedBays} contiguous bay${result.recommendedBays===1?'':'s'} for ${result.palletsRequired} pallet${result.palletsRequired===1?'':'s'} (+${bufferPct}% aisle buffer).`);
       return;
     }
     const warehouseKey=targetWarehouse||facilities?.[0]?.key;
@@ -109,7 +111,7 @@ export function SpaceCalculator({
 
       <div className="calc-metrics" role="region" aria-label="Calculated space requirements">
         <div><span className="kicker">Net volume</span><strong>{result.totalVolumeM3.toFixed(2)} m³</strong><small>{result.totalVolumeFt3.toFixed(1)} cu ft</small></div>
-        <div><span className="kicker">Incl. 15% aisle buffer</span><strong>{result.bufferedVolumeM3.toFixed(2)} m³</strong><small>{result.bufferedVolumeFt3.toFixed(1)} cu ft</small></div>
+        <div><span className="kicker">Incl. {bufferPct}% aisle buffer</span><strong>{result.bufferedVolumeM3.toFixed(2)} m³</strong><small>{result.bufferedVolumeFt3.toFixed(1)} cu ft</small></div>
         <div><span className="kicker">Required pallets</span><strong>{result.palletsRequired}</strong><small>~{result.estimatedSqFt} sq ft floor area</small></div>
         <div><span className="kicker">Recommended bays</span><strong>{result.recommendedBays}</strong><small>{input.stackable?'Multi-tier stacking':'Floor-footprint priority'}</small></div>
       </div>

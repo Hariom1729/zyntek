@@ -1,5 +1,5 @@
 'use client';
-import {useState,type FormEvent} from 'react';
+import {useEffect,useState,type FormEvent} from 'react';
 import Link from 'next/link';
 import {ArrowRight,ArrowUpRight,CalendarClock,CheckCircle2,Download,FileCheck2,Lock,Package,QrCode,ShieldAlert,ShieldCheck,Truck,Upload,Warehouse} from 'lucide-react';
 import {
@@ -128,7 +128,31 @@ export function SellerPortal({
   const [asnQty,setAsnQty]=useState(40);
   const [asnDockDoor,setAsnDockDoor]=useState<string>(DOCK_DOORS[0]);
   const [asnDockTime,setAsnDockTime]=useState<string>('10:00');
+  const [availableDoors,setAvailableDoors]=useState<string[]>([...DOCK_DOORS]);
+  const [availableSlots,setAvailableSlots]=useState<string[]>([...DOCK_TIME_SLOTS]);
   const [reserveDock,setReserveDock]=useState(true);
+
+  useEffect(()=>{
+    const booking=initial.logistics.bookings.find(b=>b.key===asnBookingKey);
+    const wh=booking?.warehouse;
+    if(!wh)return;
+    let activeReq=true;
+    fetch(`/api/warehouses/${encodeURIComponent(wh)}/docks?date=${encodeURIComponent(asnArrival)}`,{cache:'no-store'})
+      .then(r=>r.ok?r.json():null)
+      .then((data:{doors?:string[];slots?:string[]}|null)=>{
+        if(!activeReq||!data)return;
+        if(Array.isArray(data.doors)&&data.doors.length){
+          setAvailableDoors(data.doors);
+          setAsnDockDoor(cur=>data.doors!.includes(cur)?cur:data.doors![0]);
+        }
+        if(Array.isArray(data.slots)&&data.slots.length){
+          setAvailableSlots(data.slots);
+          setAsnDockTime(cur=>data.slots!.includes(cur)?cur:data.slots![0]);
+        }
+      })
+      .catch(()=>{/* keep default slots */});
+    return ()=>{activeReq=false;};
+  },[asnBookingKey,asnArrival,initial.logistics.bookings]);
 
   const verificationStatus=profile?.verificationStatus??'UNVERIFIED';
   const isVerified=verificationStatus==='VERIFIED'||isAdminRole(initial.user.role);
@@ -404,10 +428,10 @@ export function SellerPortal({
             </label>
             {reserveDock&&<div className="calc-grid">
               <label>Dock Door<select value={asnDockDoor} onChange={e=>setAsnDockDoor(e.target.value)}>
-                {DOCK_DOORS.map(d=><option key={d} value={d}>{d}</option>)}
+                {availableDoors.map(d=><option key={d} value={d}>{d}</option>)}
               </select><FieldHint hintKey="dockWindow"/></label>
               <label>Start Time (IST)<select value={asnDockTime} onChange={e=>setAsnDockTime(e.target.value)}>
-                {DOCK_TIME_SLOTS.map(s=><option key={s} value={s}>{s} IST</option>)}
+                {availableSlots.map(s=><option key={s} value={s}>{s} IST</option>)}
               </select></label>
             </div>}
             <button type="submit" className="button" disabled={busy}>{busy?'Scheduling…':'Schedule Verified ASN'}</button>

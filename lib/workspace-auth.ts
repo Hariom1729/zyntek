@@ -39,7 +39,7 @@ export async function ensurePersonalSellerWorkspace(userId:string,client:Store=d
     include:{sellerProfile:true},
   });
   if(!account)throw new Problem('Account not found.',404);
-  const name=account.sellerProfile?.businessName?.trim()||account.name||account.email.split('@')[0];
+  const name=account.sellerProfile?.businessName?.trim()||account.name||(account.email?account.email.split('@')[0]:'Seller');
   const baseSlug=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,36)||'workspace';
   const slug=`${baseSlug}-${account.id.slice(0,6)}`;
   const existingWs=await client.workspace.findUnique({where:{slug}});

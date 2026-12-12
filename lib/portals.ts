@@ -70,7 +70,7 @@ export async function getCustomerPortalData(userId:string) {
     list('ticket',db,userId),
     listUserBookingsNormalized(userId),
     db.crmCustomer.findFirst({
-      where:{OR:[{userId},{email:account.email.toLowerCase()}]},
+      where:account.email?{OR:[{userId},{email:account.email.toLowerCase()}]}:{userId},
       include:{addresses:true},
     }),
   ]);
@@ -151,7 +151,7 @@ export async function getCustomerPortalData(userId:string) {
     user:{
       id:account.id,
       name:account.name,
-      email:account.email,
+      email:account.email??account.phone??'',
       role:account.role,
       emailVerifiedAt:account.emailVerifiedAt?account.emailVerifiedAt.toISOString():null,
       phoneVerifiedAt:account.phoneVerifiedAt?account.phoneVerifiedAt.toISOString():null,
@@ -306,7 +306,7 @@ export async function applyForSellerAccount(actor:Actor,raw:unknown) {
       reference:actor.id,
       businessName:input.businessName,
     },actor.id);
-    await upsertSellerCrmLink({id:account.id,email:account.email,name:account.name},{businessName:input.businessName,gstin:input.gstin,customerType:'seller'});
+    await upsertSellerCrmLink({id:account.id,email:account.email??account.phone??`${account.id}@phone.zyntek.local`,name:account.name},{businessName:input.businessName,gstin:input.gstin,customerType:'seller'});
     return {role:nextRole,home:'/seller',sellerProfile:serializeSellerProfile(profile)};
   });
 }
@@ -356,12 +356,12 @@ export async function submitSellerKyc(actor:Actor,raw:unknown) {
     businessName:input.businessName,
     gstin:input.gstin,
   },actor.id);
-  await upsertSellerCrmLink({id:account.id,email:account.email,name:account.name},{businessName:input.businessName,gstin:input.gstin,customerType:'seller'});
+  await upsertSellerCrmLink({id:account.id,email:account.email??account.phone??`${account.id}@phone.zyntek.local`,name:account.name},{businessName:input.businessName,gstin:input.gstin,customerType:'seller'});
   return serializeSellerProfile(updated);
 }
 
 export async function getSellerHubData(userId:string,activeWorkspaceId?:string|null) {
-  const account=await db.user.findUnique({where:{id:userId},select:{id:true,name:true,email:true,role:true,emailVerifiedAt:true,phoneVerifiedAt:true}});
+  const account=await db.user.findUnique({where:{id:userId},select:{id:true,name:true,email:true,phone:true,role:true,emailVerifiedAt:true,phoneVerifiedAt:true}});
   if(!account)throw new Problem('Seller account not found.',404);
   let targetWorkspaceId=activeWorkspaceId??null;
   if(!targetWorkspaceId) {
@@ -436,7 +436,7 @@ export async function getSellerHubData(userId:string,activeWorkspaceId?:string|n
     user:{
       id:account.id,
       name:account.name,
-      email:account.email,
+      email:account.email??account.phone??'',
       role:account.role,
     },
     sellerProfile:serializeSellerProfile(sellerProfile),
@@ -457,7 +457,7 @@ export async function getSellerHubData(userId:string,activeWorkspaceId?:string|n
 export async function getAdminVerificationsData() {
   const [profiles,asns,bookings,orders,payments,warehouses]=await Promise.all([
     db.sellerProfile.findMany({
-      include:{user:{select:{id:true,name:true,email:true,role:true,createdAt:true}}},
+      include:{user:{select:{id:true,name:true,email:true,phone:true,role:true,createdAt:true}}},
       orderBy:{updatedAt:'desc'},
     }),
     listAsns(),
@@ -470,7 +470,7 @@ export async function getAdminVerificationsData() {
     sellerProfiles:profiles.map(p=>({
       ...serializeSellerProfile(p)!,
       userName:p.user.name,
-      userEmail:p.user.email,
+      userEmail:p.user.email??p.user.phone??'',
       userRole:p.user.role,
       userCreatedAt:p.user.createdAt.toISOString(),
     })),
@@ -522,7 +522,7 @@ export async function reviewSellerKyc(adminActor:Actor,sellerUserId:string,raw:u
     if(!isSellerRole(existing.user.role)&&!isAdminRole(existing.user.role)&&input.action==='APPROVE'){
       await client.user.update({where:{id:sellerUserId},data:{role:'seller'}});
     }
-    const crm=await client.crmCustomer.findFirst({where:{OR:[{userId:sellerUserId},{email:existing.user.email.toLowerCase()}]}});
+    const crm=await client.crmCustomer.findFirst({where:existing.user.email?{OR:[{userId:sellerUserId},{email:existing.user.email.toLowerCase()}]}:{userId:sellerUserId}});
     if(crm){
       await client.crmCustomer.update({
         where:{id:crm.id},
@@ -567,17 +567,17 @@ export async function reviewSellerKyc(adminActor:Actor,sellerUserId:string,raw:u
     });
     return {
       profile:serializeSellerProfile(updated),
-      notify:{
+      notify:existing.user.email?{
         userId:sellerUserId,
         email:existing.user.email,
         businessName:updated.businessName,
         status:nextStatus as 'VERIFIED'|'REJECTED'|'SUSPENDED',
         notes:input.notes?.trim()||null,
         stamp:updated.updatedAt.toISOString(),
-      },
+      }:null,
     };
   });
-  void notifySellerKycReviewed(outcome.notify);
+  if(outcome.notify)void notifySellerKycReviewed(outcome.notify);
   return outcome.profile;
 }
 
@@ -629,7 +629,7 @@ export async function reconcilePendingRecord(adminActor:Actor,raw:unknown) {
 
 export async function listSegmentedUsers() {
   const [users,profiles,crmCustomers,bookings,orders]=await Promise.all([
-    db.user.findMany({orderBy:{createdAt:'desc'},select:{id:true,name:true,email:true,role:true,emailVerifiedAt:true,phoneVerifiedAt:true,createdAt:true}}),
+    db.user.findMany({orderBy:{createdAt:'desc'},select:{id:true,name:true,email:true,phone:true,role:true,emailVerifiedAt:true,phoneVerifiedAt:true,createdAt:true}}),
     db.sellerProfile.findMany(),
     db.crmCustomer.findMany({select:{id:true,userId:true,email:true}}),
     list('booking'),
@@ -652,7 +652,7 @@ export async function listSegmentedUsers() {
     return {
       id:u.id,
       name:u.name,
-      email:u.email,
+      email:u.email??u.phone??'',
       role:u.role,
       portalKind,
       emailVerified:Boolean(u.emailVerifiedAt),
@@ -661,7 +661,7 @@ export async function listSegmentedUsers() {
       businessName:prof?.businessName??null,
       gstin:prof?.gstin??null,
       verificationStatus:(prof?.verificationStatus??null) as SellerVerificationStatus|null,
-      crmCustomerId:crmByUser.get(u.id)??crmByUser.get(u.email.toLowerCase())??null,
+      crmCustomerId:crmByUser.get(u.id)??(u.email?crmByUser.get(u.email.toLowerCase()):undefined)??null,
       bookingsCount:bookingCount.get(u.id)??0,
       ordersCount:orderCount.get(u.id)??0,
     };

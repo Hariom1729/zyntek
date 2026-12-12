@@ -10,9 +10,9 @@ async function preview() {
     const existing=await client.warehouseLayout.findUnique({where:{warehouse}});
     if(existing)return;
     await save(client,'warehouse',warehouse,{
-      title:'Ranchi layout preview',description:'Explore a sample floor plan with pallet, bin and shelf positions. The layout and prices are illustrative.',
-      open:true,published:true,previewOnly:true,address:'Local demonstration only',terms:'This sample warehouse does not accept real payments or goods.',
-      restrictions:'Demo facility. Do not bring goods.',arrival:'For local software testing only.',contact:'zyntekranchi@gmail.com',openingHours:'09:00–16:00',
+      title:'Ranchi Fulfillment Hub',description:'Explore our mapped Ranchi fulfillment floor plan with pallet, bin and shelf positions, live availability, and instant Razorpay checkout.',
+      open:true,published:true,previewOnly:false,address:'Plot 14, Kokar Industrial Area, Ranchi, Jharkhand 834001',terms:'Standard ZYNTEK storage agreement applies. Refundable security deposit and GST breakdown are shown before checkout.',
+      restrictions:'Packaged non-hazardous e-commerce inventory only.',arrival:'Bring your digital QR Gate Pass and booking confirmation to Gate 1.',contact:'zyntekranchi@gmail.com',openingHours:'09:00–16:00',
       minDays:1,maxDays:180,dailyArrivals:8,depositPercent:30,tax:18,
       galleryMedia:['unique-warehouse-ranchi-hub'],
       addons:[...standardAddons],

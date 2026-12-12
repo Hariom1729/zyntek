@@ -1,4 +1,5 @@
 import {answerWarehouse,assistantContextSchema,ownStock,ownStockQuestion,warehouseQuestion} from './assistant-warehouse';
+import {answerZeroKeyBrain,inferFacilityFromHistory,resolveVoiceUiCommand,toSpokenText,type AssistantUiAction,type HistoryTurn} from './assistant-brain';
 import {generateZeniOperationsBriefing,isBriefingQuestion,type BriefingAction} from './assistant-briefing';
 import {recordInvoicePayment} from './billing-engine';
 import {saasGet,saasPost} from './saas-api';
@@ -26,6 +27,15 @@ import {captureException,captureMessage} from './error-tracking';
 import {runAllMaintenanceJobs} from './jobs';
 import {logger} from './logger';
 import {retryFailedNotificationLogs,retryNotificationLog} from './notifications';
+import {getRazorpayDiagnostics,testRazorpayConnection} from './razorpay-server';
+import {getWhatsAppStatus,sendTestWhatsApp,updateWhatsAppSettings} from './whatsapp-server';
+import {
+  getAuthMeSnapshot,
+  handleGoogleOAuthCallback,
+  sendPhoneLoginOtp,
+  startGoogleOAuth,
+  verifyPhoneLoginOtp,
+} from './dynamic-auth';
 import {
   changeUserPassword,
   confirmContactOtp,
@@ -47,16 +57,27 @@ import {
 } from './normalized-commerce';
 import {isAdminRole} from './portal-shared';
 import {DEFAULT_MAX_UPLOAD_BYTES,validateUploadedFileBytes} from './upload-security';
-import {currentSessionTokenHash,passwordPolicySchema,permit,Problem,requireAdminSession,requireCustomerSession,requireSellerSession,requireUser,sessionName,signIn,signOut,throttle,user,equal} from './auth';
+import {allowed,currentSessionTokenHash,passwordPolicySchema,permit,Problem,requireAdminSession,requireCustomerSession,requireSellerSession,requireUser,sessionName,signIn,signOut,throttle,user,equal} from './auth';
 import {bookDockAppointment,createAsn,createDispatchRequest} from './logistics';
 import {applyForSellerAccount,createCustomerTicket,getAdminVerificationsData,getCustomerPortalData,getSellerHubData,listSegmentedUsers,reconcilePendingRecord,replyCustomerTicket,reviewSellerKyc,submitSellerKyc,verifyCustomerContact} from './portals';
 import {applyRefundUpdate,assertSignature,bookingInput,cartInput,checkoutPayload,confirmPayment,openCheckout,paymentMode,quoteBooking,quoteCart,quoteToken,reconcilePayment,ref,refundPayment,verifyCheckout} from './commerce';
+import {getPublicSiteConfig,getSiteConfig,saveSiteConfig} from './site-config';
+import {getAllCmsModulesAdmin,getCmsModuleAdmin,resetCmsModule,saveCmsModule} from './cms-modules';
+import {isCmsModuleKey} from './cms-modules-shared';
+import {
+  applyBulkPricingUpdate,
+  bulkPricingRequestSchema,
+  listBulkPricingBatches,
+  previewBulkPricingUpdate,
+  requiredPermissionForBulkScope,
+  rollbackBulkPricingBatch,
+} from './bulk-pricing';
 import {addMilestone,analytics,patchEntry,setRole,updateBooking,writeEntry} from './admin';
-import {bulkMutateCrm,deleteCrmCustomer,getCustomerDetail,getPopupSettings,hasCompletedProfile,hasSubmittedEnquiry,listCustomersAndLeads,mutateCrmCustomer,recordCrmActivity,savePopupSettings,submitGraderLead,submitPopupLead,submitSiteVisitRequest} from './crm';
+import {bulkMutateCrm,deleteCrmCustomer,getCustomerDetail,getPopupSettings,hasCompletedProfile,hasSubmittedEnquiry,listCustomersAndLeads,mutateCrmCustomer,recordCrmActivity,savePopupSettings,submitFreeAuditLead,submitGraderLead,submitPopupLead,submitSiteVisitRequest} from './crm';
 const response=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{'Cache-Control':'private, no-store'}});
 const short=z.string().trim().min(1).max(220);
 const details=z.string().trim().min(3).max(3000);
-const paymentId=z.string().regex(/^(pay|order)_[a-zA-Z0-9]{4,80}$/);
+const paymentId=z.string().regex(/^(pay|order)_[a-zA-Z0-9_]{4,80}$/);
 const visitorId=z.uuid();
 const clientAddress=(req:Request)=>req.headers.get('x-real-ip')??req.headers.get('x-forwarded-for')?.split(',')[0]?.trim()??'local';
 const enquiryCookie='zyntek_enquiry_visitor';
@@ -127,12 +148,88 @@ export async function requestAssistantCompletion({
   history=[],
   message,
   fallback,
-}:{
+}: {
   systemPrompt:string;
   history?:{role:'user'|'assistant';content:string}[];
   message:string;
   fallback:string;
 }):Promise<string> {
+  // 1. Optional zero-cost local Ollama plug-in (strict 4s timeout)
+  const ollamaBase=process.env.OLLAMA_BASE_URL?.trim().replace(/\/+$/,'');
+  const ollamaModel=process.env.OLLAMA_MODEL?.trim();
+  if(ollamaBase&&ollamaModel) {
+    try {
+      const res=await fetch(`${ollamaBase}/api/chat`,{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({
+          model:ollamaModel,
+          stream:false,
+          messages:[
+            {role:'system',content:systemPrompt},
+            ...history,
+            {role:'user',content:message},
+          ],
+        }),
+        signal:AbortSignal.timeout(4000),
+      });
+      if(res.ok) {
+        const json=(await res.json()) as {message?:{content?:string}};
+        const text=json.message?.content?.trim();
+        if(text)return text.slice(0,2500);
+      }
+    } catch { /* Fall through immediately if Ollama is offline */ }
+  }
+
+  // 2. Optional free-tier Groq OpenAI-compatible API
+  const groqKey=process.env.GROQ_API_KEY?.trim();
+  if(groqKey) {
+    try {
+      const res=await fetch('https://api.groq.com/openai/v1/chat/completions',{
+        method:'POST',
+        headers:{'Content-Type':'application/json',Authorization:`Bearer ${groqKey}`},
+        body:JSON.stringify({
+          model:process.env.GROQ_MODEL?.trim()||'llama-3.1-8b-instant',
+          messages:[
+            {role:'system',content:systemPrompt},
+            ...history,
+            {role:'user',content:message},
+          ],
+        }),
+        signal:AbortSignal.timeout(6000),
+      });
+      if(res.ok) {
+        const text=(await res.json()).choices?.[0]?.message?.content?.trim();
+        if(text)return text.slice(0,2500);
+      }
+    } catch { /* Fall through cleanly */ }
+  }
+
+  // 3. Optional free-tier Gemini REST API
+  const geminiKey=process.env.GEMINI_API_KEY?.trim();
+  if(geminiKey) {
+    try {
+      const model=process.env.GEMINI_MODEL?.trim()||'gemini-2.0-flash';
+      const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiKey)}`,{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({
+          systemInstruction:{parts:[{text:systemPrompt}]},
+          contents:[
+            ...history.map(h=>({role:h.role==='assistant'?'model':'user',parts:[{text:h.content}]})),
+            {role:'user',parts:[{text:message}]},
+          ],
+        }),
+        signal:AbortSignal.timeout(6000),
+      });
+      if(res.ok) {
+        const text=(await res.json()).candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+        if(text)return text.slice(0,2500);
+      }
+    } catch { /* Fall through cleanly */ }
+  }
+
+  // 4. Configurable OpenAI-compatible endpoint
   const llmBase=(process.env.OPENAI_BASE_URL||'https://api.openai.com/v1').replace(/\/+$/,'');
   const llmModel=process.env.OPENAI_MODEL;
   const llmKey=process.env.OPENAI_API_KEY;
@@ -153,10 +250,11 @@ export async function requestAssistantCompletion({
 }
 
 async function chat(input:RecordData) {
-  const {message,conversation,handoff,contact,facility,start,end,quantity,unit,warehouseContext,productContext,mode,audio,streamVoice,locale:preference,detectedLocale}=z.object({
+  const {message,conversation,handoff,contact,facility,start,end,quantity,unit,warehouseContext,productContext,history:clientHistory,mode,audio,streamVoice,locale:preference,detectedLocale}=z.object({
     message:z.string().trim().min(1).max(3000),conversation:z.string().max(80).optional(),handoff:z.boolean().optional(),contact:z.string().max(200).optional(),
     facility:z.string().max(100).optional(),start:z.iso.date().optional(),end:z.iso.date().optional(),quantity:z.number().int().min(1).max(100000).optional(),unit:z.string().max(100).optional(),
     warehouseContext:assistantContextSchema.optional(),productContext:productContextSchema.optional(),
+    history:z.array(z.object({role:z.enum(['user','assistant']),text:z.string().max(1200)})).max(12).optional(),
     mode:z.enum(['text','avatar']).optional(),audio:z.boolean().optional(),streamVoice:z.boolean().optional(),
     locale:z.enum(['auto',...voiceLocales]).optional(),detectedLocale:z.enum(voiceLocales).optional(),
   }).parse(input);
@@ -167,13 +265,22 @@ async function chat(input:RecordData) {
   if(existing&&existing.workspaceId&&existing.workspaceId!==(current?.activeWorkspaceId??null)) {
     throw new Problem('Conversation belongs to a different workspace.',403);
   }
+  const mergedHistory:HistoryTurn[]=(clientHistory&&clientHistory.length>0)
+    ?clientHistory
+    :(existing?.messages??[]).slice(-6).flatMap((m:RecordData)=>[
+      ...(m.message?[{role:'user' as const,text:String(m.message)}]:[]),
+      ...(m.answer?[{role:'assistant' as const,text:String(m.answer)}]:[]),
+    ]);
   // Guest sessions are local to the widget. Only signed-in history is persisted.
-  let answer='',link='',ticket='',spoken:string|undefined,context=warehouseContext,breakdown:Record<string,unknown>|undefined,actions:BriefingAction[]|undefined;
+  let answer='',link='',ticket='',spoken:string|undefined,context=warehouseContext,breakdown:Record<string,unknown>|undefined,actions:BriefingAction[]|undefined,uiAction:AssistantUiAction|undefined;
   const lower=message.toLowerCase();
   let action='page',currentProduct=productContext;
-  const warehouseRequest=!!facility||warehouseQuestion(message,warehouseContext??{})||
-    !!warehouseContext?.intent&&facilities.some(row=>active(row)&&row.title&&
-      (row.title.toLowerCase().includes(lower.trim())||lower.includes(row.title.toLowerCase())));
+  const inferredHistoryFacility=!facility&&!warehouseContext?.facility?inferFacilityFromHistory(mergedHistory,facilities):undefined;
+  const effectiveWarehouseCtx=inferredHistoryFacility?{...(warehouseContext??{}),facility:inferredHistoryFacility.key}:(warehouseContext??{});
+  const voiceUiImmediate=resolveVoiceUiCommand(message,locale,site);
+  const warehouseRequest=!voiceUiImmediate&&(!!facility||warehouseQuestion(message,effectiveWarehouseCtx)||
+    !!effectiveWarehouseCtx?.intent&&facilities.some(row=>active(row)&&row.title&&
+      (row.title.toLowerCase().includes(lower.trim())||lower.includes(row.title.toLowerCase()))));
   const support=/^(?:contact|human|agent|expert|whatsapp)\b|\b(?:connect me with|talk to|speak to) (?:a human|an agent|the team)\b/i.test(lower);
   const privateRef=message.match(/\bZ[BO]-[A-F0-9]{16}\b/i)?.[0].toUpperCase();
   if(handoff) {
@@ -181,6 +288,8 @@ async function chat(input:RecordData) {
     ticket=ref('ZT');
     await save(db,'ticket',ticket,{title:'Assistant handoff',description:message,contact:current?.email??contact,status:'open'},current?.id);
     answer='Your support ticket is '+ticket+'. The team can follow up using your contact details.';
+  } else if(voiceUiImmediate) {
+    ({answer,spoken,link='',action='page',uiAction}=voiceUiImmediate);
   } else if(isBriefingQuestion(message)) {
     const briefing=await generateZeniOperationsBriefing({current,message,locale});
     if(briefing){
@@ -211,40 +320,56 @@ async function chat(input:RecordData) {
     if(catalogue) {
       ({answer,spoken,link,action,productContext:currentProduct}=catalogue);
     } else if(warehouseRequest) {
-      const result=await answerWarehouse(message,warehouseContext??{},{facility,start,end,quantity,unit},current,facilities,slots,locale);
+      const result=await answerWarehouse(message,effectiveWarehouseCtx,{facility,start,end,quantity,unit},current,facilities,slots,locale);
       ({answer,spoken,breakdown,context}=result);
       link=result.link??'';
       action=link?'booking':'page';
     } else {
-      const published=services.filter(active);
-      const match=published.find(s=>lower.includes(s.title.toLowerCase()))??published.find(s=>s.title.toLowerCase().split(' ').some((word:string)=>word.length>5&&lower.includes(word)&&!['management','service','services','complete','support'].includes(word)));
-      const faq=faqs.filter(active).find(f=>f.title.toLowerCase()===lower);
-      if(match) {answer=match.description;link='/services/'+match.key;}
-      else if(faq) {answer=faq.answer;link='/faq';}
-      else {
-        answer=locale==='hi-IN'?'मैं ZYNTEK के उत्पादों, मार्केटप्लेस सेवाओं और गोदाम स्टोरेज के बारे में मदद कर सकती हूँ। आपको क्या जानना है?':
-          'I can help with ZYNTEK products, marketplace services and warehouse storage. What would you like to check?';
-        link='/services';
-        const history:(RecordData)[]=(existing?.messages??[]).slice(-6).flatMap((m:RecordData)=>[
-          ...(m.message?[{role:'user' as const,content:String(m.message)}]:[]),
-          ...(m.answer?[{role:'assistant' as const,content:String(m.answer)}]:[]),
-        ]);
-        answer=await requestAssistantCompletion({
-          systemPrompt:'You are '+assistantName(config?.name)+', ZYNTEK’s AI assistant for products, marketplace services and warehouse storage. Speak like a knowledgeable operations executive. Answer first, give figures with units and use short natural sentences. Ask one focused follow-up or offer one practical next step. Use only the published information below. Never estimate prices, stock, rates or availability. If a detail cannot be verified, say so. Reply in '+locale+'. Tone: '+(config?.tone??'plain and helpful')+'\n'+JSON.stringify({services:published.map(({title,description})=>({title,description})),faq:faqs.filter(active).map(({title,answer})=>({title,answer})),knowledge:config?.knowledge}),
-          history:history as {role:'user'|'assistant';content:string}[],
-          message,
-          fallback:answer,
-        });
+      const zeroKey=await answerZeroKeyBrain({
+        message,
+        locale,
+        history:mergedHistory,
+        facilities,
+        services,
+        products,
+        faqs,
+        site,
+        assistantDisplayName:assistantName(config?.name),
+      });
+      if(zeroKey) {
+        answer=zeroKey.answer;
+        spoken=zeroKey.spoken;
+        link=zeroKey.link??'';
+        action=zeroKey.action??'page';
+        uiAction=zeroKey.uiAction;
+      } else {
+        const published=services.filter(active);
+        const match=published.find(s=>lower.includes(s.title.toLowerCase()))??published.find(s=>s.title.toLowerCase().split(' ').some((word:string)=>word.length>5&&lower.includes(word)&&!['management','service','services','complete','support'].includes(word)));
+        const faq=faqs.filter(active).find(f=>f.title.toLowerCase()===lower);
+        if(match) {answer=match.description;link='/services/'+match.key;}
+        else if(faq) {answer=faq.answer;link='/faq';}
+        else {
+          answer=locale==='hi-IN'?'मैं ZYNTEK के 50 उत्पादों, मार्केटप्लेस सेवाओं और गोदाम स्टोरेज के बारे में मदद कर सकती हूँ। आप क्या जानना चाहते हैं?':
+            'I can help with ZYNTEK’s 50 packaging products, marketplace services, and live warehouse storage. What would you like to check?';
+          link='/services';
+          const llmHistory=mergedHistory.slice(-6).map(m=>({role:m.role,content:m.text}));
+          answer=await requestAssistantCompletion({
+            systemPrompt:'You are '+assistantName(config?.name)+', ZYNTEK’s AI assistant for products, marketplace services and warehouse storage. Speak like a knowledgeable operations executive. Answer first, give figures with units and use short natural sentences. Ask one focused follow-up or offer one practical next step. Use only the published information below. Never estimate prices, stock, rates or availability. If a detail cannot be verified, say so. Reply in '+locale+'. Tone: '+(config?.tone??'plain and helpful')+'\n'+JSON.stringify({services:published.map(({title,description})=>({title,description})),faq:faqs.filter(active).map(({title,answer})=>({title,answer})),knowledge:config?.knowledge}),
+            history:llmHistory,
+            message,
+            fallback:answer,
+          });
+        }
       }
     }
   }
   const id=existing?.key??ref('ZC');
   if(current&&config?.retentionDays!==0) await save(db,'conversation',id,{workspaceId:current.activeWorkspaceId??null,messages:[...(existing?.messages??[]),{message,answer,at:new Date().toISOString()}].slice(-60)},current.id);
-  const spokenText=(spoken??answer).slice(0,650);
+  const spokenText=toSpokenText(spoken??answer,650);
   const voiceRequested=mode==='avatar'&&audio&&config?.voice!==false;
   const speech=voiceRequested&&streamVoice?signedSpeech(spokenText,locale,current?.id):undefined;
   const voice=voiceRequested&&!streamVoice?await assistantSpeech(spokenText,locale):undefined;
-  return {answer,link,action,actions,conversation:current?id:undefined,ticket,context,productContext:currentProduct,breakdown,spoken:spokenText,locale,speech,voice};
+  return {answer,link,action,actions,uiAction,conversation:current?id:undefined,ticket,context,productContext:currentProduct,breakdown,spoken:spokenText,locale,speech,voice};
 }
 function storage(privateFile=false) {
   const {S3_BUCKET,S3_ACCESS_KEY_ID,S3_SECRET_ACCESS_KEY,S3_PUBLIC_URL}=process.env;
@@ -382,6 +507,9 @@ async function handleInner(req:Request,path:string[],requestId:string):Promise<R
         });
       }
       if(action==='saas')return await saasGet(req,path.slice(1));
+      if(action==='public'&&item==='site-config') {
+        return response(await getPublicSiteConfig());
+      }
       if(action==='public'&&item==='track-receipt') {
         await throttle('public-track-pdf:'+clientAddress(req),25,600);
         const token=new URL(req.url).searchParams.get('token')??'';
@@ -449,6 +577,13 @@ async function handleInner(req:Request,path:string[],requestId:string):Promise<R
         if(!allowed.includes(item)) throw new Problem('Unknown record type.',404);
         return response(key?await owned(item,key):await list(item,db,current.id));
       }
+      if(action==='auth'&&item==='me') {
+        return response(await getAuthMeSnapshot());
+      }
+      if(action==='auth'&&item==='google') {
+        if(key==='callback') return await handleGoogleOAuthCallback(req);
+        return await startGoogleOAuth(req);
+      }
       if(action==='auth'&&item==='sessions') {
         const current=await requireUser();
         const tokenHash=await currentSessionTokenHash();
@@ -478,6 +613,33 @@ async function handleInner(req:Request,path:string[],requestId:string):Promise<R
         const record=await owned('document',item);
         const body=await readDoc(record.objectKey);
         return new Response(body,{headers:{'Content-Type':record.mime,'Content-Disposition':'attachment','Cache-Control':'private, no-store'}});
+      }
+      if(action==='admin'&&item==='site-config') {
+        await requireAdminSession('settings');
+        return response(await getSiteConfig());
+      }
+      if(action==='admin'&&item==='cms-modules') {
+        const actor=await requireAdminSession();
+        const [canSettings,canWarehouse]=await Promise.all([
+          allowed(actor.role,'settings'),
+          allowed(actor.role,'warehouse'),
+        ]);
+        if(key) {
+          if(!isCmsModuleKey(key))throw new Problem('Unknown CMS module.',404);
+          const permitted=key==='dock_defaults'?(canWarehouse||canSettings):canSettings;
+          if(!permitted)throw new Problem('You do not have permission to view this CMS module.',403);
+          return response(await getCmsModuleAdmin(key));
+        }
+        if(!canSettings&&!canWarehouse)throw new Problem('You do not have permission to view CMS modules.',403);
+        const all=await getAllCmsModulesAdmin();
+        const visible=canSettings?all:all.filter(m=>m.key==='dock_defaults');
+        return response({modules:visible});
+      }
+      if(action==='admin'&&item==='bulk-pricing'&&key==='batches') {
+        const actor=await requireAdminSession();
+        const canView=await allowed(actor.role,'settings')||await allowed(actor.role,'product')||await allowed(actor.role,'service')||await allowed(actor.role,'warehouse')||await allowed(actor.role,'audit');
+        if(!canView)throw new Problem('You do not have permission to view bulk pricing batches.',403);
+        return response({batches:await listBulkPricingBatches(25)});
       }
       if(action==='admin'&&item==='verifications') {
         await requireAdminSession('customer');
@@ -538,6 +700,14 @@ async function handleInner(req:Request,path:string[],requestId:string):Promise<R
           recentRuns:auditRows,
         });
       }
+      if(action==='admin'&&item==='razorpay'&&key==='status') {
+        await requireAdminSession('payment');
+        return response({diagnostics:getRazorpayDiagnostics()});
+      }
+      if(action==='admin'&&item==='whatsapp'&&key==='status') {
+        await requireAdminSession('settings');
+        return response({whatsapp:await getWhatsAppStatus()});
+      }
       if(action==='admin'&&item==='audit-logs') {
         await requireAdminSession('audit');
         const query=new URL(req.url).searchParams;
@@ -563,7 +733,7 @@ async function handleInner(req:Request,path:string[],requestId:string):Promise<R
       }
       throw new Problem('Not found.',404);
     }
-    if(action==='webhook'&&item==='razorpay') {
+    if((action==='webhook'||action==='webhooks')&&item==='razorpay') {
       const raw=await rawBody(req,250000);
       try {
         assertSignature(raw,req.headers.get('x-razorpay-signature')??'',process.env.RAZORPAY_WEBHOOK_SECRET);
@@ -688,6 +858,16 @@ async function handleInner(req:Request,path:string[],requestId:string):Promise<R
           userId:current?.id,
         }),201);
       }
+      if(item==='free-audit') {
+        await throttle('free-audit:'+clientAddress(req),12,600);
+        const current=await user();
+        const result=await submitFreeAuditLead(input,{
+          ip:clientAddress(req),
+          userAgent:req.headers.get('user-agent')??undefined,
+          userId:current?.id,
+        });
+        return response(result,result.filtered?200:201);
+      }
       if(item==='checklist-pdf') {
         await throttle('checklist-pdf:'+clientAddress(req),25,600);
         const pdf=await generateChecklistPdf(input);
@@ -743,6 +923,16 @@ async function handleInner(req:Request,path:string[],requestId:string):Promise<R
       throw new Problem('CRM endpoint not found.',404);
     }
     if(action==='auth') {
+      if(item==='phone'&&key==='send-otp') {
+        return response(await sendPhoneLoginOtp(input,{ipAddress:clientAddress(req),requestId}));
+      }
+      if(item==='phone'&&key==='verify-otp') {
+        return response(await verifyPhoneLoginOtp(input,{
+          ipAddress:clientAddress(req),
+          userAgent:req.headers.get('user-agent')??undefined,
+          requestId,
+        }));
+      }
       if(item==='forgot-password') {
         await throttle('forgot-pwd:'+clientAddress(req),8,900);
         return response(await requestPasswordReset(input,{ipAddress:clientAddress(req),requestId}));
@@ -909,7 +1099,56 @@ async function handleInner(req:Request,path:string[],requestId:string):Promise<R
       }
       throw new Problem('Unknown seller action.',404);
     }
-    if(action==='admin') {
+      if(action==='admin') {
+      if(item==='site-config') {
+        const actor=await requireAdminSession('settings');
+        const body=input&&typeof input==='object'?(input as Record<string,unknown>):{};
+        const data=body.data&&typeof body.data==='object'?body.data:body;
+        const partial=body.partial===true;
+        const saved=await saveSiteConfig(actor,data,{partial,ipAddress:clientAddress(req),requestId});
+        return response(saved);
+      }
+      if(item==='cms-modules'&&key) {
+        if(!isCmsModuleKey(key))throw new Problem('Unknown CMS module.',404);
+        const actor=await requireAdminSession();
+        const permitted=key==='dock_defaults'
+          ?(await allowed(actor.role,'warehouse')||await allowed(actor.role,'settings'))
+          :await allowed(actor.role,'settings');
+        if(!permitted)throw new Problem('You do not have permission to modify this CMS module.',403);
+        if(path[3]==='reset') {
+          return response(await resetCmsModule(actor,key,{ipAddress:clientAddress(req),requestId}));
+        }
+        const body=input&&typeof input==='object'?(input as Record<string,unknown>):{};
+        const payload=body.data&&typeof body.data==='object'?body.data:body;
+        return response(await saveCmsModule(actor,key,payload,{ipAddress:clientAddress(req),requestId}));
+      }
+      if(item==='bulk-pricing') {
+        if(key==='preview') {
+          const parsed=bulkPricingRequestSchema.parse(input);
+          await requireAdminSession(requiredPermissionForBulkScope(parsed.scope));
+          return response(await previewBulkPricingUpdate(parsed));
+        }
+        if(key==='apply') {
+          const parsed=bulkPricingRequestSchema.parse(input);
+          const actor=await requireAdminSession(requiredPermissionForBulkScope(parsed.scope));
+          return response(await applyBulkPricingUpdate(actor,parsed,{ipAddress:clientAddress(req),requestId}));
+        }
+        if(key==='rollback') {
+          const {batchId}=z.object({batchId:z.string().trim().min(4).max(60)}).parse(input);
+          const actor=await requireAdminSession();
+          const batchLog=await db.auditLog.findFirst({
+            where:{entityType:'bulk_pricing_batch',entityId:batchId,action:'BULK_PRICE_GST_UPDATE'},
+            orderBy:{createdAt:'desc'},
+          });
+          if(!batchLog)throw new Problem('Bulk pricing batch not found.',404);
+          const scope=String((batchLog.beforeJson as Record<string,unknown>|null)?.scope??'products') as 'products'|'services'|'warehouses'|'warehouse_addons';
+          const perm=requiredPermissionForBulkScope(scope);
+          const canRollback=await allowed(actor.role,perm)||await allowed(actor.role,'settings');
+          if(!canRollback)throw new Problem('You do not have permission to roll back this batch.',403);
+          return response(await rollbackBulkPricingBatch(actor,batchId,{ipAddress:clientAddress(req),requestId}));
+        }
+        throw new Problem('Unknown bulk pricing action.',404);
+      }
       if(item==='verifications'&&key==='seller'&&path[3]){
         const actor=await requireAdminSession('customer');
         return response(await reviewSellerKyc(actor,path[3],input));
@@ -933,6 +1172,50 @@ async function handleInner(req:Request,path:string[],requestId:string):Promise<R
           result,
         },actor.id);
         return response({ok:true,result});
+      }
+      if(item==='razorpay'&&key==='test'){
+        const actor=await requireAdminSession('payment');
+        const result=await testRazorpayConnection();
+        await save(db,'audit',ref('ZA'),{
+          actor:actor.email,
+          actorId:actor.id,
+          action:'test razorpay gateway connectivity',
+          target:'system_ops',
+          reference:'razorpay-test',
+          ok:result.ok,
+          mode:result.mode,
+          latencyMs:result.latencyMs,
+        },actor.id);
+        return response(result);
+      }
+      if(item==='whatsapp'&&key==='settings'){
+        const actor=await requireAdminSession('settings');
+        const updated=await updateWhatsAppSettings(actor,input);
+        await save(db,'audit',ref('ZA'),{
+          actor:actor.email,
+          actorId:actor.id,
+          action:'update storefront whatsapp settings',
+          target:'system_ops',
+          reference:'whatsapp-settings',
+          whatsapp:updated.whatsapp,
+          whatsappEnabled:updated.whatsappEnabled,
+        },actor.id);
+        return response(updated);
+      }
+      if(item==='whatsapp'&&key==='test'){
+        const actor=await requireAdminSession('notification');
+        const result=await sendTestWhatsApp(actor,input);
+        await save(db,'audit',ref('ZA'),{
+          actor:actor.email,
+          actorId:actor.id,
+          action:'send admin test whatsapp',
+          target:'system_ops',
+          reference:result.logId??'whatsapp-test',
+          ok:result.ok,
+          status:result.status,
+          providerMode:result.providerMode,
+        },actor.id);
+        return response(result);
       }
       if(item==='system'&&key==='run-jobs'){
         const actor=await requireAdminSession('notification');

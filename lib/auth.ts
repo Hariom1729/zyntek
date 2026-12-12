@@ -34,11 +34,15 @@ export async function user() {
   if(now.getTime()-session.lastActiveAt.getTime()>60_000) {
     void db.session.updateMany({where:{tokenHash:session.tokenHash,revokedAt:null},data:{lastActiveAt:now}}).catch(()=>{});
   }
-  const {id,name,email,role,emailVerifiedAt,phoneVerifiedAt}=session.user;
+  const {id,name,email,phone,avatarUrl,authProvider,role,emailVerifiedAt,phoneVerifiedAt}=session.user;
   return {
     id,
     name,
-    email,
+    email:email??phone??'',
+    rawEmail:email??null,
+    phone:phone??null,
+    avatarUrl:avatarUrl??null,
+    authProvider:authProvider||'LOCAL',
     role,
     activeWorkspaceId:session.activeWorkspaceId??null,
     emailVerifiedAt:emailVerifiedAt?emailVerifiedAt.toISOString():null,
@@ -80,6 +84,58 @@ export async function permit(scope:string) {
   const actor=await requireUser();
   if(!await allowed(actor.role,scope)) throw new Problem('You do not have access to this area.',403);
   return actor;
+}
+export function sessionCookieConfig(expiresAt:Date) {
+  return {
+    httpOnly:true,
+    sameSite:'lax' as const,
+    secure:isCloudProduction()||(process.env.APP_URL??process.env.NEXT_PUBLIC_SITE_URL??'').startsWith('https:'),
+    path:'/',
+    expires:expiresAt,
+  };
+}
+export async function createSessionRecord(
+  account:{id:string;role:string},
+  meta?:{ipAddress?:string;userAgent?:string;previousToken?:string},
+) {
+  const firstMembership=await db.workspaceMember.findFirst({
+    where:{userId:account.id,status:'ACTIVE'},
+    orderBy:{createdAt:'asc'},
+    select:{workspaceId:true},
+  });
+  if(meta?.previousToken) {
+    await db.session.deleteMany({where:{tokenHash:sha(meta.previousToken)}});
+  }
+  const token=randomBytes(32).toString('hex');
+  const expiresAt=new Date(Date.now()+7*86400_000);
+  await db.session.create({
+    data:{
+      tokenHash:sha(token),
+      userId:account.id,
+      activeWorkspaceId:firstMembership?.workspaceId??null,
+      ipAddress:meta?.ipAddress?.slice(0,120)??null,
+      userAgent:meta?.userAgent?.slice(0,300)??null,
+      lastActiveAt:new Date(),
+      expiresAt,
+    },
+  });
+  return {
+    token,
+    expiresAt,
+    role:account.role,
+    home:homePathForRole(account.role),
+    activeWorkspaceId:firstMembership?.workspaceId??null,
+  };
+}
+export async function issueSessionForUser(
+  account:{id:string;role:string},
+  meta?:{ipAddress?:string;userAgent?:string},
+) {
+  const jar=await cookies();
+  const previous=jar.get(sessionName)?.value;
+  const created=await createSessionRecord(account,{...meta,previousToken:previous});
+  jar.set(sessionName,created.token,sessionCookieConfig(created.expiresAt));
+  return {role:created.role,home:created.home,activeWorkspaceId:created.activeWorkspaceId};
 }
 export type RegisterOptions=string|{
   name:string;
@@ -154,28 +210,7 @@ export async function signIn(
     throw new Problem('Check your email and password.',401);
   }
   if(!account) throw new Problem('Check your email and password.',401);
-  const firstMembership=await db.workspaceMember.findFirst({
-    where:{userId:account.id,status:'ACTIVE'},
-    orderBy:{createdAt:'asc'},
-    select:{workspaceId:true},
-  });
-  const jar=await cookies();
-  const previous=jar.get(sessionName)?.value;
-  if(previous) await db.session.deleteMany({where:{tokenHash:sha(previous)}});
-  const token=randomBytes(32).toString('hex'),expiresAt=new Date(Date.now()+7*86400_000);
-  await db.session.create({
-    data:{
-      tokenHash:sha(token),
-      userId:account.id,
-      activeWorkspaceId:firstMembership?.workspaceId??null,
-      ipAddress:meta?.ipAddress?.slice(0,120)??null,
-      userAgent:meta?.userAgent?.slice(0,300)??null,
-      lastActiveAt:new Date(),
-      expiresAt,
-    },
-  });
-  jar.set(sessionName,token,{httpOnly:true,sameSite:'lax',secure:isCloudProduction()||(process.env.APP_URL??'').startsWith('https:'),path:'/',expires:expiresAt});
-  return {role:account.role,home:homePathForRole(account.role),activeWorkspaceId:firstMembership?.workspaceId??null};
+  return issueSessionForUser(account,meta);
 }
 export async function signOut() {
   const jar=await cookies(), token=jar.get(sessionName)?.value;

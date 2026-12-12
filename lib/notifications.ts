@@ -438,11 +438,12 @@ export async function deliverNotificationChannel(params:{
   if(params.channel==='WHATSAPP') {
     const token=(process.env.WHATSAPP_ACCESS_TOKEN||process.env.WHATSAPP_API_TOKEN||process.env.WHATSAPP_TOKEN)?.trim();
     const phoneId=(process.env.WHATSAPP_PHONE_NUMBER_ID||process.env.WHATSAPP_PHONE_ID)?.trim();
+    const apiVersion=(process.env.WHATSAPP_API_VERSION||'v21.0').trim()||'v21.0';
     const digits=params.recipient.replace(/\D/g,'');
 
     if(token&&phoneId) {
       try {
-        const res=await fetch(`https://graph.facebook.com/v21.0/${phoneId}/messages`,{
+        const res=await fetch(`https://graph.facebook.com/${encodeURIComponent(apiVersion)}/${phoneId}/messages`,{
           method:'POST',
           headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},
           body:JSON.stringify({

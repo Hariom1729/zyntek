@@ -1,8 +1,10 @@
 import type {Metadata} from 'next';
 import {createElement} from 'react';
-import {active,get,list,type Row} from './db';
+import {active,get,list,sorted,type Row} from './db';
 import {user} from './auth';
 import {groups,settings} from './seed-data';
+import {getSiteConfig} from './site-config';
+import {getCmsModule} from './cms-modules';
 import {currentRate} from './commerce';
 import {publicMedia,resolvedVisual} from './media';
 import {SITE_SLOT_DEFAULT_MEDIA_KEYS} from './media-manifest';
@@ -19,7 +21,10 @@ import {
 export const routeTitles:Record<string,string>={
   warehouses:'Warehouse Directory',
   services:'Ecommerce Services',
+  'quick-commerce':'Quick Commerce Hub',
+  reconciliation:'Account Reconciliation',
   products:'Product Catalogue',
+  calculators:'Seller Profit & Fee Calculators',
   'warehouse-booking':'Warehouse Slot Booking',
   contact:'Contact',
   about:'About',
@@ -58,17 +63,48 @@ export function attachSiteVisuals(site:Row,assets:Awaited<ReturnType<typeof publ
   site.visuals.warehouseBooking=assets.get(SITE_SLOT_DEFAULT_MEDIA_KEYS.warehouseBooking);
 }
 
+export function mergeDynamicCategories(categoryRows:Row[]) {
+  const activeMap=new Map(sorted(categoryRows.filter(active)).map(r=>[r.key,r]));
+  const merged=groups.map(g=>{
+    const override=activeMap.get(g.key);
+    return {
+      ...g,
+      title:override?.title?String(override.title):g.title,
+      description:override?.description?String(override.description):g.description,
+    };
+  });
+  for(const row of activeMap.values()) {
+    if(!groups.some(g=>g.key===row.key)) {
+      merged.push({
+        key:row.key,
+        anchor:row.key,
+        title:String(row.title??row.key),
+        icon:'Store',
+        description:String(row.description??''),
+      });
+    }
+  }
+  return merged;
+}
+
 /** Single-roundtrip parallel loader for shared public & auth route data. */
 export async function getRouteShellData(pathname?:string) {
-  const [site,current,assistant,assets,seo]=await Promise.all([
+  const [site,siteConfig,navigationI18n,categoryRows,current,assistant,assets,seo]=await Promise.all([
     getWebsiteSettings(),
+    getSiteConfig(),
+    getCmsModule('navigation_i18n'),
+    list('category'),
     user(),
     get('chatbot','settings'),
     publicMedia(),
     pathname?get('seo',pathname):Promise.resolve(null),
   ]);
+  const categories=mergeDynamicCategories(categoryRows);
+  site.siteConfig=siteConfig;
+  site.navigationI18n=navigationI18n;
+  site.categories=categories;
   attachSiteVisuals(site,assets,assistant);
-  return {site,current,assistant,assets,seo};
+  return {site,siteConfig,navigationI18n,categories,current,assistant,assets,seo};
 }
 
 export async function getCrossSellProducts(

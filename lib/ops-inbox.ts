@@ -237,7 +237,7 @@ export async function mutateOpsTask(
       const targetUser=await db.user.findUnique({where:{email:input.ownerEmail.toLowerCase()},select:{id:true,email:true}});
       if(!targetUser)throw new Problem('Assignee account not found.',404);
       targetId=targetUser.id;
-      targetEmail=targetUser.email;
+      targetEmail=targetUser.email??undefined;
     } else if(targetId===actor.id) {
       targetEmail=actor.email;
     }

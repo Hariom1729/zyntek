@@ -17,10 +17,16 @@ type UnitPatch={
 
 export function WarehouseControlManager({
   initialWarehouses,
+  globalTaxPct=18,
+  globalDepositPercent=30,
+  standardAddonsList,
   canEdit,
   onMutated,
 }:{
   initialWarehouses:WarehouseControlFacility[];
+  globalTaxPct?:number;
+  globalDepositPercent?:number;
+  standardAddonsList?:readonly {key:string;title:string;price:number}[];
   canEdit:boolean;
   onMutated:()=>void;
 }) {
@@ -28,8 +34,8 @@ export function WarehouseControlManager({
   const [selectedKey,setSelectedKey]=useState(initialWarehouses[0]?.key??'');
   const activeFacility=facilities.find(f=>f.key===selectedKey)??facilities[0];
 
-  const [tax,setTax]=useState(activeFacility?.tax??18);
-  const [depositPercent,setDepositPercent]=useState(activeFacility?.depositPercent??30);
+  const [tax,setTax]=useState<number|null>(activeFacility?.tax??null);
+  const [depositPercent,setDepositPercent]=useState<number|null>(activeFacility?.depositPercent??null);
   const [handling,setHandling]=useState(activeFacility?.handling??0);
   const [inboundRate,setInboundRate]=useState(activeFacility?.inboundRate??0);
   const [discountPct,setDiscountPct]=useState(activeFacility?.discount??0);
@@ -57,8 +63,8 @@ export function WarehouseControlManager({
     const next=facilities.find(f=>f.key===key);
     if(!next)return;
     setSelectedKey(key);
-    setTax(next.tax);
-    setDepositPercent(next.depositPercent);
+    setTax(next.tax??null);
+    setDepositPercent(next.depositPercent??null);
     setHandling(next.handling);
     setInboundRate(next.inboundRate);
     setDiscountPct(next.discount);
@@ -102,15 +108,17 @@ export function WarehouseControlManager({
         title:a.title.trim(),
         price:Number(a.price)||0,
       }));
+      const cleanTax=tax===null?null:Math.max(0,Math.min(100,Number(tax)||0));
+      const cleanDep=depositPercent===null?null:Math.max(1,Math.min(100,Number(depositPercent)||globalDepositPercent));
       if(activeFacility.hasLayout){
         const pricingRes=await post('warehouses/'+activeFacility.key+'/pricing',{
           facility:{
             title:activeFacility.title,
-            tax:Number(tax)||0,
+            tax:cleanTax,
             handling:Number(handling)||0,
             inboundRate:Number(inboundRate)||0,
             skuRate:activeFacility.skuRate??0,
-            depositPercent:Math.max(1,Math.min(100,Number(depositPercent)||100)),
+            depositPercent:cleanDep,
             minDays:activeFacility.minDays??1,
             maxDays:activeFacility.maxDays??365,
             addons:cleanAddons,
@@ -122,7 +130,7 @@ export function WarehouseControlManager({
           publish:true,
         });
         setFacilities(list=>list.map(f=>f.key===activeFacility.key?{
-          ...f,tax:Number(tax)||0,depositPercent:Math.max(1,Number(depositPercent)||100),handling:Number(handling)||0,
+          ...f,tax:cleanTax,effectiveTax:cleanTax??globalTaxPct,depositPercent:cleanDep,effectiveDepositPercent:cleanDep??globalDepositPercent,handling:Number(handling)||0,
           inboundRate:Number(inboundRate)||0,discount:Number(discountPct)||0,addons:cleanAddons,version:pricingRes.version??f.version,
         }:f));
       } else {
@@ -130,15 +138,15 @@ export function WarehouseControlManager({
           key:activeFacility.key,
           patch:true,
           data:{
-            tax:Number(tax)||0,
+            tax:cleanTax,
             handling:Number(handling)||0,
             inboundRate:Number(inboundRate)||0,
-            depositPercent:Math.max(1,Math.min(100,Number(depositPercent)||100)),
+            depositPercent:cleanDep,
             addons:cleanAddons,
           },
         });
         setFacilities(list=>list.map(f=>f.key===activeFacility.key?{
-          ...f,tax:Number(tax)||0,depositPercent:Math.max(1,Number(depositPercent)||100),handling:Number(handling)||0,
+          ...f,tax:cleanTax,effectiveTax:cleanTax??globalTaxPct,depositPercent:cleanDep,effectiveDepositPercent:cleanDep??globalDepositPercent,handling:Number(handling)||0,
           inboundRate:Number(inboundRate)||0,addons:cleanAddons,
         }:f));
       }
@@ -176,14 +184,8 @@ export function WarehouseControlManager({
   }
 
   function loadRecommendedAddons() {
-    const presets=[
-      {key:'barcode-labeling',title:'Barcode Labeling',price:90},
-      {key:'pick-and-pack',title:'Pick & Pack',price:120},
-      {key:'shrink-wrapping',title:'Shrink Wrapping',price:160},
-      {key:'inventory-insurance',title:'Transit & Storage Insurance',price:240},
-      {key:'climate-handling',title:'Cold / Climate Handling',price:350},
-      ...standardAddons.map(a=>({key:a.key,title:a.title,price:a.price})),
-    ];
+    const dynamicSource=standardAddonsList&&standardAddonsList.length?standardAddonsList:standardAddons;
+    const presets=dynamicSource.map(a=>({key:a.key,title:a.title,price:a.price}));
     const seen=new Set(addons.map(a=>a.key));
     const added=presets.filter(a=>!seen.has(a.key));
     setAddons(prev=>[...prev,...added.slice(0,5)]);
@@ -207,8 +209,8 @@ export function WarehouseControlManager({
     addonsTotal:selectedAddonTotal,
     handling:Number(handling)||0,
     discountPercent:Number(discountPct)||0,
-    taxPercent:Number(previewUnit?.tax??tax),
-    depositPercent:calcDepositOnly?Number(depositPercent):100,
+    taxPercent:Number(previewUnit?.tax??tax??globalTaxPct),
+    depositPercent:calcDepositOnly?Number(depositPercent??globalDepositPercent):100,
   });
 
   return <section className="cc-section">
@@ -252,8 +254,8 @@ export function WarehouseControlManager({
         <Status job={facilityJob}/>
 
         <div className="split">
-          <label>GST Rate (%)<input type="number" min="0" max="100" step="0.1" disabled={!canEdit} value={tax} onChange={e=>setTax(Number(e.target.value))}/><FieldHint hintKey="gstRate"/></label>
-          <label>Security Deposit (%)<input type="number" min="1" max="100" step="1" disabled={!canEdit} value={depositPercent} onChange={e=>setDepositPercent(Number(e.target.value))}/><FieldHint hintKey="depositPercent"/></label>
+          <label>GST Rate (% · blank inherits Global {globalTaxPct}%)<input type="number" min="0" max="100" step="0.1" disabled={!canEdit} className="tabular-nums" placeholder={`Global (${globalTaxPct}%)`} value={tax??''} onChange={e=>setTax(e.target.value===''?null:Number(e.target.value))}/><FieldHint hintKey="gstRate"/></label>
+          <label>Security Deposit (% · blank inherits Global {globalDepositPercent}%)<input type="number" min="1" max="100" step="1" disabled={!canEdit} className="tabular-nums" placeholder={`Global (${globalDepositPercent}%)`} value={depositPercent??''} onChange={e=>setDepositPercent(e.target.value===''?null:Number(e.target.value))}/><FieldHint hintKey="depositPercent"/></label>
           <label>Base Handling Fee (₹)<input type="number" min="0" step="0.01" disabled={!canEdit} value={handling} onChange={e=>setHandling(Number(e.target.value))}/></label>
           <label>Inbound / SKU Rate (₹)<input type="number" min="0" step="0.01" disabled={!canEdit} value={inboundRate} onChange={e=>setInboundRate(Number(e.target.value))}/></label>
           <label>Bulk Discount (%)<input type="number" min="0" max="100" step="0.1" disabled={!canEdit} value={discountPct} onChange={e=>setDiscountPct(Number(e.target.value))}/></label>

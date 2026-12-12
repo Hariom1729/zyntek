@@ -51,6 +51,7 @@ export const crmActivityEvents=[
   'whatsapp_clicked',
   'site_visit_requested',
   'grader_submitted',
+  'free_audit_submitted',
   'customer_contacted',
   'lead_status_changed',
   'note_added',

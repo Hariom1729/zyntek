@@ -1,5 +1,5 @@
 'use client';
-import {useMemo,useState} from 'react';
+import {useEffect,useMemo,useState} from 'react';
 import Link from 'next/link';
 import {CalendarDays,ChevronLeft,ChevronRight,LogIn,LogOut,RefreshCw,Truck} from 'lucide-react';
 import {DOCK_DOORS,type DockAppointmentRecord} from '@/lib/logistics-shared';
@@ -108,6 +108,8 @@ export function DockTimelineBoard({
   const [warehouse,setWarehouse]=useState(defaultWarehouse||warehouses[0]?.key||'');
   const [date,setDate]=useState(indiaDate());
   const [docks,setDocks]=useState<DockAppointmentRecord[]>(initialDocks);
+  const [doors,setDoors]=useState<string[]>([...DOCK_DOORS]);
+  const [slots,setSlots]=useState<string[]>([]);
   const [busy,setBusy]=useState('');
   const [error,setError]=useState('');
 
@@ -117,13 +119,20 @@ export function DockTimelineBoard({
     try{
       const res=await fetch(`/api/warehouses/${encodeURIComponent(nextWh)}/docks?date=${encodeURIComponent(nextDate)}`,{cache:'no-store'});
       if(res.ok){
-        const data=await res.json() as {appointments:DockAppointmentRecord[]};
+        const data=await res.json() as {appointments:DockAppointmentRecord[];doors?:string[];slots?:string[]};
         setDocks(data.appointments);
+        if(Array.isArray(data.doors)&&data.doors.length)setDoors(data.doors);
+        if(Array.isArray(data.slots)&&data.slots.length)setSlots(data.slots);
       }
     }catch(err){
       setError((err as Error).message);
     }
   }
+
+  useEffect(()=>{
+    if(warehouse) void reload(warehouse,date);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[]);
 
   async function setDockStatus(appt:DockAppointmentRecord,status:'CHECKED_IN'|'CHECKED_OUT'|'CANCELLED') {
     setBusy(appt.key);setError('');
@@ -138,12 +147,18 @@ export function DockTimelineBoard({
   }
 
   const dayRows=useMemo(()=>docks.filter(d=>(!warehouse||d.warehouse===warehouse)&&d.date===date),[docks,warehouse,date]);
+  const visibleDoors=useMemo(()=>{
+    const set=new Set(doors);
+    for(const row of dayRows)if(row.dock)set.add(row.dock);
+    return Array.from(set);
+  },[doors,dayRows]);
+  const windowLabel=slots.length?`${slots[0]}–${slots[slots.length-1]} IST`:'08:00–20:00 IST';
 
   return <section className="dock-timeline-board panel" aria-label="Daily Loading Dock Timeline">
     <div className="layout-toolbar">
       <div>
-        <span className="kicker"><Truck size={13}/> Dock Door Scheduler (08:00–20:00 IST)</span>
-        <h3>Daily Dock Timeline View <InfoTip label="Loading Dock Door Lanes" what="Tracks hourly inbound and outbound truck reservations across Dock 1 through Dock 4." why="Check vehicles In and Out in real time so arriving trucks never collide on the same loading door."/></h3>
+        <span className="kicker"><Truck size={13}/> Dock Door Scheduler ({windowLabel})</span>
+        <h3>Daily Dock Timeline View <InfoTip label="Loading Dock Door Lanes" what="Tracks hourly inbound and outbound truck reservations across active loading doors." why="Check vehicles In and Out in real time so arriving trucks never collide on the same loading door."/></h3>
       </div>
       <div className="actions" style={{flexWrap:'wrap',gap:8}}>
         {warehouses.length>1&&<select aria-label="Dock warehouse" value={warehouse} onChange={e=>{const next=e.target.value;setWarehouse(next);void reload(next,date);}} style={{width:'auto',minWidth:180}}>
@@ -155,11 +170,11 @@ export function DockTimelineBoard({
     </div>
     {error&&<p className="form-error" role="alert">{error}</p>}
     <div className="dock-lane-grid">
-      {DOCK_DOORS.map(door=>{
+      {visibleDoors.map(door=>{
         const items=dayRows.filter(d=>d.dock===door).sort((a,b)=>a.startTime.localeCompare(b.startTime));
         return <div key={door} className="dock-lane">
           <div className="dock-lane-head"><strong>{door}</strong><span className="muted">{items.length} slot{items.length===1?'':'s'}</span></div>
-          {!items.length?<p className="muted" style={{fontSize:'.8rem'}}>Open all day (08:00–20:00)</p>:
+          {!items.length?<p className="muted" style={{fontSize:'.8rem'}}>Open all day ({windowLabel})</p>:
           <div className="dock-slot-list">{items.map(appt=><article key={appt.key} className={'dock-appointment-card is-'+appt.status.toLowerCase()}>
             <div className="dock-appt-meta">
               <strong>{appt.startTime}–{appt.endTime}</strong>

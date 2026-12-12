@@ -315,8 +315,8 @@ export type VolumetricResult={
   estimatedSqFt:number;
 };
 
-/** Deterministic volumetric space calculator converting carton dimensions into m3, ft3, pallets (+15% buffer), and bays. */
-export function calculateVolumetricSpace(input:VolumetricInput):VolumetricResult {
+/** Deterministic volumetric space calculator converting carton dimensions into m3, ft3, pallets (+configurable aisle buffer), and bays. */
+export function calculateVolumetricSpace(input:VolumetricInput,bufferPct=15):VolumetricResult {
   const factor=input.unit==='in'?0.0254:0.01;
   const l=Math.max(0,Number(input.length)||0)*factor;
   const w=Math.max(0,Number(input.width)||0)*factor;
@@ -325,14 +325,16 @@ export function calculateVolumetricSpace(input:VolumetricInput):VolumetricResult
   if(!l||!w||!h||!qty){
     return {unitVolumeM3:0,totalVolumeM3:0,totalVolumeFt3:0,bufferedVolumeM3:0,bufferedVolumeFt3:0,palletsRequired:0,recommendedBays:0,estimatedSqFt:0};
   }
+  const safeBufferPct=Math.max(0,Math.min(100,Number.isFinite(Number(bufferPct))?Number(bufferPct):15));
+  const bufferMultiplier=1+safeBufferPct/100;
   const round3=(v:number)=>Math.round(v*1000)/1000;
   const unitVolumeM3=l*w*h;
   const totalVolumeM3=unitVolumeM3*qty;
   const totalVolumeFt3=totalVolumeM3*35.3146667;
-  const bufferedVolumeM3=totalVolumeM3*1.15;
-  const bufferedVolumeFt3=totalVolumeFt3*1.15;
+  const bufferedVolumeM3=totalVolumeM3*bufferMultiplier;
+  const bufferedVolumeFt3=totalVolumeFt3*bufferMultiplier;
   const volumePallets=bufferedVolumeM3/1.44;
-  const footprintPallets=input.stackable?0:(l*w*qty*1.15)/1.2;
+  const footprintPallets=input.stackable?0:(l*w*qty*bufferMultiplier)/1.2;
   const palletsRequired=Math.max(1,Math.ceil(Math.max(volumePallets,footprintPallets)));
   const estimatedSqFt=Math.ceil(palletsRequired*13);
   const recommendedBays=Math.max(1,Math.ceil(palletsRequired/2));

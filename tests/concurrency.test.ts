@@ -222,12 +222,16 @@ test('database & payment concurrency stress suite',async t=>{
     });
     assert.equal(orderRes.status,200,await orderRes.clone().text());
     const orderData=await orderRes.json() as {
-      bookingKey:string;razorpayOrderId:string;amount:number;sandboxPaymentId?:string;sandboxSignature?:string;
+      bookingKey:string;razorpayOrderId:string;amount:number;sandbox?:boolean;sandboxPaymentId?:string;sandboxSignature?:string;
     };
     createdBookingKeys.push(orderData.bookingKey);
 
     const payId=orderData.sandboxPaymentId??('pay_conc_'+randomBytes(6).toString('hex'));
-    const verifySig=orderData.sandboxSignature??signLocalSandboxPayment(orderData.razorpayOrderId,payId);
+    const verifySig=orderData.sandboxSignature??(
+      orderData.sandbox===false&&process.env.RAZORPAY_KEY_SECRET
+        ?createHmac('sha256',process.env.RAZORPAY_KEY_SECRET).update(`${orderData.razorpayOrderId}|${payId}`).digest('hex')
+        :signLocalSandboxPayment(orderData.razorpayOrderId,payId)
+    );
 
     // Fire verification endpoint and signed Razorpay webhook simultaneously via in-process handler + live route
     const oldWhSecret=process.env.RAZORPAY_WEBHOOK_SECRET;

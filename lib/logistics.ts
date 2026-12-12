@@ -15,6 +15,8 @@ import {
   type GatePassClientData,
 } from './logistics-shared';
 import {indiaDate} from './space-shared';
+import {getCmsModule} from './cms-modules';
+import {resolveDockMaxEndTime} from './cms-modules-shared';
 
 const ref=(prefix:string)=>prefix+'-'+randomUUID().replaceAll('-','').slice(0,12).toUpperCase();
 type Actor={id:string;email:string;name?:string;isStaff?:boolean};
@@ -92,17 +94,26 @@ export async function listDockAppointments(options:{warehouse?:string;date?:stri
 
 export async function bookDockAppointment(actor:Actor,raw:unknown,txClient?:Store):Promise<DockAppointmentRecord> {
   const input=dockBookingSchema.parse(raw);
-  if(!(DOCK_TIME_SLOTS as readonly string[]).includes(input.startTime)){
-    throw new Problem('Choose a loading dock time slot between 08:00 and 19:30 IST.');
-  }
-  const endTime=addMinutesToTime(input.startTime,input.durationMinutes);
-  if(endTime>'20:00'){
-    throw new Problem('Dock appointments must end by 20:00 IST.');
-  }
   const run=async(client:Store)=>{
-    const warehouse=await get('warehouse',input.warehouse,client);
+    const [warehouse,dockDefaults]=await Promise.all([
+      get('warehouse',input.warehouse,client),
+      getCmsModule('dock_defaults',client),
+    ]);
     if(!warehouse||!active(warehouse))throw new Problem('Warehouse not found.',404);
-    const allowedDocks:string[]=Array.isArray(warehouse.docks)&&warehouse.docks.length?warehouse.docks:[...DOCK_DOORS];
+    const allowedSlots=dockDefaults.timeSlots.length?dockDefaults.timeSlots:[...DOCK_TIME_SLOTS];
+    if(!allowedSlots.includes(input.startTime)){
+      const firstSlot=allowedSlots[0]??'08:00';
+      const lastSlot=allowedSlots[allowedSlots.length-1]??'19:30';
+      throw new Problem(`Choose a loading dock time slot between ${firstSlot} and ${lastSlot} IST.`);
+    }
+    const endTime=addMinutesToTime(input.startTime,input.durationMinutes);
+    const maxEndTime=resolveDockMaxEndTime(allowedSlots,dockDefaults.slotDurationMinutes);
+    if(endTime>maxEndTime){
+      throw new Problem(`Dock appointments must end by ${maxEndTime} IST.`);
+    }
+    const allowedDocks:string[]=Array.isArray(warehouse.docks)&&warehouse.docks.length
+      ?warehouse.docks
+      :(dockDefaults.doors.length?dockDefaults.doors:[...DOCK_DOORS]);
     if(!allowedDocks.includes(input.dock))throw new Problem(`Invalid dock door. Choose from: ${allowedDocks.join(', ')}.`);
     const existing=await list('dock_appointment',client);
     const conflict=existing.find(row=>

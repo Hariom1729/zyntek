@@ -10,7 +10,9 @@ import {
 import {
   LOCALE_CHANGE_EVENT,
   LOCALE_STORAGE_KEY,
+  isTranslationKey,
   translateKey,
+  type I18nOverrideMap,
   type StorefrontLocale,
   type TranslationKey,
 } from '@/lib/storefront-i18n';
@@ -28,6 +30,20 @@ const LocaleContext=createContext<LocaleContextValue>({
   t:(key,fallback)=>translateKey('en',key,fallback),
   mounted:false,
 });
+
+const LocaleOverridesContext=createContext<I18nOverrideMap|undefined>(undefined);
+
+export function LocaleOverridesProvider({
+  overrides,
+  children,
+}:{
+  overrides?:I18nOverrideMap;
+  children:ReactNode;
+}) {
+  return <LocaleOverridesContext.Provider value={overrides}>
+    {children}
+  </LocaleOverridesContext.Provider>;
+}
 
 function readStoredLocale():StorefrontLocale {
   try {
@@ -87,7 +103,13 @@ export function LocaleProvider({children}:{children:ReactNode}) {
 }
 
 export function useStorefrontLocale() {
-  return useContext(LocaleContext);
+  const base=useContext(LocaleContext);
+  const overrides=useContext(LocaleOverridesContext);
+  return {
+    ...base,
+    overrides,
+    t:(key:TranslationKey,fallback?:string)=>translateKey(base.locale,key,fallback,overrides),
+  };
 }
 
 export function LocaleToggle({
@@ -136,4 +158,15 @@ export function LocaleToggle({
 export function T({k,fallback}:{k:TranslationKey;fallback?:string}) {
   const {t}=useStorefrontLocale();
   return <>{t(k,fallback)}</>;
+}
+
+export function NavLabel({itemKey,label}:{itemKey?:string;label:string}) {
+  const {locale,overrides}=useStorefrontLocale();
+  if(itemKey&&isTranslationKey(itemKey)) {
+    const customOverride=overrides?.[itemKey]?.[locale]?.trim();
+    if(customOverride)return <>{customOverride}</>;
+    if(locale==='en')return <>{label}</>;
+    return <>{translateKey(locale,itemKey,label,overrides)}</>;
+  }
+  return <>{label}</>;
 }

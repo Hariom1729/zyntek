@@ -3,7 +3,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {AnimatePresence,motion} from 'framer-motion';
 import {useSafeReducedMotion} from './motion-primitives';
-import {ArrowRight,ArrowUpRight,Check,ShoppingBag,X} from 'lucide-react';
+import {ArrowRight,ArrowUpRight,Check,ChevronLeft,ChevronRight,ShoppingBag,X} from 'lucide-react';
 import Link from 'next/link';
 import {pushToast} from './toast-provider';
 import type {StorefrontCompareItem} from '@/lib/storefront-tools';
@@ -22,6 +22,7 @@ export function QuickViewModal({
   onClose:()=>void;
 }) {
   const [variantKey,setVariantKey]=useState('');
+  const [photoIdx,setPhotoIdx]=useState(0);
   const [added,setAdded]=useState(false);
   const reduce=useSafeReducedMotion();
   const closeBtnRef=useRef<HTMLButtonElement>(null);
@@ -33,6 +34,7 @@ export function QuickViewModal({
     const variants=item.variants??[];
     const firstAvail=variants.find(v=>v.stock>=(item.minimum??1))??variants[0];
     setVariantKey(firstAvail?.key??'');
+    setPhotoIdx(0);
     setAdded(false);
     closeBtnRef.current?.focus();
     const onKey=(e:KeyboardEvent)=>{
@@ -108,9 +110,23 @@ export function QuickViewModal({
         </header>
 
         <div className="sf-qv-body">
-          <div className="sf-qv-photo">
-            <img src={item.imageSrc} alt={item.imageAlt}/>
-          </div>
+          {(()=>{
+            const photos=item.gallery&&item.gallery.length>0?item.gallery:[{src:item.imageSrc,alt:item.imageAlt}];
+            const activePhoto=photos[photoIdx]??photos[0];
+            return <div className="sf-qv-gallery">
+              <div className="sf-qv-photo">
+                <img src={activePhoto.src} alt={activePhoto.alt}/>
+                {photos.length>1&&<>
+                  <button type="button" className="icon-btn sf-qv-nav sf-qv-prev" aria-label="Previous product photo" onClick={()=>setPhotoIdx(i=>(i-1+photos.length)%photos.length)}><ChevronLeft size={16}/></button>
+                  <button type="button" className="icon-btn sf-qv-nav sf-qv-next" aria-label="Next product photo" onClick={()=>setPhotoIdx(i=>(i+1)%photos.length)}><ChevronRight size={16}/></button>
+                  <span className="sf-qv-count tabular-nums">{photoIdx+1} / {photos.length}</span>
+                </>}
+              </div>
+              {photos.length>1&&<div className="sf-qv-thumbs">
+                {photos.map((photo,i)=><button key={photo.src} type="button" className={photoIdx===i?'is-active':undefined} aria-label={`View photo ${i+1}: ${photo.caption||photo.alt}`} onClick={()=>setPhotoIdx(i)}><img src={photo.src} alt=""/></button>)}
+              </div>}
+            </div>;
+          })()}
 
           <div className="sf-qv-meta">
             <div className="sf-qv-price-row">

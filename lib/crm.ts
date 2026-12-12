@@ -4,6 +4,7 @@ import {z} from 'zod';
 import {Problem} from './auth';
 import {popupCaptchaSchema,verifyEnquiryChallenge} from './crm-challenge';
 import {db,get,list,save,transaction,type RecordData} from './db';
+import {freeAuditSubmissionSchema,normalizeAuditIndianPhone} from './free-audit-shared';
 import {
   defaultPopupSettings,
   leadStatuses,
@@ -294,7 +295,7 @@ export async function listCustomersAndLeads() {
     leadReference:c.leads[0]?.reference??'',
   }));
 
-  return {metrics,rows,staff};
+  return {metrics,rows,staff:staff.map(s=>({...s,email:s.email??''}))};
 }
 
 export async function getCustomerDetail(id:string) {
@@ -614,4 +615,125 @@ export async function submitGraderLead(raw:unknown,meta:{ip?:string;userAgent?:s
   });
 
   return {reference,auditScore:input.auditScore};
+}
+
+export async function submitFreeAuditLead(
+  raw:unknown,
+  meta:{ip?:string;userAgent?:string;userId?:string},
+) {
+  if(raw&&typeof raw==='object'&&'website_url' in raw) {
+    const trap=String((raw as {website_url?:unknown}).website_url??'').trim();
+    if(trap.length>0) {
+      return {
+        ok:true,
+        filtered:true,
+        reference:'ZAU-RECEIVED',
+        message:'Your 48-hour seller account audit request has been received.',
+      };
+    }
+  }
+
+  const parsed=freeAuditSubmissionSchema.safeParse(raw);
+  if(!parsed.success) {
+    const msg=parsed.error.issues.map(i=>i.message).join(' ');
+    throw new Problem(msg||'Check your audit form details and try again.',400);
+  }
+  const input=parsed.data;
+  const phone=normalizeAuditIndianPhone(input.phone);
+  if(!phone)throw new Problem('Enter a valid 10-digit Indian mobile number (+91).',400);
+
+  const digits10=phone.replace(/^\+91/,'');
+  const cleanEmail=input.email?.trim().toLowerCase()||'';
+  const storedEmail=cleanEmail||`audit-${digits10}@phone.zyntek.local`;
+  const reference=ref('ZAU');
+  const summary=[
+    `Audit Type: ${input.auditType}`,
+    `Marketplaces: ${input.marketplaces.join(', ')}`,
+    `Preferred Language: ${input.language}`,
+    ...(input.notes?[`Notes: ${input.notes}`]:[]),
+  ].join(' | ');
+
+  await transaction(async client=>{
+    const lookupOr=cleanEmail?[{phone},{email:cleanEmail}]:[{phone},{email:storedEmail}];
+    let customer=await client.crmCustomer.findFirst({where:{OR:lookupOr},select:{id:true,email:true}});
+    if(!customer) {
+      customer=await client.crmCustomer.create({
+        data:{
+          userId:meta.userId??null,
+          name:input.name,
+          email:storedEmail,
+          phone,
+          leadStatus:'new',
+          customerType:'lead',
+        },
+        select:{id:true,email:true},
+      });
+    } else if(cleanEmail&&customer.email.endsWith('@phone.zyntek.local')) {
+      await client.crmCustomer.update({
+        where:{id:customer.id},
+        data:{email:cleanEmail,name:input.name},
+      }).catch(()=>{});
+    }
+    const customerId=customer.id;
+
+    await client.crmLead.create({
+      data:{
+        reference,
+        customerId,
+        service:input.auditType,
+        language:input.language,
+        message:summary,
+        pageUrl:input.pageUrl||'/',
+        trafficSource:'FREE_AUDIT',
+        ipAddress:meta.ip?.slice(0,64)??null,
+      },
+    });
+    await client.customerActivity.create({
+      data:{
+        customerId,
+        userId:meta.userId??null,
+        event:'free_audit_submitted',
+        detail:toJson({
+          reference,
+          source:'FREE_AUDIT',
+          auditType:input.auditType,
+          marketplaces:input.marketplaces,
+          language:input.language,
+        }),
+        pageUrl:input.pageUrl||'/',
+      },
+    });
+    await save(client,'lead',reference,{
+      name:input.name,
+      contact:cleanEmail?`${cleanEmail} · ${phone}`:phone,
+      phone,
+      email:cleanEmail||undefined,
+      service:input.auditType,
+      auditType:input.auditType,
+      marketplaces:input.marketplaces,
+      language:input.language,
+      message:summary,
+      source:'FREE_AUDIT',
+      status:'new',
+      customerId,
+    },meta.userId);
+    const site=await get('settings','website',client);
+    await save(client,'notification',ref('ZN'),{
+      title:'New 48-Hour Free Seller Audit Request',
+      reference,
+      message:`${input.name} (${phone}) requested a ${input.auditType} in ${input.language} for ${input.marketplaces.join(', ')}.`,
+      adminEmail:site?.email||undefined,
+      status:'pending',
+    });
+  });
+
+  return {
+    ok:true,
+    filtered:false,
+    reference,
+    marketplaces:input.marketplaces,
+    language:input.language,
+    auditType:input.auditType,
+    message:`Audit request ${reference} confirmed. Our specialist will reach out in ${input.language} within 48 hours.`,
+  };
 }

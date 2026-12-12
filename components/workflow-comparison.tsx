@@ -3,13 +3,14 @@
 import {useId,useState} from 'react';
 import {AnimatePresence,motion} from 'framer-motion';
 import {AlertCircle,Building2,CheckCircle2,ShieldCheck,TrendingUp} from 'lucide-react';
-import {WORKFLOW_COMPARISON_ROWS} from '@/lib/storefront-tools';
+import {WORKFLOW_COMPARISON_ROWS,type WorkflowComparisonRow} from '@/lib/storefront-tools';
 import {AnimatedCard,AnimatedCardGrid} from './animated-card';
 import {MaskedHeadline,useSafeReducedMotion} from './motion-primitives';
 
 type WorkflowMode='zyntek'|'self';
 
-export function WorkflowComparison() {
+export function WorkflowComparison({rows}:{rows?:readonly WorkflowComparisonRow[]}={}) {
+  const activeRows=rows&&rows.length?rows:WORKFLOW_COMPARISON_ROWS;
   const [mode,setMode]=useState<WorkflowMode>('zyntek');
   const reduce=useSafeReducedMotion();
   const headingId=useId();
@@ -52,7 +53,7 @@ export function WorkflowComparison() {
     </div>
 
     <AnimatedCardGrid className="sf-wc-grid" disableParallax>
-      {WORKFLOW_COMPARISON_ROWS.map(row=>{
+      {activeRows.map(row=>{
         const isZyntek=mode==='zyntek';
         return <AnimatedCard key={row.dimension} disableParallax className={'sf-wc-card'+(isZyntek?' is-zyntek':' is-self')}>
           <div className="sf-wc-card-top">

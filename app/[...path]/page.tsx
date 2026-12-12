@@ -5,14 +5,18 @@ import {ArrowRight,Check} from 'lucide-react';
 import {get,list,active,type Row} from '@/lib/db';
 import {groups,faqs as defaultFaqs} from '@/lib/seed-data';
 import {paymentMode} from '@/lib/commerce';
+import {getRazorpayConfig} from '@/lib/razorpay-server';
 import {homePathForRole} from '@/lib/portal-shared';
 import {decorateCatalogue,dedupeServiceVisuals} from '@/lib/catalogue-media';
 import {mergePlaybooksWithCms} from '@/lib/playbooks-data';
+import {getCmsModule} from '@/lib/cms-modules';
+import {resolvedVisual} from '@/lib/media';
 import {visuals} from '@/lib/visuals';
 import {AnimatedCard,AnimatedCardGrid} from '@/components/animated-card';
 import {LazyImpactWall} from '@/components/lazy-storefront';
 import {WorkflowComparison} from '@/components/workflow-comparison';
 import {SmartFaq} from '@/components/smart-faq';
+import {SplitFaqSection} from '@/components/trust-showcase';
 import {TrackLookup} from '@/components/track-lookup';
 import {BlogPlaybookArticle,BlogPlaybookIndex} from '@/components/blog-playbooks';
 import {AuthForm,Cart,CookieChoices} from '@/components/interactive';
@@ -57,11 +61,11 @@ export default async function StorefrontCatchAllPage({params,searchParams}:Args)
   if(aliases[section]&&!slug)permanentRedirect(aliases[section]);
   if(path.length>2||(slug&&section!=='blog'))notFound();
 
-  const {site,current,assistant,assets,seo}=await getRouteShellData(pathname);
+  const {site,siteConfig,categories,current,assistant,assets,seo}=await getRouteShellData(pathname);
   if(seo?.redirect&&seo.redirect!==pathname&&/^\/(?!\/)[^\\\s]+$/.test(seo.redirect))permanentRedirect(seo.redirect);
 
   const decorate=(row:Row)=>decorateCatalogue(row,assets);
-  const group=groups.find(g=>g.key===section);
+  const group=categories.find(g=>g.key===section)??groups.find(g=>g.key===section);
   const schema:unknown[]=[
     ...buildCompanySchema(site),
     buildBreadcrumbNode([
@@ -73,14 +77,16 @@ export default async function StorefrontCatchAllPage({params,searchParams}:Args)
 
   let content:React.ReactNode;
   if(group) {
-    const [svcRows,packagingProducts]=await Promise.all([
+    const needsGrader=group.key==='marketplace-management'||group.key==='growth-services';
+    const [svcRows,packagingProducts,readinessGrader]=await Promise.all([
       list('service'),
       group.key==='fulfillment'?getCrossSellProducts(assets):Promise.resolve([]),
+      needsGrader?getCmsModule('readiness_grader'):Promise.resolve(undefined),
     ]);
     const svcs=dedupeServiceVisuals(cleanRows(svcRows).map(decorate),assets);
-    content=<ServiceIndex services={svcs} group={group} query={query.q} packagingProducts={packagingProducts}/>;
+    content=<ServiceIndex services={svcs} group={group} query={query.q} packagingProducts={packagingProducts} siteConfig={siteConfig} readinessGrader={readinessGrader}/>;
   } else if(section==='track') {
-    content=<><PageIntro label="Track" title="Track order & warehouse booking" description="Verify your reference ID with your email or last 4 digits of your phone number."/><section className="shell section"><TrackLookup initialRef={query.ref}/></section></>;
+    content=<><PageIntro label="Track" title="Track order & warehouse booking" description="Verify your reference ID with your email or last 4 digits of your phone number."/><section className="shell section"><TrackLookup initialRef={query.ref} whatsappPhone={site.whatsapp} whatsappEnabled={site.whatsappEnabled!==false}/></section></>;
   } else if(section==='contact') {
     const prefillParts=[
       query.message,
@@ -96,19 +102,33 @@ export default async function StorefrontCatchAllPage({params,searchParams}:Args)
     const svcs=cleanRows(await list('service')).map(decorate);
     content=<ContactPage site={site} services={svcs} selection={query.service} description={prefillParts.join('\n')}/>;
   } else if(section==='about') {
-    content=<><PageIntro title={'About '+site.brand} description={site.about}/><section className="shell section"><AnimatedCard as="div" interactive={false} disableParallax className="panel prose about-overview-card"><h2>What we do</h2><p>{site.description}</p><p>Based in {site.address}.</p><div className="actions"><Link className="button" href="/services">Explore services</Link><Link className="button secondary" href="/contact">Contact us</Link></div></AnimatedCard></section><div className="shell section"><LazyImpactWall/></div></>;
+    const networkCms=await getCmsModule('network_cases_workflow');
+    const hydratedCases=networkCms.caseStudies.map(study=>{
+      const resolved=study.mediaKey?resolvedVisual(assets,study.mediaKey):undefined;
+      return resolved?{...study,imageSrc:resolved.src,imageAlt:study.imageAlt||resolved.alt}:study;
+    });
+    content=<><PageIntro title={'About '+site.brand} description={site.about}/><section className="shell section"><AnimatedCard as="div" interactive={false} disableParallax className="panel prose about-overview-card"><h2>What we do</h2><p>{site.description}</p><p>Based in {site.address}.</p><div className="actions"><Link className="button" href="/services">Explore services</Link><Link className="button secondary" href="/contact">Contact us</Link></div></AnimatedCard></section><div className="shell section"><LazyImpactWall caseStudies={hydratedCases}/></div></>;
   } else if(section==='how-it-works') {
-    content=<><PageIntro title="How it works" description="Start with your business requirements and agree the next steps with our team."/><section className="shell section"><Steps steps={site.steps}/><div className="actions"><Link className="button" href="/warehouse-booking">Book warehouse space</Link><Link className="button secondary" href="/contact">Share your requirements</Link></div></section><section className="shell section"><WorkflowComparison/></section></>;
+    const networkCms=await getCmsModule('network_cases_workflow');
+    content=<><PageIntro title="How it works" description="Start with your business requirements and agree the next steps with our team."/><section className="shell section"><Steps steps={site.steps}/><div className="actions"><Link className="button" href="/warehouse-booking">Book warehouse space</Link><Link className="button secondary" href="/contact">Share your requirements</Link></div></section><section className="shell section"><WorkflowComparison rows={networkCms.workflowComparisonRows}/></section></>;
   } else if(section==='faq') {
     const rows=cleanRows(await list('faq'));
     const resolvedFaqs=rows.length
       ?rows.map((row,index)=>({key:String(row.key||`faq-${index}`),title:String(row.title??''),answer:String(row.answer??'')}))
       :defaultFaqs.map(([title,answer],index)=>({key:`default-faq-${index}`,title,answer}));
     if(resolvedFaqs.length)schema.push({'@type':'FAQPage',mainEntity:resolvedFaqs.map(row=>({'@type':'Question',name:row.title,acceptedAnswer:{'@type':'Answer',text:row.answer}}))});
-    content=<><PageIntro title="Frequently asked questions" description="Find answers about seller services, storage, booking and payments."/><section className="shell section"><SmartFaq rows={resolvedFaqs}/></section></>;
+    content=<><PageIntro title="Frequently asked questions" description="Find answers about seller services, storage, booking and payments."/><SplitFaqSection rows={resolvedFaqs} heading="Browse every ZYNTEK answer"/><section className="shell section"><SmartFaq rows={resolvedFaqs}/></section></>;
   } else if(section==='blog') {
-    const posts=cleanRows(await list('blog')).map(decorate);
-    const playbooks=mergePlaybooksWithCms(posts,site.visuals.resources??visuals.marketplace);
+    const [blogRows,playbooksCms]=await Promise.all([
+      list('blog'),
+      getCmsModule('seller_playbooks'),
+    ]);
+    const posts=cleanRows(blogRows).map(decorate);
+    const hydratedBuiltins=playbooksCms.playbooks.map(pb=>{
+      const resolved=pb.mediaKey?resolvedVisual(assets,pb.mediaKey):undefined;
+      return resolved?{...pb,imageSrc:resolved.src,imageAlt:pb.imageAlt||resolved.alt}:pb;
+    });
+    const playbooks=mergePlaybooksWithCms(posts,site.visuals.resources??visuals.marketplace,hydratedBuiltins);
     const article=slug?playbooks.find(row=>row.slug===slug):null;
     if(slug&&!article)notFound();
     content=article
@@ -123,7 +143,8 @@ export default async function StorefrontCatchAllPage({params,searchParams}:Args)
     const [prdRows,svcRows]=await Promise.all([list('product'),list('service')]);
     const prd=cleanRows(prdRows).map(decorate);
     const fixedSvcs=cleanRows(svcRows).filter(s=>s.checkout&&s.priceType==='fixed');
-    content=<><PageIntro title={section==='cart'?'Your cart':'Checkout'}/><section className="shell section"><Cart checkout={section==='checkout'} paymentReady={paymentMode().ready} signedIn={!!current} products={[...prd.map(({key,title,variants})=>({key,title,variants})),...fixedSvcs.map(({key,title})=>({key,title,service:true}))]}/></section></>;
+    const rzpCfg=getRazorpayConfig();
+    content=<><PageIntro title={section==='cart'?'Your cart':'Checkout'}/><section className="shell section"><Cart checkout={section==='checkout'} paymentReady={rzpCfg.ready} sandboxAllowed={rzpCfg.sandboxAllowed} signedIn={!!current} products={[...prd.map(({key,title,variants})=>({key,title,variants})),...fixedSvcs.map(({key,title})=>({key,title,service:true}))]}/></section></>;
   } else if(section==='login'||section==='register') {
     if(current)redirect(homePathForRole(current.role));
     content=<><PageIntro title={section==='login'?'Sign in':'Create an account'}/><section className="shell section"><AuthForm register={section==='register'} next={query.next}/></section></>;

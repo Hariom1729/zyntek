@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {randomBytes,createHmac} from 'node:crypto';
 import {db,get,list,save} from '../lib/db';
+import {getSiteConfig} from '../lib/site-config';
 import {applyRefundUpdate,dayInIndia,openCheckout,quoteBooking,quoteCart,quoteToken,refundPayment} from '../lib/commerce';
 import {handle} from '../lib/api';
 import {analytics} from '../lib/admin';
@@ -82,7 +83,9 @@ test('ZYNTEK operational workflows against PostgreSQL and the running app',async
       const order=await openCheckout('order',first.id,input,quoteToken(quote));references.add(order.reference);scope.add(order.order);
       await paid(order,'product');
       await admin(owner.cookie,'product',productKey,{...product,price:125,stock:4});
-      assert.equal((await quoteCart(db,input)).amount,12500);
+      const liveCfg=await getSiteConfig();
+      const expectedRepricedTotal=12500+Math.round(12500*liveCfg.tax.defaultProductGstPct/100);
+      assert.equal((await quoteCart(db,input)).amount,expectedRepricedTotal);
       assert.equal((await get('order',order.reference))?.items[0].unitPrice,10000);
       assert.equal((await get('payment','pay_'+tag.replace('-','')+'product'))?.invoice.lines[0].amount,10000);
       assert.equal((await api('admin/product',{key:productKey,data:product},first.cookie)).status,403);

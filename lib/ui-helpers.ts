@@ -15,13 +15,19 @@ export type CommandItem={
 
 export type BillingCycle='monthly'|'quarterly'|'annual';
 
-export const BILLING_CYCLES:Array<{id:BillingCycle;label:string;badge?:string;months:number;discountPct:number}>=[
+export type BillingCycleDef={id:BillingCycle;label:string;badge?:string;months:number;discountPct:number};
+
+export const BILLING_CYCLES:BillingCycleDef[]=[
   {id:'monthly',label:'Monthly',months:1,discountPct:0},
   {id:'quarterly',label:'Quarterly',badge:'-10%',months:3,discountPct:10},
   {id:'annual',label:'Annual',badge:'-18%',months:12,discountPct:18},
 ];
 
-export function applyBillingCycleDiscount(monthlyInr:number,cycle:BillingCycle):{
+export function applyBillingCycleDiscount(
+  monthlyInr:number,
+  cycle:BillingCycle,
+  cycles:readonly BillingCycleDef[]=BILLING_CYCLES,
+):{
   effectiveMonthly:number;
   totalForCycle:number;
   savingsPercent:number;
@@ -29,7 +35,8 @@ export function applyBillingCycleDiscount(monthlyInr:number,cycle:BillingCycle):
   months:number;
 } {
   const safeMonthly=Math.max(0,Math.round(Number(monthlyInr)||0));
-  const def=BILLING_CYCLES.find(c=>c.id===cycle)??BILLING_CYCLES[0];
+  const list=cycles.length?cycles:BILLING_CYCLES;
+  const def=list.find(c=>c.id===cycle)??list[0];
   const factor=1-def.discountPct/100;
   const effectiveMonthly=Math.round(safeMonthly*factor);
   const fullTotal=safeMonthly*def.months;

@@ -29,15 +29,63 @@ export function revalidateStorefront(kind:string,key?:string) {
     if(key)paths.add('/blog/'+key);
   } else if(kind==='legal'&&key) {
     paths.add('/'+key);
-  } else if(kind==='settings') {
+  } else if(kind==='cms_module') {
+    if(key==='marketplace_catalog') {
+      paths.add('/quick-commerce');
+      paths.add('/reconciliation');
+      paths.add('/services');
+    } else if(key==='home_media_walkthrough'||key==='tech_stack_leadership') {
+      paths.add('/');
+    } else if(key==='network_cases_workflow') {
+      paths.add('/warehouses');
+      paths.add('/about');
+      paths.add('/how-it-works');
+    } else if(key==='readiness_grader') {
+      paths.add('/marketplace-management');
+      paths.add('/growth-services');
+    } else if(key==='seller_playbooks') {
+      paths.add('/blog');
+    } else if(key==='dock_defaults') {
+      paths.add('/seller');
+      paths.add('/account');
+      paths.add('/warehouses');
+    } else if(key==='navigation_i18n') {
+      paths.add('/services');
+      paths.add('/products');
+      paths.add('/warehouses');
+      paths.add('/warehouse-booking');
+      paths.add('/calculators');
+      paths.add('/quick-commerce');
+      paths.add('/reconciliation');
+      paths.add('/how-it-works');
+      paths.add('/blog');
+      paths.add('/faq');
+      paths.add('/about');
+      paths.add('/contact');
+      paths.add('/track');
+    }
+  } else if(kind==='settings'||kind==='site_config'||kind==='bulk_pricing') {
     paths.add('/services');
+    paths.add('/marketplace-management');
+    paths.add('/growth-services');
+    paths.add('/fulfillment');
     paths.add('/products');
     paths.add('/warehouses');
+    paths.add('/warehouse-booking');
+    paths.add('/calculators');
+    paths.add('/quick-commerce');
+    paths.add('/reconciliation');
+    paths.add('/how-it-works');
+    paths.add('/faq');
     paths.add('/about');
     paths.add('/contact');
+    paths.add('/cart');
   }
   try {
     for(const p of paths) revalidatePath(p);
+    if(kind==='settings'||kind==='site_config'||kind==='bulk_pricing'||(kind==='cms_module'&&key==='navigation_i18n')) {
+      revalidatePath('/','layout');
+    }
   } catch {
     // Ignore outside Next.js server request context (e.g. direct node:test scripts)
   }

@@ -5,6 +5,7 @@ import {mappedFacilities} from '@/lib/warehouse-spaces';
 import {resolvedVisual} from '@/lib/media';
 import {decorateCatalogue,dedupeServiceVisuals} from '@/lib/catalogue-media';
 import {visuals} from '@/lib/visuals';
+import {getCmsModules} from '@/lib/cms-modules';
 import {Home,PublicFrame,cleanRows} from '@/components/public';
 import {buildCompanySchema,buildRouteMetadata,getRouteShellData,JsonLdScript} from '@/lib/page-loaders';
 
@@ -15,8 +16,9 @@ export async function generateMetadata():Promise<Metadata> {
 }
 
 export default async function HomePage() {
-  const [{site,current,assistant,assets,seo},svcRows,prdRows,faqRows,stories,warehouseRows,mapped]=await Promise.all([
+  const [{site,current,assistant,assets,seo},cmsModules,svcRows,prdRows,faqRows,stories,warehouseRows,mapped]=await Promise.all([
     getRouteShellData('/'),
+    getCmsModules(['marketplace_catalog','home_media_walkthrough','tech_stack_leadership','network_cases_workflow']),
     list('service'),
     list('product'),
     list('faq'),
@@ -25,6 +27,24 @@ export default async function HomePage() {
     mappedFacilities(),
   ]);
   if(seo?.redirect&&seo.redirect!=='/'&&/^\/(?!\/)[^\\\s]+$/.test(seo.redirect))permanentRedirect(seo.redirect);
+
+  const hydratedHomeMedia={
+    operationsSlides:cmsModules.home_media_walkthrough.operationsSlides.map(slide=>{
+      const resolved=slide.mediaKey?resolvedVisual(assets,slide.mediaKey):undefined;
+      return resolved?{...slide,src:resolved.src,alt:slide.alt||resolved.alt}:slide;
+    }),
+    walkthroughSteps:cmsModules.home_media_walkthrough.walkthroughSteps.map(step=>{
+      const resolved=step.mediaKey?resolvedVisual(assets,step.mediaKey):undefined;
+      return resolved?{...step,image:resolved.src,alt:step.alt||resolved.alt}:step;
+    }),
+  };
+  const hydratedNetworkCases={
+    ...cmsModules.network_cases_workflow,
+    caseStudies:cmsModules.network_cases_workflow.caseStudies.map(study=>{
+      const resolved=study.mediaKey?resolvedVisual(assets,study.mediaKey):undefined;
+      return resolved?{...study,imageSrc:resolved.src,imageAlt:study.imageAlt||resolved.alt}:study;
+    }),
+  };
 
   const decorate=(row:Row)=>decorateCatalogue(row,assets);
   const svc=cleanRows(svcRows).map(decorate);
@@ -55,6 +75,12 @@ export default async function HomePage() {
       faqs={faq}
       testimonials={cleanRows(stories).map(row=>({...row,visual:resolvedVisual(assets,row.imageMedia)}))}
       warehouses={facilityList}
+      cmsModules={{
+        marketplace_catalog:cmsModules.marketplace_catalog,
+        home_media_walkthrough:hydratedHomeMedia,
+        tech_stack_leadership:cmsModules.tech_stack_leadership,
+        network_cases_workflow:hydratedNetworkCases,
+      }}
     />
   </PublicFrame>;
 }

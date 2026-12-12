@@ -8,20 +8,22 @@ import {CurtainImage,MaskedHeadline,RevealSection,RollingNumber,ScrollScaleFrame
 import {
   BRAND_CASE_STUDIES,
   CASE_STUDY_FILTERS,
+  type BrandCaseStudy,
   type CaseStudyPlatform,
 } from '@/lib/storefront-tools';
 
-export function ImpactWall({limit}:{limit?:number}) {
+export function ImpactWall({limit,caseStudies}:{limit?:number;caseStudies?:readonly BrandCaseStudy[]}) {
   const [filter,setFilter]=useState<CaseStudyPlatform>('All');
   const reduce=useSafeReducedMotion();
   const headingId=useId();
+  const source=caseStudies&&caseStudies.length?caseStudies:BRAND_CASE_STUDIES;
 
   const items=useMemo(()=>{
     const filtered=filter==='All'
-      ?BRAND_CASE_STUDIES
-      :BRAND_CASE_STUDIES.filter(c=>c.platform===filter);
+      ?source
+      :source.filter(c=>c.platform===filter);
     return limit?filtered.slice(0,limit):filtered;
-  },[filter,limit]);
+  },[filter,limit,source]);
 
   return <ScrollScaleFrame><section className="sf-impact-section" aria-labelledby={headingId}>
     <RevealSection className="sf-impact-head">

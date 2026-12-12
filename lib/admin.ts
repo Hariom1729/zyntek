@@ -20,18 +20,19 @@ const optionalFields=z.object({title,description:text,sort:count,published:flag,
 const slot=z.object({title:short.optional(),facility:key,date:z.iso.date(),time:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),capacity:count.min(1),published:flag.optional()});
 export const schemas:Record<string,z.ZodType<RecordData>>={
   service:optionalFields.extend({title,description:text,group:z.enum(['marketplace-management','growth-services','fulfillment']),fullDescription:text.optional(),
-    audience:text.optional(),requirements:text.optional(),price:money.optional(),checkout:flag.optional(),tax:percent.optional(),priceType:z.enum(['quote','fixed','starting']),cta:short.optional(),
+    audience:text.optional(),requirements:text.optional(),price:money.optional(),checkout:flag.optional(),tax:percent.nullable().optional(),priceType:z.enum(['quote','fixed','starting']),cta:short.optional(),
     benefits:z.array(text).optional(),process:z.array(text).optional(),faqs:z.array(z.object({title,answer:text})).optional()}),
   product:optionalFields.extend({title,description:text,category:short.optional(),sku:short,stock:count,price:money.optional(),salePrice:money.nullable().optional(),
-    scheduledPrice:money.optional(),scheduledAt:z.iso.datetime().optional(),tax:percent.optional(),shipping:money.optional(),minimum:count.min(1).optional(),
+    scheduledPrice:money.optional(),scheduledAt:z.iso.datetime().optional(),tax:percent.nullable().optional(),shipping:money.nullable().optional(),minimum:count.min(1).optional(),
     checkout:flag,quotes:flag,priceType:z.enum(['quote','fixed']),tags:z.array(short).optional(),specifications:text.optional(),benefits:z.array(text).optional(),shippingInfo:text.optional(),returnInfo:text.optional(),
+    images:z.array(z.object({url:image,alt:short.optional(),label:short.optional()})).max(20).optional(),
     variants:z.array(z.object({key,title,sku:short,stock:count,price:money.optional(),imageMedia:z.string().regex(/^[a-z0-9-]{8,100}$/i).optional()})).max(50).optional()}).superRefine((p,ctx)=>{
       if(p.priceType==='fixed'&&p.price==null) ctx.addIssue({code:'custom',message:'Enter a regular price.',path:['price']});
       if(p.salePrice!=null&&p.price!=null&&p.salePrice>p.price) ctx.addIssue({code:'custom',message:'Sale price must be below the regular price.',path:['salePrice']});
       if(p.variants&&new Set(p.variants.map(v=>v.key)).size!==p.variants.length) ctx.addIssue({code:'custom',message:'Variant keys must be unique.',path:['variants']});
     }),
   warehouse:optionalFields.extend({assistantMetrics:z.array(z.enum(['usable','occupied','empty','percentage','reserved','held','blocked'])).max(7).optional(),title,address:text,contact:short.optional(),open:flag,openingHours:short.optional(),terms:text,restrictions:text,arrival:text,
-    tax:percent.optional(),handling:money.optional(),inboundRate:money.optional(),skuRate:money.optional(),depositPercent:percent.min(1).optional(),
+    tax:percent.nullable().optional(),handling:money.optional(),inboundRate:money.optional(),skuRate:money.optional(),depositPercent:percent.min(1).nullable().optional(),
     dailyArrivals:count.optional(),blackouts:z.array(z.iso.date()).optional(),blockedDates:z.array(z.iso.date()).optional(),
     cutoffHours:count.optional(),minDays:count.min(1).max(365).optional(),maxDays:count.min(1).max(365).optional(),
     units:z.array(z.object({key,title,capacity:count,minimum:count.min(1).optional(),rate:money,period:z.enum(['day','month']).optional()})).min(1).max(30),
@@ -41,7 +42,7 @@ export const schemas:Record<string,z.ZodType<RecordData>>={
       if(new Set(w.units.map(u=>u.key)).size!==w.units.length) ctx.addIssue({code:'custom',message:'Storage unit keys must be unique.',path:['units']});
     }),
   slot,
-  settings:z.object({brand:title,logo:image,phone:short,email:z.email(),address:short,whatsapp:z.string().regex(/^\d{8,16}$/),gst:short,hero:image,heroAlt:title,headline:title,description:text,
+  settings:z.object({brand:title,logo:image,phone:short,email:z.email(),address:short,whatsapp:z.string().regex(/^\d{8,16}$/),whatsappEnabled:flag.optional(),gst:short,hero:image,heroAlt:title,headline:title,description:text,
     announcement:short,primaryCTA:title,primaryCTALink:linkPath.optional(),secondaryCTA:title,secondaryCTALink:linkPath.optional(),showPlatforms:flag.optional(),
     heroSlides:z.array(z.object({src:image,alt:short,caption:short.optional()})).max(12).optional(),
     trust:short,finalHeadline:title,about:text,platforms:z.array(short),steps:z.array(short),benefits:z.array(short),
@@ -63,7 +64,7 @@ export const schemas:Record<string,z.ZodType<RecordData>>={
 };
 function preserveMedia(kind:string,before:RecordData|null,cleaned:RecordData) {
   if(!before)return cleaned;
-  const fields=kind==='warehouse'?['galleryMedia','previewOnly','assistantMetrics']:kind==='settings'?Object.keys(before).filter(key=>key.endsWith('Media')):['media','galleryMedia','imageMedia','avatarMedia','thumbnailMedia','fallbackMedia'];
+  const fields=kind==='warehouse'?['galleryMedia','previewOnly','assistantMetrics']:kind==='settings'?Object.keys(before).filter(key=>key.endsWith('Media')):['media','images','galleryMedia','imageMedia','avatarMedia','thumbnailMedia','fallbackMedia'];
   return {...Object.fromEntries(fields.filter(field=>before[field]!==undefined).map(field=>[field,before[field]])),...cleaned};
 }
 const diffFields:[string,string,'money'|'bool'|'number'|'text'][]=[

@@ -48,12 +48,14 @@ export function ServicesManager({
   initialServices,
   groups,
   media,
+  globalGstPct=18,
   canEdit,
   onMutated,
 }:{
   initialServices:AnyRow[];
   groups:{key:string;title:string;description:string}[];
   media:MediaOption[];
+  globalGstPct?:number;
   canEdit:boolean;
   onMutated:()=>void;
 }) {
@@ -128,7 +130,7 @@ export function ServicesManager({
       requirements:'',
       priceType:'quote',
       price:0,
-      tax:18,
+      tax:null,
       checkout:false,
       cta:'Request a quote',
       benefits:[],
@@ -150,7 +152,7 @@ export function ServicesManager({
       ...row,
       priceType:row.priceType??'quote',
       price:Number(row.price??0),
-      tax:Number(row.tax??18),
+      tax:row.tax!==undefined&&row.tax!==null?Number(row.tax):null,
       checkout:row.checkout===true,
       cta:row.cta??'Request a quote',
       benefits:Array.isArray(row.benefits)?row.benefits:[],
@@ -181,7 +183,7 @@ export function ServicesManager({
       requirements:String(drawerForm.requirements??'').trim(),
       priceType:drawerForm.priceType,
       price:Number(drawerForm.price)||0,
-      tax:Number(drawerForm.tax)||0,
+      tax:drawerForm.tax===''||drawerForm.tax==null?null:Number(drawerForm.tax),
       checkout:Boolean(drawerForm.checkout),
       cta:String(drawerForm.cta??'Request a quote').trim(),
       benefits:Array.isArray(drawerForm.benefits)?drawerForm.benefits:[],
@@ -368,8 +370,10 @@ export function ServicesManager({
           </label>
           <label>Price (₹ INR)<input type="number" min="0" step="0.01" disabled={!canEdit||drawerForm.priceType==='quote'} value={drawerForm.price}
             onChange={e=>setDrawerForm({...drawerForm,price:Number(e.target.value)})}/></label>
-          <label>GST Rate (%)<input type="number" min="0" max="100" step="0.1" disabled={!canEdit} value={drawerForm.tax}
-            onChange={e=>setDrawerForm({...drawerForm,tax:Number(e.target.value)})}/></label>
+          <label>GST Rate (% · blank inherits Global {globalGstPct}%)<input type="number" min="0" max="100" step="0.1" disabled={!canEdit} className="tabular-nums"
+            placeholder={`Global (${globalGstPct}%)`}
+            value={drawerForm.tax??''}
+            onChange={e=>setDrawerForm({...drawerForm,tax:e.target.value===''?null:Number(e.target.value)})}/></label>
           <label>Sort Order<input type="number" min="0" disabled={!canEdit} value={drawerForm.sort}
             onChange={e=>setDrawerForm({...drawerForm,sort:Number(e.target.value)})}/></label>
         </div>
@@ -402,11 +406,15 @@ export function ServicesManager({
 export function ProductsManager({
   initialProducts,
   media,
+  globalGstPct=18,
+  globalShippingInr=0,
   canEdit,
   onMutated,
 }:{
   initialProducts:AnyRow[];
   media:MediaOption[];
+  globalGstPct?:number;
+  globalShippingInr?:number;
   canEdit:boolean;
   onMutated:()=>void;
 }) {
@@ -480,8 +488,8 @@ export function ProductsManager({
       priceType:'fixed',
       price:0,
       salePrice:null,
-      tax:18,
-      shipping:0,
+      tax:null,
+      shipping:null,
       stock:0,
       minimum:1,
       checkout:true,
@@ -510,8 +518,8 @@ export function ProductsManager({
       priceType:row.priceType??'fixed',
       price:Number(row.price??0),
       salePrice:row.salePrice??null,
-      tax:Number(row.tax??18),
-      shipping:Number(row.shipping??0),
+      tax:row.tax!==undefined&&row.tax!==null?Number(row.tax):null,
+      shipping:row.shipping!==undefined&&row.shipping!==null?Number(row.shipping):null,
       stock:Number(row.stock??0),
       minimum:Number(row.minimum??1),
       checkout:row.checkout===true,
@@ -545,8 +553,8 @@ export function ProductsManager({
       priceType:drawerForm.priceType,
       price:Number(drawerForm.price)||0,
       salePrice:drawerForm.salePrice===''||drawerForm.salePrice==null?null:Number(drawerForm.salePrice),
-      tax:Number(drawerForm.tax)||0,
-      shipping:Number(drawerForm.shipping)||0,
+      tax:drawerForm.tax===''||drawerForm.tax==null?null:Number(drawerForm.tax),
+      shipping:drawerForm.shipping===''||drawerForm.shipping==null?null:Number(drawerForm.shipping),
       stock:Math.max(0,Math.round(Number(drawerForm.stock)||0)),
       minimum:Math.max(1,Math.round(Number(drawerForm.minimum)||1)),
       checkout:Boolean(drawerForm.checkout),
@@ -731,10 +739,14 @@ export function ProductsManager({
             onChange={e=>setDrawerForm({...drawerForm,price:Number(e.target.value)})}/></label>
           <label>Sale Price (₹)<input type="number" min="0" step="0.01" disabled={!canEdit} value={drawerForm.salePrice??''} placeholder="Optional"
             onChange={e=>setDrawerForm({...drawerForm,salePrice:e.target.value===''?null:Number(e.target.value)})}/></label>
-          <label>GST Rate (%)<input type="number" min="0" max="100" step="0.1" disabled={!canEdit} value={drawerForm.tax}
-            onChange={e=>setDrawerForm({...drawerForm,tax:Number(e.target.value)})}/></label>
-          <label>Shipping Fee (₹)<input type="number" min="0" step="0.01" disabled={!canEdit} value={drawerForm.shipping}
-            onChange={e=>setDrawerForm({...drawerForm,shipping:Number(e.target.value)})}/></label>
+          <label>GST Rate (% · blank inherits Global {globalGstPct}%)<input type="number" min="0" max="100" step="0.1" disabled={!canEdit} className="tabular-nums"
+            placeholder={`Global (${globalGstPct}%)`}
+            value={drawerForm.tax??''}
+            onChange={e=>setDrawerForm({...drawerForm,tax:e.target.value===''?null:Number(e.target.value)})}/></label>
+          <label>Shipping Fee (₹ · blank inherits ₹{globalShippingInr})<input type="number" min="0" step="0.01" disabled={!canEdit} className="tabular-nums"
+            placeholder={`Global (₹${globalShippingInr})`}
+            value={drawerForm.shipping??''}
+            onChange={e=>setDrawerForm({...drawerForm,shipping:e.target.value===''?null:Number(e.target.value)})}/></label>
           <label>Stock Qty<input type="number" min="0" step="1" disabled={!canEdit} value={drawerForm.stock}
             onChange={e=>setDrawerForm({...drawerForm,stock:Number(e.target.value)})}/></label>
           <label>Min Order Qty<input type="number" min="1" step="1" disabled={!canEdit} value={drawerForm.minimum}

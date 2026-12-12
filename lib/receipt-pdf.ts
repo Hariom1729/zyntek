@@ -14,12 +14,20 @@ export type GstBreakdown={
   halfRate:number;
   merchantState:string;
   customerState:string;
-  sacCode:'996729';
+  sacCode:string;
 };
 
 /** Splits total GST in paise into intra-state CGST+SGST or inter-state IGST using 2-digit GSTIN state codes. */
-export function computeGstBreakdown(taxPaise:number,merchantGst?:string,customerGst?:string,taxRate=18):GstBreakdown {
+export function computeGstBreakdown(
+  taxPaise:number,
+  merchantGst?:string,
+  customerGst?:string,
+  taxRate=18,
+  sacCode:string=WAREHOUSE_SAC_CODE,
+):GstBreakdown {
   const safeTax=Math.max(0,Math.round(taxPaise||0));
+  const safeRate=Number.isFinite(Number(taxRate))?Math.max(0,Number(taxRate)):18;
+  const halfRate=Number((safeRate/2).toFixed(2));
   const mCode=/^\d{2}/.test((merchantGst??'').trim())?(merchantGst??'').trim().slice(0,2):'20';
   const cCode=/^\d{2}/.test((customerGst??'').trim())?(customerGst??'').trim().slice(0,2):'';
   const isInterState=Boolean(cCode&&cCode!==mCode);
@@ -29,11 +37,11 @@ export function computeGstBreakdown(taxPaise:number,merchantGst?:string,customer
       cgst:0,
       sgst:0,
       igst:safeTax,
-      rate:taxRate,
-      halfRate:taxRate/2,
+      rate:safeRate,
+      halfRate,
       merchantState:mCode,
       customerState:cCode,
-      sacCode:WAREHOUSE_SAC_CODE,
+      sacCode,
     };
   }
   const cgst=Math.floor(safeTax/2);
@@ -43,12 +51,46 @@ export function computeGstBreakdown(taxPaise:number,merchantGst?:string,customer
     cgst,
     sgst,
     igst:0,
-    rate:taxRate,
-    halfRate:taxRate/2,
+    rate:safeRate,
+    halfRate,
     merchantState:mCode,
     customerState:cCode||mCode,
-    sacCode:WAREHOUSE_SAC_CODE,
+    sacCode,
   };
+}
+
+/** Resolves GST breakdown strictly from frozen invoice snapshot without querying live site_config. */
+export function resolveFrozenGstBreakdown(invoice:Record<string,any>):GstBreakdown {
+  const summary=invoice?.taxSummary;
+  if(summary&&typeof summary==='object'&&(summary.mode==='IGST'||summary.mode==='CGST_SGST')) {
+    const rate=Number.isFinite(Number(summary.effectiveRatePct))?Number(summary.effectiveRatePct):0;
+    const halfRate=Number.isFinite(Number(summary.halfRatePct))?Number(summary.halfRatePct):Number((rate/2).toFixed(2));
+    return {
+      mode:summary.mode,
+      cgst:Math.max(0,Math.round(Number(summary.cgstPaise??0))),
+      sgst:Math.max(0,Math.round(Number(summary.sgstPaise??0))),
+      igst:Math.max(0,Math.round(Number(summary.igstPaise??0))),
+      rate,
+      halfRate,
+      merchantState:String(summary.merchantState||'20'),
+      customerState:String(summary.customerState||summary.merchantState||'20'),
+      sacCode:String(summary.sacOrHsnCode||invoice.sacOrHsnCode||WAREHOUSE_SAC_CODE),
+    };
+  }
+  const merchantGst=invoice?.merchantGST||DEFAULT_MERCHANT_GST;
+  const sacCode=String(invoice?.sacOrHsnCode||WAREHOUSE_SAC_CODE);
+  let inferredRate:number;
+  if(invoice?.effectiveTaxRatePct!=null&&Number.isFinite(Number(invoice.effectiveTaxRatePct))) {
+    inferredRate=Number(invoice.effectiveTaxRatePct);
+  } else if(Array.isArray(invoice?.lines)&&invoice.lines.length>0&&invoice.lines.every((l:any)=>l?.gstRatePct!=null&&Number(l.gstRatePct)===Number(invoice.lines[0].gstRatePct))) {
+    inferredRate=Number(invoice.lines[0].gstRatePct);
+  } else if(invoice?.tax!=null&&Number(invoice.subtotal??0)>0) {
+    const base=Math.max(1,Number(invoice.subtotal)-Number(invoice.discount??0)+Number(invoice.shipping??0));
+    inferredRate=Number(((Number(invoice.tax)/base)*100).toFixed(2));
+  } else {
+    inferredRate=18;
+  }
+  return computeGstBreakdown(invoice?.tax??0,merchantGst,invoice?.customerGST,inferredRate,sacCode);
 }
 
 const plain=(value:unknown)=>String(value??'').replaceAll('₹','INR ').normalize('NFKD').replace(/[^\x20-\x7e]/g,' ').replace(/\s+/g,' ').trim();
@@ -83,7 +125,7 @@ export async function receiptPdf(row:Row,kind:'booking'|'payment'|'invoice') {
   line(heading,true,22);
   y-=8;
   const merchantGst=invoice.merchantGST||DEFAULT_MERCHANT_GST;
-  const gst=computeGstBreakdown(invoice.tax??0,merchantGst,invoice.customerGST);
+  const gst=resolveFrozenGstBreakdown(invoice);
   if(kind==='booking') {
     line('Booking reference: '+row.key,true);
     line('Facility: '+row.facilityName);
@@ -96,7 +138,7 @@ export async function receiptPdf(row:Row,kind:'booking'|'payment'|'invoice') {
     line('Received: '+(row.received??0)+' | In storage: '+(row.balance??0));
     line('Payment receipt: '+(row.receipt??''));
     if(row.razorpayPaymentId)line('Razorpay Payment ID: '+row.razorpayPaymentId);
-    line('SAC Code: '+WAREHOUSE_SAC_CODE+' (Storage and warehousing services)');
+    line('SAC / HSN Code: '+gst.sacCode+' (Storage and warehousing services)');
     if(row.arrival)line('Arrival instructions: '+row.arrival);
   } else {
     if(kind==='invoice')line('GST Tax Invoice: '+invoice.number,true);
@@ -104,7 +146,7 @@ export async function receiptPdf(row:Row,kind:'booking'|'payment'|'invoice') {
     line('Order or booking: '+row.reference);
     if(row.razorpayPaymentId||invoice.razorpayPaymentId||row.key)line('Razorpay Payment ID: '+(row.razorpayPaymentId??invoice.razorpayPaymentId??row.key));
     line('Paid: '+new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'}).format(new Date(row.paidAt))+' IST');
-    line('SAC Code: '+gst.sacCode+' (Storage and warehousing services)');
+    line('SAC / HSN Code: '+gst.sacCode);
     if(invoice.merchantAddress)line('ZYNTEK Supplier Address: '+invoice.merchantAddress);
     line('ZYNTEK GSTIN: '+merchantGst+' (State Code '+gst.merchantState+')');
     if(invoice.customer)line('Bill To (Seller): '+invoice.customer);
@@ -114,7 +156,10 @@ export async function receiptPdf(row:Row,kind:'booking'|'payment'|'invoice') {
     if(invoice.start&&invoice.end)line('Storage Period: '+invoice.start+' to '+invoice.end);
     y-=10;
     line('Itemized Charges',true,12);
-    for(const item of invoice.lines??[])line(item.label+'  '+amountINR(item.amount));
+    for(const item of invoice.lines??[]) {
+      const rateTag=item.gstRatePct!=null?` [GST ${item.gstRatePct}%]`:'';
+      line(`${item.label}${rateTag}  ${amountINR(item.amount)}`);
+    }
     if(invoice.subtotal!=null)line('Taxable Subtotal: '+amountINR(invoice.subtotal));
     if(invoice.discount)line('Discount: -'+amountINR(invoice.discount));
     if(invoice.shipping!=null)line('Shipping: '+amountINR(invoice.shipping));

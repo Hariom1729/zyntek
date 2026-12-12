@@ -13,6 +13,7 @@ export const STOREFRONT_DICTIONARY={
   'nav.services':{en:'Services',hi:'सेवाएं'},
   'nav.warehouseBooking':{en:'Warehouse Booking',hi:'वेयरहाउस बुकिंग'},
   'nav.products':{en:'Products',hi:'उत्पाद'},
+  'nav.calculators':{en:'Calculators',hi:'कैलकुलेटर'},
   'nav.about':{en:'About',hi:'हमारे बारे में'},
   'nav.contact':{en:'Contact',hi:'संपर्क'},
   'nav.track':{en:'Track Order / Booking',hi:'ऑर्डर / बुकिंग ट्रैक करें'},
@@ -54,8 +55,20 @@ export const STOREFRONT_DICTIONARY={
 } as const;
 
 export type TranslationKey=keyof typeof STOREFRONT_DICTIONARY;
+export type I18nOverrideMap=Record<string,{en?:string;hi?:string}>;
 
-export function translateKey(locale:StorefrontLocale,key:TranslationKey,fallback?:string):string {
+export function isTranslationKey(value:string):value is TranslationKey {
+  return Object.prototype.hasOwnProperty.call(STOREFRONT_DICTIONARY,value);
+}
+
+export function translateKey(
+  locale:StorefrontLocale,
+  key:TranslationKey,
+  fallback?:string,
+  overrides?:I18nOverrideMap,
+):string {
+  const override=overrides?.[key]?.[locale]?.trim();
+  if(override)return override;
   const entry=STOREFRONT_DICTIONARY[key];
   if(!entry)return fallback??key;
   return entry[locale]??entry.en;

@@ -1,11 +1,20 @@
 'use client';
 
 import {useEffect,useRef,useState,type FormEvent} from 'react';
+import {useRouter} from 'next/navigation';
 import {motion} from 'framer-motion';
 import {useSafeReducedMotion} from './motion-primitives';
-import {ArrowRight,Ellipsis,Mic,MicOff,PhoneOff,Send,Volume2,VolumeX} from 'lucide-react';
+import {ArrowRight,Captions,Ellipsis,Gauge,Mic,MicOff,PhoneOff,Send,Volume2,VolumeX} from 'lucide-react';
 import {track} from './interactive';
 import {assistantGreeting,voiceLabels,voiceLocales,type VoiceLocale,type VoicePreference} from '../lib/assistant-language';
+import {
+  nextSpeechRate,
+  readStoredSpeechRate,
+  readStoredVoicePreference,
+  writeStoredSpeechRate,
+  writeStoredVoicePreference,
+  type SpeechRate,
+} from '../lib/assistant-voice-client';
 import {LOCALE_CHANGE_EVENT,localeToVoiceLocale,type StorefrontLocale} from '../lib/storefront-i18n';
 import {useStorefrontLocale} from './locale-context';
 import {gestureForText,type AvatarGesture,type AvatarMood} from '../lib/assistant-demos';
@@ -26,9 +35,14 @@ export type AssistantConfig={
 type WarehouseContext={facility?:string;unit?:string;start?:string;end?:string;quantity?:number;intent?:string};
 type ProductContext={product?:string;variant?:string;choices?:string[]};
 type Breakdown={facility:string;unit:string;start:string;end:string;updatedAt:string}&Record<string,string|number|null>;
+type UiAction=
+  | {type:'NAVIGATE';path:string;label?:string}
+  | {type:'TOGGLE_THEME';theme:'light'|'dark'}
+  | {type:'OPEN_WHATSAPP';url:string};
+
 type Turn={
   id?:string;message:string;answer:string;spoken:string;link?:string;action?:string;
-  actions?:{label:string;href:string}[];locale:VoiceLocale;conversation?:string;
+  actions?:{label:string;href:string}[];uiAction?:UiAction;locale:VoiceLocale;conversation?:string;
   context?:WarehouseContext;productContext?:ProductContext;breakdown?:Breakdown;
   speech?:{expires:number;signature:string};
 };
@@ -44,6 +58,40 @@ const liveStatuses:Partial<Record<VoiceState,string>>={
   speaking:'Speaking…',reconnecting:'Reconnecting…',interrupted:'Listening…',ended:'Tap mic to speak',
 };
 const isUnavailable=(message:string)=>/could not be verified|पुष्टि नहीं कर सकी/i.test(message);
+
+function LiveMicWaveform({barsRef,active}:{barsRef:React.RefObject<number[]>;active:boolean}) {
+  const reduce=useSafeReducedMotion();
+  const [levels,setLevels]=useState<number[]>([0.16,0.16,0.16,0.16,0.16]);
+
+  useEffect(()=>{
+    if(!active||reduce){
+      setLevels([0.16,0.16,0.16,0.16,0.16]);
+      return;
+    }
+    let raf=0;
+    const started=performance.now();
+    const tick=(now:number)=>{
+      const raw=barsRef.current??[0,0,0,0,0];
+      const hasSignal=raw.some(v=>v>0.04);
+      const next=raw.map((v,i)=>{
+        if(hasSignal)return Math.max(0.18,Math.min(1,0.18+v*0.82));
+        // Subtle calm ambient pulse while mic is live and waiting for speech
+        const wave=0.22+0.12*Math.sin((now-started)/360+i*0.9);
+        return wave;
+      });
+      setLevels(next);
+      raf=requestAnimationFrame(tick);
+    };
+    raf=requestAnimationFrame(tick);
+    return ()=>cancelAnimationFrame(raf);
+  },[active,reduce,barsRef]);
+
+  return <div className={'zeni-mic-wave'+(active?' is-live':'')} aria-hidden="true">
+    {levels.map((lvl,i)=>(
+      <span key={i} style={{transform:`scaleY(${lvl.toFixed(3)})`}}/>
+    ))}
+  </div>;
+}
 
 export function AssistantDrawer({
   config,
@@ -64,10 +112,12 @@ export function AssistantDrawer({
   onPromptConsumed:()=>void;
   onStatusChange?:(status:{speaking:boolean;listening:boolean})=>void;
 }) {
+  const router=useRouter();
   const reduce=useSafeReducedMotion();
   const [input,setInput]=useState('');
   const [history,setHistory]=useState<Turn[]>([]);
   const [preference,setPreference]=useState<VoicePreference>('auto');
+  const [speechRate,setSpeechRate]=useState<SpeechRate>(1);
   const [captions,setCaptions]=useState(true);
   const {locale:storefrontLocale,mounted:localeMounted}=useStorefrontLocale();
   const [handoff,setHandoff]=useState(false);
@@ -83,12 +133,14 @@ export function AssistantDrawer({
   const conversation=useRef<string|undefined>(undefined);
   const warehouse=useRef<WarehouseContext>({});
   const product=useRef<ProductContext>({});
+  const historyRef=useRef<Turn[]>([]);
+  historyRef.current=history;
   const request=useRef<AbortController|null>(null);
   const lastRequest=useRef<{message:string;extra:Extra}|null>(null);
   const latest=history.at(-1);
   const modeRef=useRef(mode);
   modeRef.current=mode;
-  const voice=useAssistantVoice((message,locale)=>send(message,{},locale),cancelReply);
+  const voice=useAssistantVoice((message,locale)=>send(message,{},locale),cancelReply,speechRate);
   const chatSpeaker=useVoiceDemoPlayer([]);
   const sendRef=useRef<(message:string,extra?:Extra)=>void>(()=>{});
   sendRef.current=(msg,extra)=>send(msg,extra);
@@ -96,8 +148,16 @@ export function AssistantDrawer({
   const canSend=(value:string)=>value.trim().length>=1;
 
   useEffect(()=>{
+    const savedPref=readStoredVoicePreference();
+    const savedRate=readStoredSpeechRate();
+    setPreference(savedPref);
+    setSpeechRate(savedRate);
+  },[]);
+
+  useEffect(()=>{
     if(!localeMounted)return;
-    setPreference(localeToVoiceLocale(storefrontLocale));
+    const saved=readStoredVoicePreference();
+    if(saved==='auto')setPreference(localeToVoiceLocale(storefrontLocale));
   },[storefrontLocale,localeMounted]);
 
   useEffect(()=>{
@@ -187,6 +247,25 @@ export function AssistantDrawer({
     chatSpeaker.toggleMute();
     if(voice.active)voice.toggleSpeaker();
   }
+  function executeUiAction(uiAction?:UiAction) {
+    if(!uiAction)return;
+    if(uiAction.type==='TOGGLE_THEME') {
+      try {
+        document.documentElement.dataset.theme=uiAction.theme;
+        localStorage.setItem('zyntekTheme',uiAction.theme);
+        window.dispatchEvent(new CustomEvent('zyntek-theme-changed',{detail:uiAction.theme}));
+      } catch {}
+      return;
+    }
+    if(uiAction.type==='NAVIGATE'&&uiAction.path.startsWith('/')) {
+      window.setTimeout(()=>router.push(uiAction.path),550);
+      return;
+    }
+    if(uiAction.type==='OPEN_WHATSAPP'&&uiAction.url.startsWith('https://wa.me/')) {
+      window.open(uiAction.url,'_blank','noopener,noreferrer');
+    }
+  }
+
   function send(message:string,extra:Extra={},detectedLocale?:VoiceLocale,speakBack=false) {
     const question=message.trim();
     if(!canSend(question))return;
@@ -200,11 +279,16 @@ export function AssistantDrawer({
     if(talk)voice.checking();
     if(!extra.handoff)lastRequest.current={message:question,extra};
     const valid=()=>request.current===controller&&!controller.signal.aborted;
+    const recentTurns=historyRef.current.slice(-6).flatMap(row=>[
+      {role:'user' as const,text:row.message.slice(0,400)},
+      {role:'assistant' as const,text:row.answer.slice(0,400)},
+    ]).slice(-12);
     void (async()=>{
       try {
         const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},
           signal:AbortSignal.any([controller.signal,AbortSignal.timeout(35000)]),body:JSON.stringify({
             message:question,conversation:conversation.current,warehouseContext:warehouse.current,productContext:product.current,
+            history:recentTurns,
             mode:talk?'avatar':'text',audio:talk&&voice.isActive()&&voice.speakerEnabled(),streamVoice:true,locale:preference,detectedLocale,...extra,
           })});
         const result=await response.json() as Turn&{error?:string};
@@ -215,6 +299,7 @@ export function AssistantDrawer({
         product.current=result.productContext??product.current;
         const turnId=`turn-${Date.now()}`;
         setHistory(rows=>[...rows,{...result,id:turnId,message:question}]);
+        if(result.uiAction)executeUiAction(result.uiAction);
         if(talk&&modeRef.current==='talk') {
           if(isUnavailable(result.answer))setError(result.answer);
           if(voice.speakerEnabled())void voice.speak({text:result.spoken,locale:result.locale,grant:result.speech});
@@ -288,7 +373,16 @@ export function AssistantDrawer({
   }
   function selectLanguage(value:VoicePreference) {
     setPreference(value);
-    if(modeRef.current==='talk')endTalk();
+    writeStoredVoicePreference(value);
+    if(modeRef.current==='talk'&&voice.active){
+      endTalk();
+      window.setTimeout(()=>void voice.start(value,config.name,config.voiceReady,false),80);
+    }
+  }
+  function cycleSpeechRate() {
+    const next=nextSpeechRate(speechRate);
+    setSpeechRate(next);
+    writeStoredSpeechRate(next);
   }
   function start(layout=false) {
     setError('');setPreview(layout);
@@ -358,6 +452,9 @@ export function AssistantDrawer({
         if(settings.current?.open){settings.current.open=false;settings.current.querySelector('summary')?.focus();}
         else close();
         event.stopPropagation();
+      } else if(event.key===' '&&talk&&voice.state==='speaking'&&!(event.target instanceof HTMLInputElement)&&!(event.target instanceof HTMLTextAreaElement)&&!(event.target instanceof HTMLButtonElement)){
+        event.preventDefault();
+        voice.interrupt();
       }
     }}>
     <header className="zeni-header">
@@ -407,10 +504,32 @@ export function AssistantDrawer({
           <i className="zeni-live-dot" aria-hidden="true"/>
           {liveStatusText}
         </span>
+        <div className="zeni-live-tools" role="group" aria-label="Voice preferences">
+          <div className="zeni-lang-pills" role="group" aria-label="Voice language">
+            {([['auto','Auto'],['en-IN','EN'],['hi-IN','हिं']] as [VoicePreference,string][]).map(([val,lbl])=>(
+              <button key={val} type="button" className={preference===val?'is-active':undefined}
+                aria-pressed={preference===val} onClick={()=>selectLanguage(val)}>{lbl}</button>
+            ))}
+          </div>
+          <button type="button" className="zeni-tool-pill tabular-nums" title="Cycle speech speed"
+            aria-label={`Speech speed ${speechRate}x`} onClick={cycleSpeechRate}>
+            <Gauge size={12} aria-hidden="true"/> {speechRate}×
+          </button>
+          <button type="button" className={'zeni-tool-pill'+(captions?' is-active':'')} title="Toggle live captions"
+            aria-label={captions?'Hide live captions':'Show live captions'} aria-pressed={captions}
+            onClick={()=>setCaptions(c=>!c)}>
+            <Captions size={12} aria-hidden="true"/> CC
+          </button>
+        </div>
       </div>
 
-      <div className="zeni-stage-art">
+      <div
+        className={'zeni-stage-art'+(voice.state==='speaking'?' is-interruptible':'')}
+        onClick={()=>{if(voice.state==='speaking')voice.interrupt();}}
+        title={voice.state==='speaking'?'Tap to interrupt Zeni and speak':undefined}
+      >
         <AssistantAvatar mood={avatarMood} gesture={avatarGesture} mouthLevelRef={activeMouthRef} visemeRef={activeVisemeRef} statusLabel={liveStatusText}/>
+        <LiveMicWaveform barsRef={voice.micBars} active={voice.active&&voice.micOn&&voice.state==='listening'}/>
       </div>
 
       <div className="zeni-stage-caption">
@@ -419,7 +538,7 @@ export function AssistantDrawer({
             {error&&!voice.error&&lastRequest.current?'Try again':'Continue in Chat'}
           </button></div>
           :liveCaptionText?<p role="status" lang={latest?.locale}>{liveCaptionText}</p>
-          :<p className="zeni-caption-hint">{voice.active?'Speak naturally anytime to ask about ZYNTEK storage or orders.':'Tap the microphone below to start speaking with Zeni.'}</p>}
+          :<p className="zeni-caption-hint">{voice.state==='speaking'?'Tap Zeni or press Space anytime to interrupt.':voice.active?'Speak naturally in English or Hindi about storage, products, or orders.':'Tap the microphone below to start hands-free voice.'}</p>}
       </div>
 
       <div className="zeni-call-footer">

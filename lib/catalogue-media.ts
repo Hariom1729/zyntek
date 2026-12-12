@@ -66,11 +66,28 @@ export function catalogueFallback(row:Row,assets:Map<string,Visual>):Visual|unde
 
 export function cataloguePhotos(row:Row,assets:Map<string,Visual>):Visual[] {
   const fallback=catalogueFallback(row,assets);
+  const structuredRaw=Array.isArray(row.images)?row.images:[];
+  const structuredByUrl=new Map<string,{alt?:string;label?:string}>();
+  const structured:Visual[]=[];
+  for(const item of structuredRaw) {
+    if(!item||typeof item!=='object')continue;
+    const url=typeof item.url==='string'?item.url.trim():'';
+    if(!url||!(/^\/(?!\/)|^https:\/\//.test(url)))continue;
+    const alt=typeof item.alt==='string'&&item.alt.trim()?item.alt.trim():String(row.title??'Product image');
+    const label=typeof item.label==='string'&&item.label.trim()?item.label.trim():undefined;
+    structuredByUrl.set(url,{alt,label});
+    structured.push({src:url,alt,caption:label});
+  }
   const keys=Array.isArray(row.media)?row.media:row.media?[row.media]:[];
-  const managed=keys.flatMap((key:string)=>assets.get(key)??[]);
+  const managed=keys.flatMap((key:string)=>{
+    const asset=assets.get(key);
+    if(!asset)return [];
+    const meta=structuredByUrl.get(asset.src);
+    return [{...asset,alt:meta?.alt||asset.alt,caption:meta?.label||asset.caption}];
+  });
   const legacy=(row.gallery??[]).filter((source:unknown):source is string=>typeof source==='string'&&/^\/(?!\/)|^https:\/\//.test(source))
     .map((src:string,index:number)=>({src,alt:row.title+(index?' · image '+(index+1):'')}));
-  const images:Visual[]=[...new Map([...managed,...legacy].map(image=>[image.src,image])).values()];
+  const images:Visual[]=[...new Map([...managed,...structured,...legacy].map(image=>[image.src,image])).values()];
   return images.length?images.map(image=>({...image,fallback})):fallback?[fallback]:[];
 }
 

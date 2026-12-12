@@ -8,6 +8,8 @@ import {AlertCircle,ArrowLeft,ArrowRight,ArrowUpRight,Building2,CalendarDays,Che
 import {homePathForRole,isPathAllowedForRole} from '@/lib/portal-shared';
 import {trackCrmActivity} from './crm-popup';
 import {pushToast} from './toast-provider';
+import {DynamicAuthMethods,notifyAuthChanged} from './auth-modal';
+import {MobileLoginTrigger} from './header-auth';
 import {LiveCapacityBar} from './live-capacity-bar';
 import {ThemeToggle} from './theme-toggle';
 import {LocaleToggle} from './locale-context';
@@ -32,6 +34,15 @@ export function useJob() {
 export function Status({job}:{job:ReturnType<typeof useJob>}) {
   return job.message?<p className={job.failed?'form-error':'form-success'} role={job.failed?'alert':'status'}>{job.failed&&<AlertCircle size={16} aria-hidden="true"/>}<span>{job.message}</span></p>:null;
 }
+export function BrandLink({label,children}:{label:string;children:ReactNode}) {
+  const path=usePathname();
+  return <Link className="brand" href="/" aria-label={label} onClick={event=>{
+    if(path==='/') {
+      event.preventDefault();
+      window.scrollTo({top:0,behavior:'smooth'});
+    }
+  }}>{children}</Link>;
+}
 export function NavLink({href,children,className}:{href:string;children:ReactNode;className?:string}) {
   const path=usePathname();
   const active=href==='/'?path==='/':path===href||path.startsWith(href+'/');
@@ -51,7 +62,7 @@ export function StickyHeader({children}:{children:ReactNode}) {
   },[]);
   return <header className={'site-header'+(scrolled?' scrolled':'')}>{children}</header>;
 }
-export function MobileNav({items}:{items:string[][]}) {
+export function MobileNav({items,signedIn=false}:{items:string[][];signedIn?:boolean}) {
   const [open,setOpen]=useState(false);
   const toggle=useRef<HTMLButtonElement>(null);
   const closeOnEscape=(event:React.KeyboardEvent)=>{
@@ -61,13 +72,25 @@ export function MobileNav({items}:{items:string[][]}) {
     toggle.current?.focus();
   };
   return <><button ref={toggle} className="icon-btn mobile-toggle" type="button" aria-label={open?'Close navigation':'Open navigation'} aria-controls="mobile-links" aria-expanded={open} onClick={()=>setOpen(!open)} onKeyDown={closeOnEscape}>{open?<X/>:<Menu/>}</button>
-    {open&&<nav aria-label="Mobile navigation" className="mobile-drawer" id="mobile-links" onKeyDown={closeOnEscape}>{items.map(([label,url])=><a key={url} href={url} onClick={()=>setOpen(false)}>{label}<ChevronRight size={16}/></a>)}<div className="mobile-drawer-theme"><ThemeToggle variant="menu-item"/><LocaleToggle variant="menu-item"/></div></nav>}</>;
+    {open&&<nav aria-label="Mobile navigation" className="mobile-drawer" id="mobile-links" onKeyDown={closeOnEscape}>{items.map(([label,url])=><a key={url} href={url} onClick={()=>setOpen(false)}>{label}<ChevronRight size={16}/></a>)}{!signedIn&&<MobileLoginTrigger onTriggered={()=>setOpen(false)}/>}<div className="mobile-drawer-theme"><ThemeToggle variant="menu-item"/><LocaleToggle variant="menu-item"/></div></nav>}</>;
 }
 export function ContactForm({choices=[],selection='',description='',storage=false}:{choices?:string[];selection?:string;description?:string;storage?:boolean}) {
   const job=useJob();
   return <AnimatedCard as="div" interactive={false} disableParallax className="contact-form-slot"><form className="panel form" onSubmit={event=>{
     event.preventDefault();const data=formData(event), form=event.currentTarget;
-    void job.run(async()=>{const result=await post('lead',{...data,source:storage?'storage':selection?'quote':'enquiry'});form.reset();return 'Enquiry received. Your reference is '+result.reference+'.';});
+    void job.run(async()=>{
+      try {
+        const result=await post('lead',{...data,source:storage?'storage':selection?'quote':'enquiry'});
+        form.reset();
+        const msg='Enquiry received. Your reference is '+result.reference+'.';
+        pushToast({title:'Enquiry sent',description:msg,tone:'success'});
+        return msg;
+      } catch(error) {
+        const errMsg=error instanceof Error?error.message:'Could not send enquiry.';
+        pushToast({title:'Enquiry could not be sent',description:errMsg,tone:'error'});
+        throw error;
+      }
+    });
   }}><h3>{storage?'Send a storage enquiry':'Send an enquiry'}</h3>
     <label>Your name<input name="name" required maxLength={220} autoComplete="name"/></label><label>Email or phone<input name="contact" required maxLength={220}/></label>
     <label>Service<select name="service" defaultValue={selection}><option value="">General enquiry</option>{[...new Set([...(selection?[selection]:[]),...choices])].map(choice=><option key={choice}>{choice}</option>)}</select></label>
@@ -283,63 +306,115 @@ export function StorageJump({facilities,today}:{facilities:{key:string;title:str
 export function AuthForm({register,next}:{register:boolean;next?:string}) {
   const job=useJob();
   const [accountType,setAccountType]=useState<'customer'|'seller'>('customer');
-  return <form className="panel form narrow" onSubmit={event=>{
-    event.preventDefault();const data={...formData(event),...(register?{accountType}:{})};
-    void job.run(async()=>{
-      const result=await post(register?'register':'login',data);
-      const target=next&&isPathAllowedForRole(next,result.role)?next:(result.home||homePathForRole(result.role));
-      location.assign(target);
-    });
-  }}><h3>{register?'Create your account':'Welcome back'}</h3>
-    {register&&<div className="auth-account-toggle" role="radiogroup" aria-label="Account type">
-      <button type="button" role="radio" aria-checked={accountType==='customer'}
-        className={'auth-type-btn'+(accountType==='customer'?' is-active':'')} onClick={()=>setAccountType('customer')}>
-        <UserRound size={16} aria-hidden="true"/>
-        <span><strong>Customer Account</strong><small>Shop products &amp; services</small></span>
-      </button>
-      <button type="button" role="radio" aria-checked={accountType==='seller'}
-        className={'auth-type-btn'+(accountType==='seller'?' is-active':'')} onClick={()=>setAccountType('seller')}>
-        <Building2 size={16} aria-hidden="true"/>
-        <span><strong>Seller / Brand Account</strong><small>Book warehouse space &amp; 3PL</small></span>
-      </button>
-    </div>}
-    {register&&<label>Full name<input name="name" required autoComplete="name"/></label>}
-    {register&&accountType==='seller'&&<>
-      <label>Business / Brand name<input name="businessName" required maxLength={160} placeholder="e.g. Acme Brands Pvt Ltd"/></label>
-      <div className="split">
-        <label>GSTIN (optional)<input name="gstin" maxLength={15} placeholder="15-digit GSTIN"/></label>
-        <label>Preferred warehouse city<input name="warehouseCity" maxLength={80} placeholder="Ranchi / Bangalore"/></label>
+  return <div className="auth-page-shell">
+    {!register&&<div className="panel auth-quick-panel">
+      <div className="auth-quick-head">
+        <span className="kicker">Instant Access</span>
+        <h3>Continue with Google or Phone OTP</h3>
+        <p className="muted">Fast, passwordless verification for customers and brand teams.</p>
       </div>
-    </>}
-    <label>Email<input name="email" type="email" autoComplete="email" required/></label><label>Password<input name="password" type="password" minLength={register?8:undefined} required autoComplete={register?'new-password':'current-password'}/></label>
-    {register&&<p className="muted">Use at least 8 characters including a letter and a number.</p>}
-    <button className="button" disabled={job.busy}>{job.busy?'Please wait…':register?(accountType==='seller'?'Create seller account':'Create account'):'Sign in'}<ArrowRight size={16}/></button>
-    <Status job={job}/><p style={{display:'flex',justifyContent:'space-between',gap:12,flexWrap:'wrap'}}><a className="text-link" href={(register?'/login':'/register')+(next?'?next='+encodeURIComponent(next):'')}>{register?'Already have an account? Sign in':'New here? Create an account'}</a>{!register&&<a className="text-link" href="/forgot-password">Forgot password?</a>}</p></form>;
+      <DynamicAuthMethods returnTo={next||'/'} showPasswordToggle={false}/>
+    </div>}
+    <form className="panel form narrow" onSubmit={event=>{
+      event.preventDefault();const data={...formData(event),...(register?{accountType}:{})};
+      void job.run(async()=>{
+        try {
+          const result=await post(register?'register':'login',data);
+          notifyAuthChanged();
+          pushToast({
+            title:register?'Account created':'Signed in',
+            description:'Redirecting to your ZYNTEK dashboard…',
+            tone:'success',
+          });
+          const target=next&&isPathAllowedForRole(next,result.role)?next:(result.home||homePathForRole(result.role));
+          location.assign(target);
+        } catch(error) {
+          pushToast({
+            title:register?'Could not create account':'Sign in failed',
+            description:error instanceof Error?error.message:'Check your credentials and try again.',
+            tone:'error',
+          });
+          throw error;
+        }
+      });
+    }}><h3>{register?'Create your account':'Email & Password Sign In'}</h3>
+      {!register&&<p className="muted" style={{marginTop:-6}}>For staff, admins, and existing email/password accounts.</p>}
+      {register&&<div className="auth-account-toggle" role="radiogroup" aria-label="Account type">
+        <button type="button" role="radio" aria-checked={accountType==='customer'}
+          className={'auth-type-btn'+(accountType==='customer'?' is-active':'')} onClick={()=>setAccountType('customer')}>
+          <UserRound size={16} aria-hidden="true"/>
+          <span><strong>Customer Account</strong><small>Shop products &amp; services</small></span>
+        </button>
+        <button type="button" role="radio" aria-checked={accountType==='seller'}
+          className={'auth-type-btn'+(accountType==='seller'?' is-active':'')} onClick={()=>setAccountType('seller')}>
+          <Building2 size={16} aria-hidden="true"/>
+          <span><strong>Seller / Brand Account</strong><small>Book warehouse space &amp; 3PL</small></span>
+        </button>
+      </div>}
+      {register&&<label>Full name<input name="name" required autoComplete="name"/></label>}
+      {register&&accountType==='seller'&&<>
+        <label>Business / Brand name<input name="businessName" required maxLength={160} placeholder="e.g. Acme Brands Pvt Ltd"/></label>
+        <div className="split">
+          <label>GSTIN (optional)<input name="gstin" maxLength={15} placeholder="15-digit GSTIN"/></label>
+          <label>Preferred warehouse city<input name="warehouseCity" maxLength={80} placeholder="Ranchi / Bangalore"/></label>
+        </div>
+      </>}
+      <label>Email<input name="email" type="email" autoComplete="email" required/></label><label>Password<input name="password" type="password" minLength={register?8:undefined} required autoComplete={register?'new-password':'current-password'}/></label>
+      {register&&<p className="muted">Use at least 8 characters including a letter and a number.</p>}
+      <button className="button" disabled={job.busy}>{job.busy?'Please wait…':register?(accountType==='seller'?'Create seller account':'Create account'):'Sign in'}<ArrowRight size={16}/></button>
+      <Status job={job}/><p style={{display:'flex',justifyContent:'space-between',gap:12,flexWrap:'wrap'}}><a className="text-link" href={(register?'/login':'/register')+(next?'?next='+encodeURIComponent(next):'')}>{register?'Already have an account? Sign in':'New here? Create an account'}</a>{!register&&<a className="text-link" href="/forgot-password">Forgot password?</a>}</p></form>
+  </div>;
 }
 export function PrintReceipt() {
   return <Button variant="secondary" onClick={()=>window.print()}>Print receipt</Button>;
 }
 export function SignOut() {
   const job=useJob();
-  return <><button type="button" className="button secondary small" disabled={job.busy} onClick={()=>job.run(async()=>{await post('logout',{});location.assign('/');})}>Sign out</button><Status job={job}/></>;
+  return <><button type="button" className="button secondary small" disabled={job.busy} onClick={()=>job.run(async()=>{await post('logout',{});notifyAuthChanged();pushToast({title:'Signed out',description:'Your session has ended safely.',tone:'default'});location.assign('/');})}>Sign out</button><Status job={job}/></>;
 }
 let checkoutScript:Promise<void>|undefined;
 async function hostedCheckout(data:Data,setState:(value:string)=>void) {
+  const isOrder=!String(data.reference??'').startsWith('ZB');
+  const finishRedirect=()=>{
+    if(isOrder){
+      try{localStorage.removeItem('zyntekCart');window.dispatchEvent(new CustomEvent('zyntek-cart-updated'));}catch{}
+    }
+    location.assign(isOrder?'/account/orders':'/account/bookings?confirmation='+encodeURIComponent(data.reference));
+  };
+  if(data.sandbox&&data.sandboxPaymentId&&data.sandboxSignature) {
+    setState('Verifying signed sandbox payment…');
+    try {
+      await post('checkout/verify',{order:data.order,payment:data.sandboxPaymentId,signature:data.sandboxSignature});
+      finishRedirect();
+    } catch(error) {
+      setState((error as Error).message+' See your account for updates.');
+    }
+    return;
+  }
   if(!(window as any).Razorpay) checkoutScript??=new Promise((resolve,reject)=>{
     const script=document.createElement('script');script.src='https://checkout.razorpay.com/v1/checkout.js';
     script.onload=()=>resolve();script.onerror=()=>{checkoutScript=undefined;script.remove();reject(Error('Checkout could not load. Try again from your account.'));};document.head.append(script);
   });
   await checkoutScript;
+  const isDark=typeof document!=='undefined'&&document.documentElement.dataset.theme==='dark';
   const instance=new (window as any).Razorpay({
     key:data.key,order_id:data.order,amount:data.amount,currency:data.currency,name:document.title.split('|').at(-1)?.trim()||'ZYNTEK',description:data.reference,
+    theme:{color:isDark?'#111111':'#4F46E5'},
     handler:async (res:Data)=>{
       setState('Verifying your payment…');
-      try {await post('checkout/verify',{order:res.razorpay_order_id,payment:res.razorpay_payment_id,signature:res.razorpay_signature});location.assign(data.reference.startsWith('ZB')?'/account/bookings?confirmation='+encodeURIComponent(data.reference):'/account/orders');}
-      catch(error) {setState((error as Error).message+' See your account for updates.');}
+      try {
+        await post('checkout/verify',{order:res.razorpay_order_id,payment:res.razorpay_payment_id,signature:res.razorpay_signature});
+        finishRedirect();
+      } catch(error) {
+        setState((error as Error).message+' See your account for updates.');
+      }
     },
     modal:{ondismiss:()=>setState('Checkout closed. You can retry from your account before the hold expires.')},
   });
-  instance.on('payment.failed',()=>setState('Payment did not go through. You can retry in checkout or from your account.'));
+  instance.on('payment.failed',(resp:Data)=>{
+    const reason=resp?.error?.description||resp?.error?.reason;
+    setState(reason?`Payment failed: ${reason} You can retry in checkout or from your account.`:'Payment did not go through. You can retry in checkout or from your account.');
+  });
   instance.open();
 }
 export function RetryPayment({reference}:{reference:string}) {
@@ -356,7 +431,7 @@ export function BookingStepper({step,onBack}:{step:number;onBack:(step:number)=>
     <ol>{bookingSteps.map((label,i)=><li key={label}><button type="button" disabled={i>=step||step>=5} aria-current={i===step?'step':undefined}
       onClick={()=>onBack(i)} title={label}><span>{i<step?<Check size={14}/>:i+1}</span><strong>{label}</strong></button></li>)}</ol></nav>;
 }
-export function BookingForm({facilities,slots,prefill,paymentReady,signedIn,documentsReady}:{facilities:Data[];slots:Data[];prefill:Data;paymentReady:boolean;signedIn:boolean;documentsReady:boolean}) {
+export function BookingForm({facilities,slots,prefill,paymentReady,sandboxAllowed=false,signedIn,documentsReady}:{facilities:Data[];slots:Data[];prefill:Data;paymentReady:boolean;sandboxAllowed?:boolean;signedIn:boolean;documentsReady:boolean}) {
   const [facility,setFacility]=useState(facilities.find(w=>w.key===prefill.facility)?.key??facilities[0]?.key??'');
   const selected=facilities.find(w=>w.key===facility);
   const [unit,setUnit]=useState(selected?.units.find((u:Data)=>u.key===prefill.unit)?.key??selected?.units[0]?.key??'');
@@ -420,7 +495,7 @@ export function BookingForm({facilities,slots,prefill,paymentReady,signedIn,docu
           <div className="booking-review-header"><span>{quote.facilityName} · {quote.unitTitle}</span><strong>{original?.quantity} units</strong></div>
           <p>Receiving: {quote.appointmentDate} at {quote.time} IST</p><QuoteSummary quote={quote}/>
           {step===4&&<div className="actions booking-step-actions"><button type="button" className="button secondary" onClick={()=>go(3)}><ArrowLeft size={16}/> Edit details</button>
-            {!signedIn?<a className="button" href={'/login?next='+encodeURIComponent(prefilledLink)}>Sign in to book</a>:<button type="button" className="button" disabled={!paymentReady||job.busy} onClick={()=>job.run(async()=>{
+            {!signedIn?<a className="button" href={'/login?next='+encodeURIComponent(prefilledLink)}>Sign in to book</a>:<button type="button" className="button" disabled={(!paymentReady&&!sandboxAllowed)||job.busy} onClick={()=>job.run(async()=>{
               const result=await post('checkout/booking',{...original,token:quote.token});
               setHold(result);go(5);await hostedCheckout(result,setState);
             })}>Accept terms and pay {money(quote.amount)}</button>}</div>}
@@ -431,7 +506,8 @@ export function BookingForm({facilities,slots,prefill,paymentReady,signedIn,docu
       <aside className="panel quote-panel booking-aside layer-stack"><span className="service-icon"><Warehouse size={22}/></span><h3>{selected?.title??'Receiving information'}</h3>
         <p>{selected?.restrictions||'Ask the warehouse team about accepted goods before booking.'}</p>{selected?.openingHours&&<p>Receiving hours: {selected.openingHours} IST</p>}
         {quote&&<p>Available at the time of quote: <strong>{quote.available} {quote.unitTitle}</strong></p>}
-        {!paymentReady&&<p className="notice">Online payments are awaiting configuration. You can still check availability and get a quote.</p>}
+        {!paymentReady&&!sandboxAllowed&&<p className="notice">Online payments are awaiting configuration. You can still check availability and get a quote.</p>}
+        {!paymentReady&&sandboxAllowed&&<p className="notice">Local Sandbox Mode active: checkout runs signed local verification until live Razorpay keys are configured.</p>}
         <a href="/contact?service=Warehouse%20storage" className="text-link">Request custom storage <ArrowRight size={15}/></a>
       </aside>
     </div>
@@ -456,9 +532,10 @@ export function CartAdd({product,variants=[],minimum=1,service=false,basePrice,d
       pushToast({title:'Added to cart',description:activeVariant?.title?`Variant: ${activeVariant.title}`:undefined,tone:'success',action:{label:'View Cart →',href:'/cart'}});
     }}>{added?<Check size={15}/>:<ShoppingBag size={15}/>} {added?'Added to cart':'Add to cart'}</button>{added&&<span aria-live="polite"><a className="text-link" href="/cart">View cart</a></span>}</div>;
 }
-export function Cart({products,checkout,paymentReady,signedIn}:{products:Data[];checkout:boolean;paymentReady:boolean;signedIn:boolean}) {
+export function Cart({products,checkout,paymentReady,sandboxAllowed=false,signedIn}:{products:Data[];checkout:boolean;paymentReady:boolean;sandboxAllowed?:boolean;signedIn:boolean}) {
   const [items,setItems]=useState<Item[]|null>(null),[quote,setQuote]=useState<Data|null>(null),[original,setOriginal]=useState<Data|null>(null),[state,setState]=useState(''),[hold,setHold]=useState<Data|null>(null);
   const job=useJob();
+  const canPay=paymentReady||sandboxAllowed;
   useEffect(()=>{setItems(getCart());track('cart_open');},[]);
   const update=(next:Item[],toastMsg?:string)=>{setItems(next);setQuote(null);localStorage.setItem('zyntekCart',JSON.stringify(next));window.dispatchEvent(new CustomEvent('zyntek-cart-updated'));if(toastMsg)pushToast({title:toastMsg});};
   if(!items) return <p className="empty" role="status">Loading cart…</p>;
@@ -471,8 +548,9 @@ export function Cart({products,checkout,paymentReady,signedIn}:{products:Data[];
     {checkout&&<AnimatedCard as="div" interactive={false} disableParallax className="cart-checkout-slot"><form className="panel form" onChange={()=>setQuote(null)} onSubmit={event=>{event.preventDefault();const data={...formData(event),items};void job.run(async()=>{setQuote(await post('quote/order',data));setOriginal(data);});}}>
       <h3>Delivery and payment</h3>{items.some(item=>!item.service)&&<label>Delivery address<textarea required name="address" rows={3}/></label>}<label>Coupon<input name="coupon"/></label>
       <button className="button secondary" disabled={job.busy}>Review current prices</button><Status job={job}/>{quote&&<QuoteSummary quote={quote} layered/>}
-      {!paymentReady&&<p className="notice">Online payments are awaiting configuration.</p>}
-      {quote&&(signedIn?<button type="button" className="button" disabled={!paymentReady||job.busy||!!hold} onClick={()=>job.run(async()=>{const result=await post('checkout/order',{...original,token:quote.token});setHold(result);await hostedCheckout(result,setState);})}>Pay {money(quote.amount)}</button>:<a className="button" href="/login?next=/checkout">Sign in to pay</a>)}
+      {!paymentReady&&!sandboxAllowed&&<p className="notice">Online payments are awaiting configuration.</p>}
+      {!paymentReady&&sandboxAllowed&&<p className="notice">Sandbox Test Mode: live Razorpay keys are not set in `.env`. Completing payment runs signed local verification.</p>}
+      {quote&&(signedIn?<button type="button" className="button" disabled={!canPay||job.busy||!!hold} onClick={()=>job.run(async()=>{const result=await post('checkout/order',{...original,token:quote.token});setHold(result);await hostedCheckout(result,setState);})}>Pay {money(quote.amount)} via Razorpay</button>:<a className="button" href="/login?next=/checkout">Sign in to pay</a>)}
       {hold&&<p className="notice">Stock hold expires at {new Date(hold.expiresAt).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})} IST.</p>}<p role="status">{state}</p>
     </form></AnimatedCard>}</AnimatedCardGrid>;
 }

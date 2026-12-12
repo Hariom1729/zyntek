@@ -241,7 +241,11 @@ export type CmsPostLike={
   visual?:{src:string;alt:string};
 };
 
-export function mergePlaybooksWithCms(cmsPosts:CmsPostLike[],fallbackVisual:{src:string;alt:string}):SellerPlaybook[] {
+export function mergePlaybooksWithCms(
+  cmsPosts:CmsPostLike[],
+  fallbackVisual:{src:string;alt:string},
+  customBuiltins?:readonly SellerPlaybook[],
+):SellerPlaybook[] {
   const seen=new Set<string>();
   const merged:SellerPlaybook[]=[];
 
@@ -273,7 +277,8 @@ export function mergePlaybooksWithCms(cmsPosts:CmsPostLike[],fallbackVisual:{src
     });
   }
 
-  for(const pb of BUILTIN_SELLER_PLAYBOOKS) {
+  const builtins=customBuiltins&&customBuiltins.length?customBuiltins:BUILTIN_SELLER_PLAYBOOKS;
+  for(const pb of builtins) {
     if(!seen.has(pb.slug)) {
       seen.add(pb.slug);
       merged.push(pb);

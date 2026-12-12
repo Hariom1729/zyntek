@@ -144,11 +144,15 @@ export const STOREFRONT_HUBS: readonly StorefrontHub[] = [
   },
 ];
 
-export function mergeNetworkHubs(facilities: FacilitySummary[] = []): StorefrontHub[] {
+export function mergeNetworkHubs(
+  facilities: FacilitySummary[] = [],
+  customHubs?: readonly StorefrontHub[],
+): StorefrontHub[] {
   const mappedFacilities = facilities.filter((f) => f.mapped !== false);
   const firstMapped = mappedFacilities[0] ?? facilities[0];
+  const baseHubs = customHubs && customHubs.length ? customHubs : STOREFRONT_HUBS;
 
-  return STOREFRONT_HUBS.map((hub) => {
+  return baseHubs.map((hub) => {
     const cityNeedle = hub.city.toLowerCase().split('/')[0].trim();
     const matched = facilities.find((f) => {
       const hay = `${f.key} ${f.title} ${f.address ?? ''}`.toLowerCase();
@@ -183,9 +187,13 @@ const METRO_PREFIXES = new Set([
   '11', '12', '20', '38', '40', '41', '50', '56', '60', '70', '83',
 ]);
 
-export function resolvePinCodeReach(rawPin: string, facilities: FacilitySummary[] = []): PinReachResult {
+export function resolvePinCodeReach(
+  rawPin: string,
+  facilities: FacilitySummary[] = [],
+  customHubs?: readonly StorefrontHub[],
+): PinReachResult {
   const pin = rawPin.replace(/\D/g, '').slice(0, 6);
-  const hubs = mergeNetworkHubs(facilities);
+  const hubs = mergeNetworkHubs(facilities, customHubs);
   const defaultHub = hubs[0];
 
   if (!/^[1-8]\d{5}$/.test(pin)) {
@@ -289,26 +297,54 @@ export type SavingsResult = {
   };
 };
 
-export function calculate3plSavings(input: SavingsInput): SavingsResult {
+export type SavingsModelOverrides = {
+  selfSqFtRateInr?: number;
+  selfFixedOverheadInr?: number;
+  selfStaffWageInr?: number;
+  selfSecurityInr?: number;
+  selfPackPerOrderInr?: number;
+  selfRtoWastePerOrderInr?: number;
+  selfPerPlatformOverheadInr?: number;
+  zyntekBayMonthlyInr?: number;
+  zyntekPickPackTierLowInr?: number;
+  zyntekPickPackTierMidInr?: number;
+  zyntekPickPackTierHighInr?: number;
+  zyntekReturnQcInr?: number;
+};
+
+export function calculate3plSavings(input: SavingsInput, overrides?: SavingsModelOverrides): SavingsResult {
   const monthlyOrders = Math.max(100, Math.min(50000, Math.round(input.monthlyOrders || 100)));
   const cartons = Math.max(10, Math.min(5000, Math.round(input.cartons || 10)));
   const returnRatePct = Math.max(2, Math.min(30, Number(input.returnRatePct || 2)));
   const platformsCount = Math.max(1, input.platforms.length);
 
+  const sqFtRate = overrides?.selfSqFtRateInr ?? 38;
+  const fixedOverhead = overrides?.selfFixedOverheadInr ?? 4500;
+  const staffWage = overrides?.selfStaffWageInr ?? 18500;
+  const securityCost = overrides?.selfSecurityInr ?? 3500;
+  const packPerOrder = overrides?.selfPackPerOrderInr ?? 22;
+  const rtoWaste = overrides?.selfRtoWastePerOrderInr ?? 34;
+  const perPlatformOverhead = overrides?.selfPerPlatformOverheadInr ?? 1200;
+  const bayMonthly = overrides?.zyntekBayMonthlyInr ?? 3400;
+  const pickHigh = overrides?.zyntekPickPackTierHighInr ?? 15;
+  const pickMid = overrides?.zyntekPickPackTierMidInr ?? 18;
+  const pickLow = overrides?.zyntekPickPackTierLowInr ?? 21;
+  const returnQc = overrides?.zyntekReturnQcInr ?? 16;
+
   // Private godown rent + minimum 2-shift staff + electricity + higher RTO damage/ops waste
   const sqFtEquivalent = Math.max(250, cartons * 6.5);
-  const selfGodownRent = Math.round(sqFtEquivalent * 38 + 4500);
+  const selfGodownRent = Math.round(sqFtEquivalent * sqFtRate + fixedOverhead);
   const staffCount = Math.max(1, Math.ceil(monthlyOrders / 950));
-  const selfStaffAndSecurity = Math.round(staffCount * 18500 + 3500);
+  const selfStaffAndSecurity = Math.round(staffCount * staffWage + securityCost);
   const returnedOrders = Math.round(monthlyOrders * (returnRatePct / 100));
-  const selfPackagingAndRtoWaste = Math.round(monthlyOrders * 22 + returnedOrders * 34 + platformsCount * 1200);
+  const selfPackagingAndRtoWaste = Math.round(monthlyOrders * packPerOrder + returnedOrders * rtoWaste + platformsCount * perPlatformOverhead);
   const selfManagedMonthlyInr = selfGodownRent + selfStaffAndSecurity + selfPackagingAndRtoWaste;
 
   // ZYNTEK pay-per-slot storage + volume-tiered fulfillment & structured QC returns
   const estimatedBays = Math.max(1, Math.ceil(cartons / 20));
-  const zyntekStorageSlots = Math.round(estimatedBays * 3400);
-  const unitPickPackFee = monthlyOrders >= 5000 ? 15 : monthlyOrders >= 1500 ? 18 : 21;
-  const zyntekOrderAndReturns = Math.round(monthlyOrders * unitPickPackFee + returnedOrders * 16);
+  const zyntekStorageSlots = Math.round(estimatedBays * bayMonthly);
+  const unitPickPackFee = monthlyOrders >= 5000 ? pickHigh : monthlyOrders >= 1500 ? pickMid : pickLow;
+  const zyntekOrderAndReturns = Math.round(monthlyOrders * unitPickPackFee + returnedOrders * returnQc);
   const zyntekMonthlyInr = zyntekStorageSlots + zyntekOrderAndReturns;
 
   const monthlySavingsInr = Math.max(2500, selfManagedMonthlyInr - zyntekMonthlyInr);
@@ -437,24 +473,34 @@ export type BundleEstimate = {
   lockBundleHref: string;
 };
 
+export type FulfillmentBundleOverrides = {
+  basePickFeeInr?: number;
+  gstRatePct?: number | null;
+  modules?: readonly FulfillmentModule[];
+};
+
 export function calculateFulfillmentBundle(
   selectedIds: readonly FulfillmentModuleId[],
-  monthlyOrders = 1000
+  monthlyOrders = 1000,
+  overrides?: FulfillmentBundleOverrides
 ): BundleEstimate {
   const safeOrders = Math.max(50, Math.min(50000, Math.round(monthlyOrders || 1000)));
   const selectedSet = new Set(selectedIds);
-  const selectedModules = FULFILLMENT_MODULES.filter((m) => selectedSet.has(m.id));
+  const catalog = overrides?.modules && overrides.modules.length > 0 ? overrides.modules : FULFILLMENT_MODULES;
+  const selectedModules = catalog.filter((m) => selectedSet.has(m.id));
 
-  // Base pick & pack starts at Rs 8 once at least 1 fulfillment module is selected
-  const basePickFee = selectedModules.length > 0 ? 8 : 0;
+  // Base pick & pack starts once at least 1 fulfillment module is selected
+  const basePickFee = selectedModules.length > 0 ? (overrides?.basePickFeeInr ?? 8) : 0;
   const modulePerOrder = selectedModules.reduce(
     (sum, mod) => sum + mod.ratePerUnitInr * mod.weightInOrderFee,
     0
   );
   const perOrderHandlingInr = Math.round((basePickFee + modulePerOrder) * 100) / 100;
   const estimatedMonthlyFeeInr = Math.round(perOrderHandlingInr * safeOrders);
-  const gstRatePct = 18;
-  const gstAmountInr = Math.round(estimatedMonthlyFeeInr * 0.18);
+  const gstRatePct = overrides?.gstRatePct !== null && overrides?.gstRatePct !== undefined
+    ? Math.max(0, Math.min(100, Number(overrides.gstRatePct)))
+    : 18;
+  const gstAmountInr = Math.round((estimatedMonthlyFeeInr * gstRatePct) / 100);
   const totalWithGstInr = estimatedMonthlyFeeInr + gstAmountInr;
 
   const recommendedStorageTier =
@@ -505,6 +551,7 @@ export type StorefrontCompareItem = {
   inStock?: boolean;
   imageSrc: string;
   imageAlt: string;
+  gallery?: { src: string; alt: string; caption?: string }[];
   specs: string;
   highlights: string[];
   checkout?: boolean;

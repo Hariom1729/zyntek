@@ -4,6 +4,7 @@ import {test} from 'node:test';
 import {handle} from '../lib/api';
 import {getWorkspaceCurrentCharges,recordInvoicePayment} from '../lib/billing-engine';
 import {db,save} from '../lib/db';
+import {getSiteConfig} from '../lib/site-config';
 import {dispatchWorkspaceNotification,retryFailedNotification} from '../lib/notifications';
 import {computeStorageCharge} from '../lib/saas-shared';
 import {asDate,indiaDate,iso} from '../lib/space-shared';
@@ -331,11 +332,15 @@ test('ZYNTEK Multi-Tenant SaaS End-to-End Journey & Acceptance Scenarios A-H',as
     assert.equal(occupiedCalc.storageSubtotalPaise,16000);
     assert.equal(occupiedCalc.balanceDuePaise,6000);
 
-    // Also verify against live DB workspace charges on Seller B (10 reserved, 8 occupied, 2 days @ ₹10/day, ₹100 prepaid)
+    // Also verify against live DB workspace charges on Seller B (10 reserved, 8 occupied, 2 days @ ₹10/day + dynamic SaaS GST, ₹100 prepaid)
+    const liveCfg=await getSiteConfig();
+    const expectedTaxPaise=Math.round(20000*liveCfg.tax.defaultSaasGstPct/100);
+    const expectedDuePaise=20000+expectedTaxPaise-10000;
     const liveCharges=await getWorkspaceCurrentCharges(wsBId);
     assert.equal(liveCharges.usagePaise,20000);
+    assert.equal(liveCharges.taxPaise,expectedTaxPaise);
     assert.equal(liveCharges.prepaidCreditPaise,10000);
-    assert.equal(liveCharges.balanceDuePaise,10000);
+    assert.equal(liveCharges.balanceDuePaise,expectedDuePaise);
   });
 
   // Scenario E: Idempotent invoice generation & Razorpay webhook payment replay
@@ -351,7 +356,9 @@ test('ZYNTEK Multi-Tenant SaaS End-to-End Journey & Acceptance Scenarios A-H',as
     const allInvs=await db.workspaceInvoice.findMany({where:{workspaceId:wsAId,periodKey:i1.periodKey}});
     assert.equal(allInvs.length,1);
 
-    // Test webhook payment idempotency on Seller B's ₹100 balance due invoice
+    // Test webhook payment idempotency on Seller B's balance due invoice (incl. dynamic SaaS GST)
+    const invBBefore=await db.workspaceInvoice.findUnique({where:{id:invoiceBId}});
+    const dueAmountPaise=invBBefore!.balanceDuePaise;
     const payId=`pay_test_${tag}`;
     const secret=process.env.RAZORPAY_WEBHOOK_SECRET||randomBytes(16).toString('hex');
     process.env.RAZORPAY_WEBHOOK_SECRET=secret;
@@ -361,7 +368,7 @@ test('ZYNTEK Multi-Tenant SaaS End-to-End Journey & Acceptance Scenarios A-H',as
         payment:{
           entity:{
             id:payId,
-            amount:10000,
+            amount:dueAmountPaise,
             currency:'INR',
             status:'captured',
             method:'upi',
@@ -380,11 +387,11 @@ test('ZYNTEK Multi-Tenant SaaS End-to-End Journey & Acceptance Scenarios A-H',as
     const paymentRows=await db.invoicePaymentRecord.findMany({where:{providerPaymentId:payId}});
     assert.equal(paymentRows.length,1);
     const updatedInv=await db.workspaceInvoice.findUnique({where:{id:invoiceBId}});
-    assert.equal(updatedInv?.paidPaise,10000);
+    assert.equal(updatedInv?.paidPaise,dueAmountPaise);
     assert.equal(updatedInv?.balanceDuePaise,0);
 
     // Direct call replay also preserves single record
-    const rDirect=await recordInvoicePayment({invoiceId:invoiceBId,providerPaymentId:payId,amountPaise:10000,method:'upi'});
+    const rDirect=await recordInvoicePayment({invoiceId:invoiceBId,providerPaymentId:payId,amountPaise:dueAmountPaise,method:'upi'});
     assert.equal(rDirect.idempotentReplay,true);
   });
 
@@ -486,7 +493,7 @@ test('ZYNTEK Multi-Tenant SaaS End-to-End Journey & Acceptance Scenarios A-H',as
         title:'Test outage notification',
         message:'Testing resilient notification logging.',
         actionHref:'/seller/warehouses',
-        emailRecipient:sellerA.email,
+        emailRecipient:sellerA.email??undefined,
       });
       const failedEmail=deliveries.find(d=>d.channel==='EMAIL');
       assert.ok(failedEmail);

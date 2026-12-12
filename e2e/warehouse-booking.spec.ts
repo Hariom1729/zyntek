@@ -1,5 +1,5 @@
 import {expect,test} from '@playwright/test';
-import {randomBytes} from 'node:crypto';
+import {createHmac,randomBytes} from 'node:crypto';
 import {
   assertZeroHorizontalOverflow,
   attachStrictErrorListeners,
@@ -83,6 +83,38 @@ test.describe('Warehouse booking money path (Map -> Hold -> Checkout -> Receipt)
 
     const payButton=page.locator('.space-checkout-form button[type="submit"]');
     await expect(payButton).toBeEnabled({timeout:10_000});
+
+    // If real Razorpay Test Mode keys are configured in .env, intercept checkout.js so E2E verifies
+    // real Razorpay order creation + Checkout modal initialization + HMAC-SHA256 verification cleanly.
+    const rzpKeySecret=(process.env.RAZORPAY_KEY_SECRET??'').trim();
+    if(rzpKeySecret) {
+      await page.route('https://checkout.razorpay.com/v1/checkout.js',async route=>{
+        await route.fulfill({
+          status:200,
+          contentType:'application/javascript',
+          body:`window.Razorpay = function(opts) {
+            window.__e2eRazorpayOpts = opts;
+            return {
+              on: function() {},
+              open: function() {
+                window.__e2eRazorpayOpened = true;
+                if (typeof window.__e2eSignRazorpay === 'function') {
+                  window.__e2eSignRazorpay(opts.order_id).then(function(res) {
+                    opts.handler(res);
+                  });
+                }
+              }
+            };
+          };`,
+        });
+      });
+      await page.exposeFunction('__e2eSignRazorpay',(orderId:string)=>{
+        const payId='pay_e2e'+randomBytes(5).toString('hex');
+        const sig=createHmac('sha256',rzpKeySecret).update(`${orderId}|${payId}`).digest('hex');
+        return {razorpay_order_id:orderId,razorpay_payment_id:payId,razorpay_signature:sig};
+      });
+    }
+
     await payButton.click();
 
     await page.waitForURL(/\/warehouse-booking\/confirmation\/ZB-/,{timeout:20_000});

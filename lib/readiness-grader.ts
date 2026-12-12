@@ -6,7 +6,7 @@ export const GRADER_MARKETPLACES=[
   'JioMart',
 ] as const;
 
-export type GraderMarketplace=typeof GRADER_MARKETPLACES[number];
+export type GraderMarketplace=string;
 
 export type GraderPillarId=
   |'listingQuality'
@@ -24,7 +24,7 @@ export type GraderPillarOutput={
   id:GraderPillarId;
   label:string;
   score:number;
-  maxScore:20;
+  maxScore:number;
   level:1|2|3|4|5;
   actionTitle:string;
   actionDetail:string;
@@ -39,6 +39,24 @@ export type GraderResult={
   tierSummary:string;
   pillars:GraderPillarOutput[];
   topFixes:GraderPillarOutput[];
+};
+
+export type GraderCustomConfig={
+  marketplaces?:readonly string[];
+  pillars?:readonly {
+    id:GraderPillarId;
+    label:string;
+    question:string;
+    lowHint:string;
+    highHint:string;
+    weight:number;
+    actionTitle:string;
+    actionDetailTemplate:string;
+    serviceHref:string;
+  }[];
+  tierThresholds?:{leaderMin:number;scalingMin:number};
+  tierSummaries?:{leader:string;scaling:string;foundation:string};
+  levelLabels?:readonly string[];
 };
 
 type PillarMeta={
@@ -112,39 +130,69 @@ function clampLevel(val:number):1|2|3|4|5 {
   return n as 1|2|3|4|5;
 }
 
-export function evaluateMarketplaceReadiness(inputs:GraderInputs):GraderResult {
-  const marketplaces:GraderMarketplace[]=inputs.marketplaces.length?[...inputs.marketplaces]:['Amazon'];
-  const pillars:GraderPillarOutput[]=GRADER_PILLAR_META.map(meta=>{
-    const level=clampLevel(inputs.scores[meta.id]??3);
-    const score=level*4; // 5 pillars × 20 max = 100
-    return {
-      id:meta.id,
-      label:meta.label,
-      score,
-      maxScore:20,
-      level,
-      actionTitle:meta.actionTitle,
-      actionDetail:meta.detailBuilder(marketplaces),
-      serviceHref:meta.serviceHref,
-    };
-  });
+export function evaluateMarketplaceReadiness(
+  inputs:GraderInputs,
+  config?:GraderCustomConfig,
+):GraderResult {
+  const defaultMp=config?.marketplaces?.[0]??'Amazon';
+  const marketplaces:GraderMarketplace[]=inputs.marketplaces.length?[...inputs.marketplaces]:[defaultMp];
+  const mpLabel=marketplaces.length?marketplaces.join(', '):'active channels';
 
-  const totalScore=pillars.reduce((sum,p)=>sum+p.score,0);
-  const tier:GraderTier=totalScore>=80
+  const customPillars=config?.pillars&&config.pillars.length===5?config.pillars:null;
+  const totalWeight=customPillars
+    ?customPillars.reduce((sum,p)=>sum+Math.max(1,Number(p.weight)||0),0)
+    :100;
+
+  const pillars:GraderPillarOutput[]=customPillars
+    ?customPillars.map(meta=>{
+      const level=clampLevel(inputs.scores[meta.id]??3);
+      const maxScore=Math.round((Math.max(1,Number(meta.weight)||20)/totalWeight)*100);
+      const score=Math.round((level/5)*maxScore);
+      const detail=meta.actionDetailTemplate.replaceAll('{{marketplaces}}',mpLabel);
+      return {
+        id:meta.id,
+        label:meta.label,
+        score,
+        maxScore,
+        level,
+        actionTitle:meta.actionTitle,
+        actionDetail:detail,
+        serviceHref:meta.serviceHref,
+      };
+    })
+    :GRADER_PILLAR_META.map(meta=>{
+      const level=clampLevel(inputs.scores[meta.id]??3);
+      const score=level*4; // 5 pillars × 20 max = 100
+      return {
+        id:meta.id,
+        label:meta.label,
+        score,
+        maxScore:20,
+        level,
+        actionTitle:meta.actionTitle,
+        actionDetail:meta.detailBuilder(marketplaces),
+        serviceHref:meta.serviceHref,
+      };
+    });
+
+  const totalScore=Math.min(100,pillars.reduce((sum,p)=>sum+p.score,0));
+  const leaderMin=config?.tierThresholds?.leaderMin??80;
+  const scalingMin=config?.tierThresholds?.scalingMin??52;
+  const tier:GraderTier=totalScore>=leaderMin
     ?'Marketplace Leader'
-    :totalScore>=52
+    :totalScore>=scalingMin
       ?'Scaling'
       :'Foundation';
 
   const tierSummary=tier==='Marketplace Leader'
-    ?'Your seller operations are well structured for multi-hub scale and high-volume festive events.'
+    ?(config?.tierSummaries?.leader??'Your seller operations are well structured for multi-hub scale and high-volume festive events.')
     :tier==='Scaling'
-      ?'Strong commercial traction with clear operational wins available in SLA reliability, return QC, and regional stock.'
-      :'Critical foundational gaps in listing conversion, SLA handling, and stock placement are costing buy-box share.';
+      ?(config?.tierSummaries?.scaling??'Strong commercial traction with clear operational wins available in SLA reliability, return QC, and regional stock.')
+      :(config?.tierSummaries?.foundation??'Critical foundational gaps in listing conversion, SLA handling, and stock placement are costing buy-box share.');
 
-  // Top 3 lowest-scoring pillars prioritized first
+  // Top 3 lowest-scoring pillars prioritized first (by fill ratio when weights differ)
   const topFixes=[...pillars]
-    .sort((a,b)=>a.score-b.score)
+    .sort((a,b)=>(a.score/Math.max(1,a.maxScore))-(b.score/Math.max(1,b.maxScore))||(a.score-b.score))
     .slice(0,3);
 
   return {

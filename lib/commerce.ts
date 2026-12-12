@@ -1,8 +1,11 @@
 import {acceptMappedCapture,failMappedPayment,onMappedRefund,ownedSpaceHold,prepareSpacePayment} from './warehouse-spaces';
+import {buildFrozenInvoiceSnapshot} from './invoice-snapshot';
 import {notifyBookingConfirmed,notifyOrderConfirmed} from './notifications';
 import {syncOrderRecord,syncPaymentTransactionRecord,syncWarehouseBookingRecord,writeAuditLog} from './normalized-commerce';
 import {assertRazorpayHmac,createRazorpayOrderApi,getRazorpayConfig,razorpayApiRequest,signLocalSandboxPayment,verifyLocalSandboxPayment} from './razorpay-server';
 import {revalidateStorefront} from './revalidate';
+import {getSiteConfig} from './site-config';
+import {computeOrderShippingPaise,resolveEffectiveDepositPercent,resolveEffectiveGstPct,resolveItemShippingPaise} from './site-config-shared';
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {db,get,list,save,transaction,active,type Store,type Row,type RecordData} from './db';
@@ -83,8 +86,8 @@ export function legacyReceiving(facility:Row,slot:Row,start:string,end:string,ro
     facility.dailyArrivals&&arrivals.filter(row=>row.appointmentDate===slot.date).length>=facility.dailyArrivals?'full':'available';
 }
 export async function quoteBooking(client:Store,input:BookingInput,exclude?:string, quoteOnly=false) {
-  const [warehouse,slot,rows]=await Promise.all([
-    get('warehouse',input.facility,client),get('slot',input.slot,client),list('booking',client),
+  const [warehouse,slot,rows,siteConfig]=await Promise.all([
+    get('warehouse',input.facility,client),get('slot',input.slot,client),list('booking',client),getSiteConfig(client),
   ]);
   if(!quoteOnly&&(await client.warehouseLayout.findUnique({where:{warehouse:input.facility},select:{version:true}}))?.version)throw new Problem('Choose positions on this warehouse’s floor map.',409);
   const unit=warehouse?.units?.find((item:RecordData)=>item.key===input.unit);
@@ -110,10 +113,13 @@ export async function quoteBooking(client:Store,input:BookingInput,exclude?:stri
     {label:'Handling',amount:paise(warehouse.handling)+paise(warehouse.inboundRate)*(input.inboundQuantity||0)+paise(warehouse.skuRate)*(input.skuCount||0)},...addons];
   const subtotal=lines.reduce((sum,line)=>sum+line.amount,0);
   const discount=await couponDiscount(client,input.coupon,subtotal,'booking');
-  const tax=percentage(subtotal-discount,warehouse.tax||0),total=subtotal-discount+tax;
-  const amount=input.deposit&&warehouse.depositPercent ? percentage(total,warehouse.depositPercent):total;
-  if(!Number.isSafeInteger(amount)||amount<100) throw new Problem('Online checkout requires a valid quote of at least ₹1.');
-  return {lines,subtotal,discount,tax,total,amount,available,rate,days,unitTitle:unit.title,facilityName:warehouse.title,
+  const effectiveTaxRatePct=resolveEffectiveGstPct(warehouse.tax,'warehouse',siteConfig);
+  const tax=percentage(subtotal-discount,effectiveTaxRatePct),total=subtotal-discount+tax;
+  const effectiveDepositPercent=resolveEffectiveDepositPercent(warehouse.depositPercent,siteConfig);
+  const amount=input.deposit&&effectiveDepositPercent<100 ? percentage(total,effectiveDepositPercent):total;
+  const minPaise=Math.max(100,Math.round(siteConfig.commerce.minCheckoutAmountInr*100));
+  if(!Number.isSafeInteger(amount)||amount<minPaise) throw new Problem(`Online checkout requires a valid quote of at least ₹${siteConfig.commerce.minCheckoutAmountInr}.`);
+  return {lines:lines.map(l=>({...l,tax:effectiveTaxRatePct})),subtotal,discount,tax,effectiveTaxRatePct,effectiveTaxRateBps:Math.round(effectiveTaxRatePct*100),sacCode:siteConfig.tax.defaultWarehouseSacCode,total,amount,depositBalance:total-amount,available,rate,days,unitTitle:unit.title,facilityName:warehouse.title,
     appointmentDate:slot!.date,time:slot!.time,terms:warehouse.terms,restrictions:warehouse.restrictions};
 }
 export function availableProductStock(product:Row,variant:{key:string;stock?:number}|undefined,orders:Row[],exclude?:string,now=Date.now()) {
@@ -125,7 +131,7 @@ export function availableProductStock(product:Row,variant:{key:string;stock?:num
   return Math.max(0,stock-held);
 }
 export async function quoteCart(client:Store,input:CartInput,exclude?:string) {
-  const [products,orders,services]=await Promise.all([list('product',client),list('order',client),list('service',client)]);
+  const [products,orders,services,siteConfig]=await Promise.all([list('product',client),list('order',client),list('service',client),getSiteConfig(client)]);
   const request=new Map<string,CartInput['items'][number]>();
   for(const item of input.items) {
     const id=(item.service?'service:':'product:')+item.product+':'+(item.variant??'');
@@ -137,7 +143,8 @@ export async function quoteCart(client:Store,input:CartInput,exclude?:string) {
       const service=services.find(row=>row.key===item.product&&active(row)&&row.checkout&&row.priceType==='fixed');
       if(!service||item.variant||item.quantity!==1) throw new Problem('A service is unavailable or requires a custom quote.',409);
       const unitPrice=paise(service.price);
-      return {...item,title:service.title,sku:service.key,unitPrice,amount:unitPrice,shipping:0,tax:service.tax||0};
+      const taxRate=resolveEffectiveGstPct(service.tax,'service',siteConfig);
+      return {...item,title:service.title,sku:service.key,unitPrice,amount:unitPrice,shipping:0,tax:taxRate};
     }
     const product=products.find(row=>row.key===item.product&&active(row)&&row.checkout&&row.priceType!=='quote');
     if(!product) throw new Problem('A product is no longer available for checkout.',409);
@@ -145,26 +152,47 @@ export async function quoteCart(client:Store,input:CartInput,exclude?:string) {
     if(product.variants?.length&&!variant) throw new Problem('Select a product variant.');
     if(item.quantity>(availableProductStock(product,variant,orders,exclude)??0)||item.quantity<(product.minimum||1)) throw new Problem('The requested quantity is unavailable or below the minimum order.',409);
     const unitPrice=paise(variant?.price??currentRate(product));
-    const tax=product.tax||0, shipping=paise(product.shipping);
-    return {...item,title:product.title,sku:variant?.sku??product.sku,unitPrice,amount:unitPrice*item.quantity,shipping,tax};
+    const taxRate=resolveEffectiveGstPct(product.tax,'product',siteConfig);
+    const shipping=resolveItemShippingPaise(product.shipping,false,siteConfig);
+    return {...item,title:product.title,sku:variant?.sku??product.sku,unitPrice,amount:unitPrice*item.quantity,shipping,tax:taxRate};
   });
   const subtotal=items.reduce((sum,item)=>sum+item.amount,0);
   const discount=await couponDiscount(client,input.coupon,subtotal,'order');
+  const shippingCalc=computeOrderShippingPaise(items.map(i=>i.shipping),Math.max(0,subtotal-discount),siteConfig);
+  const itemsWithShipping=items.map((item,idx)=>({...item,shipping:shippingCalc.perItemShippingPaise[idx]}));
   let allocated=0;
-  const tax=items.reduce((sum,item,index)=>{
-    const share=index===items.length-1?discount-allocated:Math.floor(discount*item.amount/Math.max(1,subtotal));
+  const tax=itemsWithShipping.reduce((sum,item,index)=>{
+    const share=index===itemsWithShipping.length-1?discount-allocated:Math.floor(discount*item.amount/Math.max(1,subtotal));
     allocated+=share;
     return sum+percentage(item.amount-share+item.shipping,item.tax);
   },0);
-  const shipping=items.reduce((sum,item)=>sum+item.shipping,0);
+  const shipping=shippingCalc.shippingPaise;
   const amount=subtotal-discount+tax+shipping;
-  if(!Number.isSafeInteger(amount)||amount<100) throw new Problem('Online checkout requires a valid quote of at least ₹1.');
-  return {items,subtotal,discount,tax,shipping,total:amount,amount,lines:items.map(item=>({label:item.title+' × '+item.quantity,amount:item.amount}))};
+  const minPaise=Math.max(100,Math.round(siteConfig.commerce.minCheckoutAmountInr*100));
+  if(!Number.isSafeInteger(amount)||amount<minPaise) throw new Problem(`Online checkout requires a valid quote of at least ₹${siteConfig.commerce.minCheckoutAmountInr}.`);
+  const taxableBase=Math.max(0,subtotal-discount+shipping);
+  const effectiveTaxRatePct=itemsWithShipping.length>0&&itemsWithShipping.every(i=>i.tax===itemsWithShipping[0].tax)
+    ?itemsWithShipping[0].tax
+    :taxableBase>0?Number(((tax/taxableBase)*100).toFixed(2)):0;
+  return {
+    items:itemsWithShipping,
+    subtotal,
+    discount,
+    tax,
+    effectiveTaxRatePct,
+    effectiveTaxRateBps:Math.round(effectiveTaxRatePct*100),
+    shipping,
+    freeShippingApplied:shippingCalc.freeShippingApplied,
+    total:amount,
+    amount,
+    lines:itemsWithShipping.map(item=>({label:item.title+' × '+item.quantity,amount:item.amount,tax:item.tax})),
+  };
 }
 export const quoteToken=(quote:RecordData)=>JSON.stringify([quote.lines,quote.tax,quote.discount,quote.shipping??0,quote.amount]);
 const razor=razorpayApiRequest;
 export async function openCheckout(kind:'booking'|'order',owner:string,input:BookingInput|CartInput,displayed:string) {
-  if(!paymentMode().ready) throw new Problem('Online payment is awaiting Razorpay configuration.',503);
+  const cfg=getRazorpayConfig();
+  if(!cfg.ready&&!cfg.sandboxAllowed) throw new Problem('Online payment is awaiting Razorpay configuration.',503);
   const record=await transaction(async client=>{
     if(kind==='booking') {
       const documentKey=(input as BookingInput).documentKey;
@@ -181,18 +209,22 @@ export async function openCheckout(kind:'booking'|'order',owner:string,input:Boo
     return saved;
   });
   try {
-    const provider=await razor('orders',{amount:record.amount,currency:'INR',receipt:record.key});
+    const provider=await createRazorpayOrderApi({
+      amountPaise:record.amount,
+      receipt:record.key,
+      notes:{reference:record.key,type:kind==='booking'?'warehouse_booking':'product_order'},
+    });
     const updated=await transaction(async client=>{
       const latest=(await get(kind,record.key,client))!;
-      await save(client,'provider-order',provider.id,{targetKind:kind,reference:record.key},owner);
-      const next=await save(client,kind,record.key,{...latest,providerOrder:provider.id},owner);
+      await save(client,'provider-order',provider.id,{targetKind:kind,reference:record.key,sandbox:provider.sandbox},owner);
+      const next=await save(client,kind,record.key,{...latest,providerOrder:provider.id,razorpayOrderId:provider.id,sandbox:provider.sandbox},owner);
       await syncPaymentTransactionRecord(client,{
         idempotencyKey:`rzp-order:${provider.id}`,
         type:kind==='booking'?'WAREHOUSE_BOOKING':'PRODUCT_ORDER',
         orderNumber:kind==='order'?record.key:null,
         bookingKey:kind==='booking'?record.key:null,
         userId:owner,
-        provider:'RAZORPAY',
+        provider:provider.sandbox?'SANDBOX_DEV':'RAZORPAY',
         razorpayOrderId:provider.id,
         amountPaise:record.amount,
         status:'CREATED',
@@ -200,7 +232,9 @@ export async function openCheckout(kind:'booking'|'order',owner:string,input:Boo
       return next;
     });
     void trackUserEventServer(owner,'payment_started',{reference:record.key,amount:record.amount,order:provider.id});
-    return checkoutPayload(updated);
+    const base=checkoutPayload(updated);
+    const spid='pay_sandbox_'+provider.id.slice(-10);
+    return provider.sandbox?{...base,sandboxPaymentId:spid,sandboxSignature:signLocalSandboxPayment(provider.id,spid)}:base;
   } catch(error) {
     await transaction(async client=>{
       const latest=(await get(kind,record.key,client))!;
@@ -368,12 +402,32 @@ export async function verifyWarehouseRazorpayPayment(owner:string,raw:unknown) {
 export async function verifyCheckout(owner:string,order:string,payment:string,signature:string) {
   const link=await get('provider-order',order);
   if(!link||link.ownerId!==owner) throw new Problem('Payment order not found.',404);
+  const kind=link.targetKind==='booking'?'booking':'order';
+  const record=await get(kind,link.reference);
+  if(!record) throw new Problem('Payment record not found.',404);
+  if(record.sandbox===true&&getRazorpayConfig().sandboxAllowed) {
+    if(!verifyLocalSandboxPayment(order,payment,signature)) {
+      throw new Problem('Invalid sandbox payment signature.',400);
+    }
+    if(record.mapped)return {status:record.status,reference:record.key};
+    return confirmPayment({
+      id:payment,
+      order_id:order,
+      amount:record.amount,
+      currency:'INR',
+      status:'captured',
+      method:'sandbox',
+    },'verify:'+payment);
+  }
   assertSignature(order+'|'+payment,signature,process.env.RAZORPAY_KEY_SECRET);
-  const record=link.targetKind==='booking'?await get('booking',link.reference):null;
-  if(record?.mapped)return {status:record.status,reference:record.key};
-  const remote=await razor('payments/'+encodeURIComponent(payment));
-  if(remote.order_id!==order||remote.status!=='captured') throw new Problem('Payment is awaiting capture. Check your account shortly.',409);
-  return confirmPayment(remote);
+  if(record.mapped)return {status:record.status,reference:record.key};
+  let remote=await razor('payments/'+encodeURIComponent(payment));
+  if(remote.order_id!==order) throw new Problem('Payment does not belong to this order.',400);
+  if(remote.status==='authorized'&&remote.amount===record.amount) {
+    remote=await razor('payments/'+encodeURIComponent(payment)+'/capture',{amount:record.amount,currency:'INR'});
+  }
+  if(remote.status!=='captured') throw new Problem('Payment is awaiting capture. Check your account shortly.',409);
+  return confirmPayment(remote,'verify:'+payment);
 }
 export async function confirmPayment(payment:RecordData,eventId?:string) {
   const outcome=await transaction(async client=>{
@@ -414,12 +468,19 @@ export async function confirmPayment(payment:RecordData,eventId?:string) {
         receivingAddress:status==='confirmed'?facility?.address:undefined,
         arrival:status==='confirmed'?facility?.arrival:undefined,history:[...(record.history??[]),{type:status==='resolution'?'Payment needs review':'Payment confirmed',at,note:payment.id}]},record.ownerId);
     }
-    if(kind==='order')await syncOrderRecord(client,latestRecord);
-    else await syncWarehouseBookingRecord(client,latestRecord);
-    const seller=await get('settings','website',client);
-    const invoice={number:record.mapped?receipt.replace('ZR-','ZI-'):undefined,lines:record.lines,subtotal:record.subtotal,discount:record.discount,tax:record.tax,shipping:record.shipping,
-      deposit:record.deposit,total:record.total,facilityName:record.facilityName,positionCodes:record.positionCodes,start:record.start,end:record.end,razorpayPaymentId:payment.id,
-      merchant:seller?.brand,merchantAddress:seller?.address,merchantGST:seller?.gst,customer:record.company,customerGST:record.gst};
+    const [seller,siteConfig]=await Promise.all([get('settings','website',client),getSiteConfig(client)]);
+    const invoice=buildFrozenInvoiceSnapshot({
+      kind:kind==='booking'?'booking':'order',
+      record:latestRecord,
+      receiptNumber:receipt,
+      issuedAt:at,
+      paidPaise:Number(payment.amount),
+      razorpayPaymentId:String(payment.id),
+      siteConfig,
+      sellerWebsite:seller,
+    });
+    if(kind==='order')await syncOrderRecord(client,latestRecord,invoice);
+    else await syncWarehouseBookingRecord(client,latestRecord,invoice);
     const entry=await save(client,'payment',payment.id,{reference,receipt,eventId,workspaceId:record.workspaceId,razorpayPaymentId:payment.id,razorpayOrderId:payment.order_id,method:payment.method??'razorpay',amount:payment.amount,status:'captured',currency:'INR',paidAt:at,
       invoice,refunded:0},record.ownerId);
     const isWebhookEvent=Boolean(eventId&&!eventId.startsWith('verify:'));

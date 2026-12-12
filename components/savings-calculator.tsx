@@ -9,6 +9,7 @@ import {
   calculate3plSavings,
   STOREFRONT_PLATFORMS,
   type PlatformId,
+  type SavingsModelOverrides,
 } from '@/lib/storefront-tools';
 import {AnimatedCard,AnimatedCardGrid} from './animated-card';
 import {MagneticButton,MaskedHeadline,RollingNumber,ScrollScaleFrame} from './motion-primitives';
@@ -17,7 +18,7 @@ function inr(value:number) {
   return new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(value);
 }
 
-export function SavingsCalculator({compact=false}:{compact?:boolean}) {
+export function SavingsCalculator({compact=false,rates}:{compact?:boolean;rates?:SavingsModelOverrides}) {
   const [platforms,setPlatforms]=useState<PlatformId[]>(['Amazon','Flipkart']);
   const [monthlyOrders,setMonthlyOrders]=useState(1800);
   const [cartons,setCartons]=useState(140);
@@ -26,8 +27,8 @@ export function SavingsCalculator({compact=false}:{compact?:boolean}) {
   const headingId=useId();
 
   const result=useMemo(
-    ()=>calculate3plSavings({platforms,monthlyOrders,cartons,returnRatePct}),
-    [platforms,monthlyOrders,cartons,returnRatePct]
+    ()=>calculate3plSavings({platforms,monthlyOrders,cartons,returnRatePct},rates),
+    [platforms,monthlyOrders,cartons,returnRatePct,rates]
   );
 
   const quoteHref=useMemo(

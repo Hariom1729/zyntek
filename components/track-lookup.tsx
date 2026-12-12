@@ -16,11 +16,21 @@ import {
 } from 'lucide-react';
 import {AnimatedCard} from './animated-card';
 import {T,useStorefrontLocale} from './locale-context';
+import {WhatsAppButton} from './whatsapp-button';
+import {buildOrderOrBookingWhatsAppMessage} from '@/lib/whatsapp-shared';
 import type {PublicTrackResult} from '@/lib/public-track';
 
 const formatInr=(amount:number)=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(amount);
 
-export function TrackLookup({initialRef=''}:{initialRef?:string}) {
+export function TrackLookup({
+  initialRef='',
+  whatsappPhone,
+  whatsappEnabled=true,
+}:{
+  initialRef?:string;
+  whatsappPhone?:string;
+  whatsappEnabled?:boolean;
+}) {
   const [referenceId,setReferenceId]=useState(initialRef);
   const [verificationHint,setVerificationHint]=useState('');
   const [busy,setBusy]=useState(false);
@@ -196,13 +206,24 @@ export function TrackLookup({initialRef=''}:{initialRef?:string}) {
               ))}
             </ol>
 
-            {result.receiptDownloadUrl&&(
-              <div className="actions">
+            <div className="actions">
+              {result.receiptDownloadUrl&&(
                 <a className="button" href={result.receiptDownloadUrl}>
                   <Download size={16} aria-hidden="true"/> Download Confirmation PDF
                 </a>
-              </div>
-            )}
+              )}
+              <WhatsAppButton
+                phone={whatsappPhone}
+                enabled={whatsappEnabled}
+                message={buildOrderOrBookingWhatsAppMessage({
+                  reference:result.reference,
+                  kind:result.type==='booking'?'booking':'order',
+                  facilityOrSummary:result.facilityName||undefined,
+                })}
+                label="WhatsApp Support"
+                variant="secondary"
+              />
+            </div>
           </motion.div>
         )}
       </AnimatedCard>

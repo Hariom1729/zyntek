@@ -84,7 +84,8 @@ function StepIcon({icon}:{icon:WalkthroughStep['icon']}) {
   return <Truck size={18}/>;
 }
 
-export function FulfillmentWalkthrough() {
+export function FulfillmentWalkthrough({steps}:{steps?:readonly WalkthroughStep[]}={}) {
+  const activeSteps=steps&&steps.length?steps:WALKTHROUGH_STEPS;
   const [activeIdx,setActiveIdx]=useState(0);
   const reduce=useReducedMotion();
   const refs=useRef<Array<HTMLButtonElement|null>>([]);
@@ -103,7 +104,8 @@ export function FulfillmentWalkthrough() {
     return()=>observer.disconnect();
   },[reduce]);
 
-  const current=WALKTHROUGH_STEPS[activeIdx]??WALKTHROUGH_STEPS[0];
+  const current=activeSteps[activeIdx]??activeSteps[0];
+  const stepTotal=String(activeSteps.length).padStart(2,'0');
 
   return <section className="shell section walkthrough-band" id="how-it-works" aria-labelledby="walkthrough-title">
     <RevealSection className="section-head">
@@ -116,7 +118,7 @@ export function FulfillmentWalkthrough() {
 
     <div className="walkthrough-layout">
       <AnimatedCardGrid className="walkthrough-steps" disableParallax role="tablist" aria-label="Fulfillment stages">
-        {WALKTHROUGH_STEPS.map((step,idx)=>{
+        {activeSteps.map((step,idx)=>{
           const active=idx===activeIdx;
           return <AnimatedCard key={step.id} as="div" interactive={false} disableParallax className="walkthrough-step-slot">
             <button ref={el=>{refs.current[idx]=el;}}
@@ -148,7 +150,7 @@ export function FulfillmentWalkthrough() {
                 className="walkthrough-visual-wrap"
                 aspectRatio="16 / 10"
                 immediate
-                overlay={<span className="walkthrough-stage-badge"><PackageCheck size={14} aria-hidden="true"/> Step {current.num} / 05</span>}
+                overlay={<span className="walkthrough-stage-badge"><PackageCheck size={14} aria-hidden="true"/> Step {current.num} / {stepTotal}</span>}
               >
                 <img src={current.image} alt={current.alt}/>
               </CurtainImage>

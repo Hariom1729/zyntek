@@ -6,6 +6,7 @@ import {motion,useReducedMotion} from 'framer-motion';
 import {ArrowRight,Check,CheckCircle2,Layers3,Loader2,Mail,ShieldCheck,X,Zap} from 'lucide-react';
 import {crmServices,isPopupAllowedOnPath,isPopupExcludedPath,popupFieldsSchema,popupFieldLabels,type CrmActivityEvent,type PopupField,type PopupSettings} from '@/lib/crm-shared';
 import type {EnquiryChallenge} from '@/lib/crm-challenge';
+import {pushToast} from './toast-provider';
 
 type PublicPopupConfig={
   settings:Pick<PopupSettings,'enabled'|'delaySeconds'|'title'|'description'|'successMessage'|'enabledFields'|'requiredFields'|'displayPages'>;
@@ -160,7 +161,7 @@ export function CustomerLeadPopup({signedIn,brand,logo,email,suppressed=false}:{
     const delayMs=Math.min(3500,Math.max(1500,(settings.delaySeconds||3)*1000));
     const timer=window.setTimeout(()=>{
       if(openedDuringVisit||storedSubmission())return;
-      if(document.querySelector('.assistant-panel'))return;
+      if(document.querySelector('.assistant-panel')||document.documentElement.dataset.authModalOpen==='1'||document.querySelector('[role="dialog"]'))return;
       openedDuringVisit=true;
       setOpen(true);
       trackCrmActivity('popup_opened',{path:pathname,source:'automatic'});
@@ -267,8 +268,10 @@ export function CustomerLeadPopup({signedIn,brand,logo,email,suppressed=false}:{
       const data=await response.json().catch(()=>null);
       if(!response.ok||!data)throw new Error(data?.error??'We could not send your details. Please try again.');
       markSubmitted();
-      setSuccess(data.message||settings?.successMessage||'Thank you. Our team will contact you shortly.');
+      const okMsg=data.message||settings?.successMessage||'Thank you. Our team will contact you shortly.';
+      setSuccess(okMsg);
       setSubmitted(true);
+      pushToast({title:'Details received',description:okMsg,tone:'success',durationMs:5500});
     } catch(err) {
       setError((err as Error).message);
       if(challenge?.mode==='turnstile')setChallengeAttempt(previous=>previous+1);

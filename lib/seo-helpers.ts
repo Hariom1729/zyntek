@@ -1,4 +1,5 @@
 /** Pure, client-safe SEO helpers for metadata, robots/noindex rules, and JSON-LD generation. */
+import {CALCULATOR_PLATFORM_SLUGS} from './seller-calculators';
 
 export const PUBLIC_STATIC_SITEMAP_PATHS=[
   '/',
@@ -6,9 +7,13 @@ export const PUBLIC_STATIC_SITEMAP_PATHS=[
   '/marketplace-management',
   '/growth-services',
   '/fulfillment',
+  '/quick-commerce',
+  '/reconciliation',
   '/warehouse-booking',
   '/warehouses',
   '/products',
+  '/calculators',
+  ...CALCULATOR_PLATFORM_SLUGS.map(slug=>`/calculators/${slug}` as const),
   '/about',
   '/how-it-works',
   '/faq',

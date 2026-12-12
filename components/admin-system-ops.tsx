@@ -4,13 +4,17 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   CheckCircle2,
+  CreditCard,
   Mail,
+  MessageCircle,
   MessageSquare,
   Play,
   RefreshCw,
   RotateCw,
   Search,
+  Send,
   Server,
+  ShieldCheck,
   Smartphone,
   X,
   AlertTriangle,
@@ -50,6 +54,46 @@ interface OutboxLogRow {
   nextRetryAt: string | null;
   createdAt: string;
   sentAt: string | null;
+}
+
+interface RazorpayDiagnosticsPayload {
+  mode: 'LIVE' | 'TEST' | 'SANDBOX_FALLBACK';
+  configuredMode: 'live' | 'test';
+  ready: boolean;
+  keyIdConfigured: boolean;
+  keyIdMasked: string | null;
+  keyPrefixValid: boolean;
+  keySecretConfigured: boolean;
+  webhookSecretConfigured: boolean;
+  sandboxAllowed: boolean;
+  isCloudProd: boolean;
+  warnings: string[];
+}
+
+interface RazorpayTestResponse {
+  ok: boolean;
+  mode: 'LIVE' | 'TEST' | 'SANDBOX_FALLBACK';
+  latencyMs: number;
+  httpStatus?: number;
+  message: string;
+  diagnostics: RazorpayDiagnosticsPayload;
+}
+
+interface WhatsAppStatusPayload {
+  providerMode: 'CLOUD_API' | 'MSG91_FALLBACK' | 'DEV_OUTBOX' | 'UNCONFIGURED';
+  cloudApiConfigured: boolean;
+  phoneNumberIdMasked: string | null;
+  apiVersion: string;
+  defaultCountryCode: string;
+  msg91Configured: boolean;
+  storefrontNumber: string;
+  storefrontEnabled: boolean;
+  recentCounts: {
+    total: number;
+    sent: number;
+    simulatedDev: number;
+    failed: number;
+  };
 }
 
 interface SystemOverviewResponse {
@@ -107,6 +151,14 @@ export function AdminSystemOps() {
   const [selectedLog, setSelectedLog] = useState<OutboxLogRow | null>(null);
   const [previewTab, setPreviewTab] = useState<'rendered' | 'json'>('rendered');
 
+  const [razorpayDiag, setRazorpayDiag] = useState<RazorpayDiagnosticsPayload | null>(null);
+  const [razorpayTestResult, setRazorpayTestResult] = useState<RazorpayTestResponse | null>(null);
+  const [waStatus, setWaStatus] = useState<WhatsAppStatusPayload | null>(null);
+  const [waNumberInput, setWaNumberInput] = useState<string>('');
+  const [waEnabledInput, setWaEnabledInput] = useState<boolean>(true);
+  const [waTestPhone, setWaTestPhone] = useState<string>('');
+  const [waTestResult, setWaTestResult] = useState<string | null>(null);
+
   const loadOverview = useCallback(
     async (opts?: { silent?: boolean }) => {
       if (!opts?.silent) setLoading(true);
@@ -122,6 +174,24 @@ export function AdminSystemOps() {
         const body = await res.json();
         if (!res.ok) throw new Error(body?.error || 'Could not load system overview.');
         setData(body as SystemOverviewResponse);
+        const [rzpRes, waRes] = await Promise.all([
+          fetch('/api/admin/razorpay/status', { cache: 'no-store' }).catch(() => null),
+          fetch('/api/admin/whatsapp/status', { cache: 'no-store' }).catch(() => null),
+        ]);
+        if (rzpRes?.ok) {
+          const rzpBody = await rzpRes.json().catch(() => null);
+          if (rzpBody?.diagnostics) setRazorpayDiag(rzpBody.diagnostics as RazorpayDiagnosticsPayload);
+        }
+        if (waRes?.ok) {
+          const waBody = await waRes.json().catch(() => null);
+          if (waBody?.whatsapp) {
+            const snap = waBody.whatsapp as WhatsAppStatusPayload;
+            setWaStatus(snap);
+            setWaNumberInput((prev) => prev || snap.storefrontNumber);
+            setWaEnabledInput(snap.storefrontEnabled);
+            setWaTestPhone((prev) => prev || snap.storefrontNumber);
+          }
+        }
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load system status.');
       } finally {
@@ -186,6 +256,76 @@ export function AdminSystemOps() {
       await loadOverview({ silent: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not retry notifications.');
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleTestRazorpay() {
+    setBusyAction('razorpay-test');
+    setNotice(null);
+    setError(null);
+    try {
+      const res = await fetch('/api/admin/razorpay/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body?.error || 'Razorpay connectivity test failed.');
+      const result = body as RazorpayTestResponse;
+      setRazorpayTestResult(result);
+      setRazorpayDiag(result.diagnostics);
+      if (result.ok) setNotice(result.message);
+      else setError(result.message);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Razorpay test failed.');
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleSaveWhatsAppSettings() {
+    setBusyAction('wa-save');
+    setNotice(null);
+    setError(null);
+    try {
+      const res = await fetch('/api/admin/whatsapp/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ whatsapp: waNumberInput, whatsappEnabled: waEnabledInput }),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body?.error || 'Could not update WhatsApp settings.');
+      setNotice(`Storefront WhatsApp saved (+${body.whatsapp}, ${body.whatsappEnabled ? 'enabled' : 'disabled'}).`);
+      await loadOverview({ silent: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save WhatsApp settings.');
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleSendTestWhatsApp() {
+    setBusyAction('wa-test');
+    setNotice(null);
+    setError(null);
+    setWaTestResult(null);
+    try {
+      const res = await fetch('/api/admin/whatsapp/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: waTestPhone }),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body?.error || 'WhatsApp test send failed.');
+      const summary = `${body.status} via ${body.providerMode} to ${body.recipient}${body.providerMessageId ? ` (${body.providerMessageId})` : ''}`;
+      setWaTestResult(summary);
+      if (body.ok) setNotice(`Test WhatsApp logged: ${summary}`);
+      else setError(body.lastError || `Test WhatsApp failed (${summary}).`);
+      await loadOverview({ silent: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not send test WhatsApp.');
     } finally {
       setBusyAction(null);
     }
@@ -298,6 +438,170 @@ export function AdminSystemOps() {
               : 'Loading counts…'}
           </small>
         </article>
+      </div>
+
+      {/* Payment Gateway & WhatsApp Diagnostics Cards */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+          gap: 16,
+        }}
+      >
+        <section className="panel" style={{ padding: '16px 18px', display: 'grid', gap: 12, alignContent: 'start' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+            <h3 style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              <CreditCard size={16} aria-hidden="true" /> Razorpay Payment Gateway
+            </h3>
+            <span className="tag" style={{ fontVariantNumeric: 'tabular-nums' }}>
+              {razorpayDiag ? razorpayDiag.mode.replace('_', ' ') : 'Checking…'}
+            </span>
+          </div>
+          {razorpayDiag && (
+            <dl
+              style={{
+                margin: 0,
+                display: 'grid',
+                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                gap: '8px 12px',
+                fontSize: 13,
+                fontVariantNumeric: 'tabular-nums',
+              }}
+            >
+              <div>
+                <dt className="muted" style={{ fontSize: 11 }}>Key ID</dt>
+                <dd style={{ margin: 0, fontWeight: 600 }}>{razorpayDiag.keyIdMasked ?? 'Not set'}</dd>
+              </div>
+              <div>
+                <dt className="muted" style={{ fontSize: 11 }}>Key Secret</dt>
+                <dd style={{ margin: 0, fontWeight: 600 }}>{razorpayDiag.keySecretConfigured ? 'Configured' : 'Missing'}</dd>
+              </div>
+              <div>
+                <dt className="muted" style={{ fontSize: 11 }}>Webhook Secret</dt>
+                <dd style={{ margin: 0, fontWeight: 600 }}>{razorpayDiag.webhookSecretConfigured ? 'Configured' : 'Missing'}</dd>
+              </div>
+              <div>
+                <dt className="muted" style={{ fontSize: 11 }}>Local Sandbox</dt>
+                <dd style={{ margin: 0, fontWeight: 600 }}>{razorpayDiag.sandboxAllowed ? 'Enabled (Dev)' : 'Disabled'}</dd>
+              </div>
+            </dl>
+          )}
+          <div className="muted" style={{ fontSize: 12 }}>
+            Webhook URLs: <code>/api/webhook/razorpay</code> &amp; <code>/api/webhooks/razorpay</code>
+          </div>
+          {razorpayDiag && razorpayDiag.warnings.length > 0 && (
+            <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12, color: 'var(--muted)' }}>
+              {razorpayDiag.warnings.map((w) => (
+                <li key={w}>{w}</li>
+              ))}
+            </ul>
+          )}
+          {razorpayTestResult && (
+            <div
+              style={{
+                padding: '8px 10px',
+                borderRadius: 8,
+                border: '1px solid var(--border, #e5e7eb)',
+                fontSize: 12,
+                fontVariantNumeric: 'tabular-nums',
+              }}
+            >
+              <strong>{razorpayTestResult.ok ? 'PASS' : 'FAIL'}</strong> ({razorpayTestResult.latencyMs}ms): {razorpayTestResult.message}
+            </div>
+          )}
+          <div className="actions" style={{ margin: 0 }}>
+            <button
+              type="button"
+              className="button small"
+              disabled={busyAction !== null}
+              onClick={() => void handleTestRazorpay()}
+            >
+              <ShieldCheck size={14} aria-hidden="true" />{' '}
+              {busyAction === 'razorpay-test' ? 'Testing Razorpay…' : 'Test Razorpay Connection'}
+            </button>
+          </div>
+        </section>
+
+        <section className="panel" style={{ padding: '16px 18px', display: 'grid', gap: 12, alignContent: 'start' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+            <h3 style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              <MessageCircle size={16} aria-hidden="true" /> WhatsApp Business &amp; Alerts
+            </h3>
+            <span className="tag" style={{ fontVariantNumeric: 'tabular-nums' }}>
+              {waStatus ? waStatus.providerMode.replace('_', ' ') : 'Checking…'}
+            </span>
+          </div>
+          {waStatus && (
+            <div className="muted" style={{ fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>
+              Graph API {waStatus.apiVersion} · Phone ID: {waStatus.phoneNumberIdMasked ?? 'Not set'} · Outbox: {waStatus.recentCounts.total} total ({waStatus.recentCounts.sent} sent, {waStatus.recentCounts.simulatedDev} dev-outbox, {waStatus.recentCounts.failed} failed)
+            </div>
+          )}
+          <div style={{ display: 'grid', gap: 8 }}>
+            <label style={{ margin: 0, fontSize: 12, display: 'grid', gap: 4 }}>
+              <span>Storefront WhatsApp Number (with country code, e.g. 919876543210)</span>
+              <input
+                type="tel"
+                value={waNumberInput}
+                onChange={(e) => setWaNumberInput(e.target.value)}
+                placeholder="919876543210"
+              />
+            </label>
+            <label className="inline-label" style={{ margin: 0, fontSize: 13 }}>
+              <input
+                type="checkbox"
+                checked={waEnabledInput}
+                onChange={(e) => setWaEnabledInput(e.target.checked)}
+              />
+              Show click-to-WhatsApp inquiry buttons across storefront pages
+            </label>
+            <div className="actions" style={{ margin: 0 }}>
+              <button
+                type="button"
+                className="button secondary small"
+                disabled={busyAction !== null || !waNumberInput.trim()}
+                onClick={() => void handleSaveWhatsAppSettings()}
+              >
+                {busyAction === 'wa-save' ? 'Saving…' : 'Save WhatsApp Settings'}
+              </button>
+            </div>
+          </div>
+
+          <div
+            style={{
+              paddingTop: 10,
+              borderTop: '1px solid var(--border, #e5e7eb)',
+              display: 'grid',
+              gap: 8,
+            }}
+          >
+            <label style={{ margin: 0, fontSize: 12, display: 'grid', gap: 4 }}>
+              <span>Send Test WhatsApp Message (recipient phone)</span>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <input
+                  type="tel"
+                  value={waTestPhone}
+                  onChange={(e) => setWaTestPhone(e.target.value)}
+                  placeholder="+919876543210"
+                  style={{ flex: '1 1 160px' }}
+                />
+                <button
+                  type="button"
+                  className="button small"
+                  disabled={busyAction !== null || !waTestPhone.trim()}
+                  onClick={() => void handleSendTestWhatsApp()}
+                >
+                  <Send size={14} aria-hidden="true" />{' '}
+                  {busyAction === 'wa-test' ? 'Sending…' : 'Send Test WhatsApp'}
+                </button>
+              </div>
+            </label>
+            {waTestResult && (
+              <div className="muted" style={{ fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>
+                Last test: {waTestResult}
+              </div>
+            )}
+          </div>
+        </section>
       </div>
 
       {/* Integration Readiness Grid */}

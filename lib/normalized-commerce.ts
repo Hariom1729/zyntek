@@ -107,19 +107,36 @@ async function resolveUserAndCrm(
   return { userId, crmCustomerId };
 }
 
-export async function syncOrderRecord(client: Store, row: Row) {
+export async function syncOrderRecord(client: Store, row: Row, invoiceSnapshot?: unknown) {
   const orderNumber = String(row.key);
-  const { userId, crmCustomerId } = await resolveUserAndCrm(
-    client,
-    row.ownerId,
-    typeof row.email === 'string' ? row.email : null,
-  );
+  const [{ userId, crmCustomerId }, existingOrder] = await Promise.all([
+    resolveUserAndCrm(
+      client,
+      row.ownerId,
+      typeof row.email === 'string' ? row.email : null,
+    ),
+    client.order.findUnique({
+      where: { orderNumber },
+      select: { id: true, pricingLockedAt: true, invoiceSnapshotJson: true },
+    }),
+  ]);
   const subtotalPaise = toInt(row.subtotal ?? row.amount ?? row.total);
   const discountPaise = toInt(row.discount);
   const gstPaise = toInt(row.tax);
   const shippingPaise = toInt(row.shipping);
   const totalPaise = toInt(row.total ?? row.amount);
+  const effectiveGstRateBps =
+    row.effectiveTaxRateBps != null && Number.isFinite(Number(row.effectiveTaxRateBps))
+      ? toInt(row.effectiveTaxRateBps)
+      : row.effectiveTaxRatePct != null && Number.isFinite(Number(row.effectiveTaxRatePct))
+        ? Math.round(Number(row.effectiveTaxRatePct) * 100)
+        : null;
   const status = normalizeOrderStatus(String(row.status ?? 'pending'));
+  const isLocked = Boolean(existingOrder?.pricingLockedAt);
+  const shouldLockNow =
+    !isLocked &&
+    Boolean(invoiceSnapshot || row.paidAt || ['CONFIRMED', 'PACKED', 'SHIPPED', 'DELIVERED', 'REFUNDED'].includes(status));
+  const lockDate = shouldLockNow ? safeDate(row.paidAt) : undefined;
   const shippingAddr =
     row.address !== undefined && row.address !== null
       ? toJsonValue(typeof row.address === 'string' ? { address: row.address } : row.address)
@@ -137,6 +154,9 @@ export async function syncOrderRecord(client: Store, row: Row) {
       gstPaise,
       shippingPaise,
       totalPaise,
+      effectiveGstRateBps,
+      ...(invoiceSnapshot !== undefined ? { invoiceSnapshotJson: toJsonValue(invoiceSnapshot) } : {}),
+      ...(lockDate ? { pricingLockedAt: lockDate } : {}),
       currency: 'INR',
       couponCode: row.coupon ? String(row.coupon) : null,
       shippingAddressJson: shippingAddr,
@@ -152,12 +172,22 @@ export async function syncOrderRecord(client: Store, row: Row) {
       ...(userId ? { userId } : {}),
       ...(crmCustomerId ? { crmCustomerId } : {}),
       status,
-      subtotalPaise,
-      discountPaise,
-      gstPaise,
-      shippingPaise,
-      totalPaise,
-      couponCode: row.coupon ? String(row.coupon) : null,
+      // Write-once pricing immutability: never mutate financial totals or frozen invoice snapshot once locked.
+      ...(!isLocked
+        ? {
+            subtotalPaise,
+            discountPaise,
+            gstPaise,
+            shippingPaise,
+            totalPaise,
+            ...(effectiveGstRateBps !== null ? { effectiveGstRateBps } : {}),
+            ...(invoiceSnapshot !== undefined ? { invoiceSnapshotJson: toJsonValue(invoiceSnapshot) } : {}),
+            ...(lockDate ? { pricingLockedAt: lockDate } : {}),
+            couponCode: row.coupon ? String(row.coupon) : null,
+          }
+        : !existingOrder?.invoiceSnapshotJson && invoiceSnapshot !== undefined
+          ? { invoiceSnapshotJson: toJsonValue(invoiceSnapshot) }
+          : {}),
       ...(shippingAddr !== undefined ? { shippingAddressJson: shippingAddr } : {}),
       billingGstin: row.gst ? String(row.gst) : null,
       customerEmail: row.email ? String(row.email).trim().toLowerCase() : null,
@@ -169,7 +199,7 @@ export async function syncOrderRecord(client: Store, row: Row) {
   });
 
   const rawItems = Array.isArray(row.items) ? (row.items as RecordData[]) : [];
-  if (rawItems.length > 0) {
+  if (rawItems.length > 0 && !isLocked) {
     await client.orderItem.deleteMany({ where: { orderId: order.id } });
     await client.orderItem.createMany({
       data: rawItems.map((item) => {
@@ -193,10 +223,10 @@ export async function syncOrderRecord(client: Store, row: Row) {
   return order;
 }
 
-export async function syncWarehouseBookingRecord(client: Store, row: Row) {
+export async function syncWarehouseBookingRecord(client: Store, row: Row, invoiceSnapshot?: unknown) {
   const bookingKey = String(row.key);
   const warehouseKey = String(row.facility ?? row.warehouse ?? 'unknown');
-  const [{ userId, crmCustomerId }, layoutRow] = await Promise.all([
+  const [{ userId, crmCustomerId }, layoutRow, existingBooking] = await Promise.all([
     resolveUserAndCrm(
       client,
       row.ownerId,
@@ -206,16 +236,33 @@ export async function syncWarehouseBookingRecord(client: Store, row: Row) {
       where: { warehouse: warehouseKey },
       select: { warehouse: true },
     }),
+    client.warehouseBooking.findUnique({
+      where: { bookingKey },
+      select: { id: true, pricingLockedAt: true, invoiceSnapshotJson: true },
+    }),
   ]);
 
   const startDate = safeDate(row.start);
   const endDate = safeDate(row.end, new Date(startDate.getTime() + 86400_000));
   const baseRentPaise = toInt(row.baseAmount ?? row.subtotal);
   const addonsPaise = toInt(row.addonAmount);
+  const handlingPaise = toInt(row.surchargeAmount ?? row.handling);
+  const discountPaise = toInt(row.discount);
   const depositPaise = toInt(row.deposit);
   const gstPaise = toInt(row.tax);
+  const effectiveGstRateBps =
+    row.effectiveTaxRateBps != null && Number.isFinite(Number(row.effectiveTaxRateBps))
+      ? toInt(row.effectiveTaxRateBps)
+      : row.effectiveTaxRatePct != null && Number.isFinite(Number(row.effectiveTaxRatePct))
+        ? Math.round(Number(row.effectiveTaxRatePct) * 100)
+        : null;
   const totalPaise = toInt(row.total ?? row.amount);
   const status = normalizeBookingStatus(String(row.status ?? 'pending'));
+  const isLocked = Boolean(existingBooking?.pricingLockedAt);
+  const shouldLockNow =
+    !isLocked &&
+    Boolean(invoiceSnapshot || row.paidAt || ['CONFIRMED', 'ACTIVE', 'COMPLETED', 'REFUNDED'].includes(status));
+  const lockDate = shouldLockNow ? safeDate(row.paidAt) : undefined;
 
   const wb = await client.warehouseBooking.upsert({
     where: { bookingKey },
@@ -231,9 +278,14 @@ export async function syncWarehouseBookingRecord(client: Store, row: Row) {
       endDate,
       baseRentPaise,
       addonsPaise,
+      handlingPaise,
+      discountPaise,
       depositPaise,
       gstPaise,
+      effectiveGstRateBps,
       totalPaise,
+      ...(invoiceSnapshot !== undefined ? { invoiceSnapshotJson: toJsonValue(invoiceSnapshot) } : {}),
+      ...(lockDate ? { pricingLockedAt: lockDate } : {}),
       addonsJson: Array.isArray(row.addons) ? toJsonValue(row.addons) : undefined,
       positionCodes: Array.isArray(row.positionCodes) ? toJsonValue(row.positionCodes) : undefined,
       customerName: row.name ? String(row.name) : null,
@@ -256,11 +308,23 @@ export async function syncWarehouseBookingRecord(client: Store, row: Row) {
       status,
       startDate,
       endDate,
-      baseRentPaise,
-      addonsPaise,
-      depositPaise,
-      gstPaise,
-      totalPaise,
+      // Write-once pricing immutability once payment is captured/locked.
+      ...(!isLocked
+        ? {
+            baseRentPaise,
+            addonsPaise,
+            handlingPaise,
+            discountPaise,
+            depositPaise,
+            gstPaise,
+            ...(effectiveGstRateBps !== null ? { effectiveGstRateBps } : {}),
+            totalPaise,
+            ...(invoiceSnapshot !== undefined ? { invoiceSnapshotJson: toJsonValue(invoiceSnapshot) } : {}),
+            ...(lockDate ? { pricingLockedAt: lockDate } : {}),
+          }
+        : !existingBooking?.invoiceSnapshotJson && invoiceSnapshot !== undefined
+          ? { invoiceSnapshotJson: toJsonValue(invoiceSnapshot) }
+          : {}),
       ...(Array.isArray(row.addons) ? { addonsJson: toJsonValue(row.addons) } : {}),
       ...(Array.isArray(row.positionCodes) ? { positionCodes: toJsonValue(row.positionCodes) } : {}),
       customerName: row.name ? String(row.name) : null,

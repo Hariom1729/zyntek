@@ -179,7 +179,7 @@ test('POST /api/internal/cron/run rejects invalid auth (401) and sweeps expired 
         role: 'customer',
       },
     });
-    createdEmails.push(userRow.email);
+    if (userRow.email) createdEmails.push(userRow.email);
 
     const holdStart = asDate(iso(new Date(asDate(indiaDate()).getTime() + 5 * 86400_000)));
     const holdEnd = asDate(iso(new Date(asDate(indiaDate()).getTime() + 7 * 86400_000)));

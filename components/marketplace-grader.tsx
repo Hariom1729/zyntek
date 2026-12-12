@@ -9,6 +9,7 @@ import {
   evaluateMarketplaceReadiness,
   GRADER_MARKETPLACES,
   GRADER_PILLAR_META,
+  type GraderCustomConfig,
   type GraderMarketplace,
   type GraderPillarId,
 } from '@/lib/readiness-grader';
@@ -24,8 +25,9 @@ const LEVEL_LABELS:Record<1|2|3|4|5,string>={
   5:'Best-in-class',
 };
 
-export function MarketplaceGrader({title}:{title?:string}) {
-  const [marketplaces,setMarketplaces]=useState<GraderMarketplace[]>(['Amazon','Flipkart']);
+export function MarketplaceGrader({title,config}:{title?:string;config?:GraderCustomConfig}) {
+  const availableMarketplaces=config?.marketplaces?.length?config.marketplaces:GRADER_MARKETPLACES;
+  const [marketplaces,setMarketplaces]=useState<GraderMarketplace[]>(()=>availableMarketplaces.slice(0,2));
   const [scores,setScores]=useState<Record<GraderPillarId,1|2|3|4|5>>({
     listingQuality:3,
     dispatchSla:3,
@@ -47,8 +49,10 @@ export function MarketplaceGrader({title}:{title?:string}) {
   const reduce=useReducedMotion();
   const headingId=useId();
 
-  const result=useMemo(()=>evaluateMarketplaceReadiness({marketplaces,scores}),[marketplaces,scores]);
+  const result=useMemo(()=>evaluateMarketplaceReadiness({marketplaces,scores},config),[marketplaces,scores,config]);
   const contactHref=useMemo(()=>buildGraderContactHref(result,marketplaces),[result,marketplaces]);
+  const levelLabelFor=(lvl:1|2|3|4|5)=>config?.levelLabels?.[lvl-1]??LEVEL_LABELS[lvl];
+  const displayPillars=config?.pillars?.length===5?config.pillars:GRADER_PILLAR_META;
 
   function toggleMarketplace(mp:GraderMarketplace) {
     setMarketplaces(prev=>prev.includes(mp)?(prev.length>1?prev.filter(item=>item!==mp):prev):[...prev,mp]);
@@ -104,7 +108,7 @@ export function MarketplaceGrader({title}:{title?:string}) {
         <div className="sf-grader-mp-row">
           <span>Active Sales Channels</span>
           <div className="sf-grader-mp-pills">
-            {GRADER_MARKETPLACES.map(mp=>{
+            {availableMarketplaces.map(mp=>{
               const active=marketplaces.includes(mp);
               return <button
                 key={mp}
@@ -120,12 +124,15 @@ export function MarketplaceGrader({title}:{title?:string}) {
         </div>
 
         <div className="sf-grader-pillars">
-          {GRADER_PILLAR_META.map(pillar=>{
+          {displayPillars.map(pillar=>{
             const level=scores[pillar.id];
+            const evaluated=result.pillars.find(p=>p.id===pillar.id);
+            const scoreVal=evaluated?.score??level*4;
+            const maxVal=evaluated?.maxScore??20;
             return <div key={pillar.id} className="sf-grader-pillar-item">
               <div className="sf-grader-pillar-head">
                 <strong>{pillar.label}</strong>
-                <span className="sf-grader-level-tag tabular-nums">{LEVEL_LABELS[level]} ({level*4}/20)</span>
+                <span className="sf-grader-level-tag tabular-nums">{levelLabelFor(level)} ({scoreVal}/{maxVal})</span>
               </div>
               <p className="muted">{pillar.question}</p>
               <div className="sf-grader-slider-row">

@@ -12,6 +12,8 @@ import {
   type StorageBillingBasis,
 } from './saas-shared';
 import {indiaDate} from './space-shared';
+import {buildFrozenInvoiceSnapshot} from './invoice-snapshot';
+import {getSiteConfig} from './site-config';
 import {emitWorkspaceWebhookEvent} from './webhooks';
 
 const ref=(prefix:string)=>prefix+'-'+randomUUID().replaceAll('-','').slice(0,12).toUpperCase();
@@ -235,7 +237,7 @@ export async function configureWorkspaceAutoDebit(
 export async function getWorkspaceCurrentCharges(workspaceId:string,requestedPeriodKey?:string) {
   const periodKey=requestedPeriodKey??currentPeriodKey();
   const bounds=periodBoundsFromKey(periodKey);
-  const [sub,bookings,usageEvents,inventory,policies,invoices]=await Promise.all([
+  const [sub,bookings,usageEvents,inventory,policies,invoices,siteConfig,workspace]=await Promise.all([
     db.workspaceSubscription.findUnique({where:{workspaceId}}),
     list('booking'),
     db.usageEvent.findMany({
@@ -248,6 +250,8 @@ export async function getWorkspaceCurrentCharges(workspaceId:string,requestedPer
     db.warehouseInventory.findMany({where:{workspaceId}}),
     db.facilityRatePolicy.findMany(),
     db.workspaceInvoice.findMany({where:{workspaceId},orderBy:{periodKey:'desc'},take:24}),
+    getSiteConfig(db),
+    db.workspace.findUnique({where:{id:workspaceId},select:{name:true,gstin:true,billingEmail:true}}),
   ]);
 
   const plan=sub?await db.subscriptionPlan.findUnique({where:{id:sub.planId}}):null;
@@ -365,13 +369,18 @@ export async function getWorkspaceCurrentCharges(workspaceId:string,requestedPer
     }
   }
 
-  const totalPaise=subscriptionPaise+usagePaise;
+  const taxableSubtotalPaise=subscriptionPaise+usagePaise;
+  const gstRatePct=siteConfig.tax.defaultSaasGstPct;
+  const taxPaise=Math.round((taxableSubtotalPaise*gstRatePct)/100);
+  const totalPaise=taxableSubtotalPaise+taxPaise;
   const appliedPrepaid=Math.min(totalPaise,prepaidCreditPaise);
   const balanceDuePaise=Math.max(0,totalPaise-appliedPrepaid);
   const existingInvoice=invoices.find(inv=>inv.periodKey===periodKey)??null;
 
   return {
     workspaceId,
+    workspaceName:workspace?.name??undefined,
+    workspaceGstin:workspace?.gstin??undefined,
     periodKey,
     periodStart:bounds.start,
     periodEnd:bounds.end,
@@ -379,7 +388,9 @@ export async function getWorkspaceCurrentCharges(workspaceId:string,requestedPer
     autoDebitAvailable:getRazorpayConfig().ready&&Boolean(sub?.autoDebitEnabled&&sub?.mandateRef),
     subscriptionPaise,
     usagePaise,
-    taxPaise:0,
+    gstRatePct,
+    gstRateBps:Math.round(gstRatePct*100),
+    taxPaise,
     prepaidCreditPaise:appliedPrepaid,
     totalPaise,
     balanceDuePaise,
@@ -412,6 +423,31 @@ export async function generateWorkspaceInvoice(
     if(race)return {invoice:race,created:false};
 
     const invNumber=ref('INV');
+    const [siteConfig,sellerWebsite]=await Promise.all([getSiteConfig(client),get('settings','website',client)]);
+    const nowIso=new Date().toISOString();
+    const frozenSnapshot=buildFrozenInvoiceSnapshot({
+      kind:'saas',
+      record:{
+        key:invNumber,
+        kind:'invoice',
+        ownerId:null,
+        createdAt:nowIso,
+        updatedAt:nowIso,
+        subtotal:preview.subscriptionPaise+preview.usagePaise,
+        discount:0,
+        tax:preview.taxPaise,
+        effectiveTaxRatePct:preview.gstRatePct,
+        total:preview.totalPaise,
+        company:preview.workspaceName,
+        gst:preview.workspaceGstin,
+        lines:preview.lines.map(l=>({label:l.description,amount:l.amountPaise,tax:preview.gstRatePct})),
+      },
+      receiptNumber:invNumber,
+      issuedAt:nowIso,
+      paidPaise:preview.balanceDuePaise===0?preview.totalPaise:0,
+      siteConfig,
+      sellerWebsite,
+    });
     const row=await client.workspaceInvoice.create({
       data:{
         invoiceNumber:invNumber,
@@ -423,11 +459,13 @@ export async function generateWorkspaceInvoice(
         subscriptionPaise:preview.subscriptionPaise,
         usagePaise:preview.usagePaise,
         taxPaise:preview.taxPaise,
+        gstRateBps:preview.gstRateBps,
         prepaidCreditPaise:preview.prepaidCreditPaise,
         totalPaise:preview.totalPaise,
         paidPaise:0,
         balanceDuePaise:preview.balanceDuePaise,
         linesJson:preview.lines,
+        invoiceSnapshotJson:JSON.parse(JSON.stringify(frozenSnapshot)),
         finalizedAt:new Date(),
         paidAt:preview.balanceDuePaise===0?new Date():null,
       },

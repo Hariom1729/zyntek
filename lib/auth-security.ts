@@ -140,6 +140,11 @@ export async function confirmPasswordReset(
     throw new Problem('This password reset link is invalid or has expired.', 400);
   }
 
+  if (!tokenRow.userId || !tokenRow.user) {
+    throw new Problem('This password reset link is invalid or has expired.', 400);
+  }
+  const resetUserId = tokenRow.userId;
+  const resetUser = tokenRow.user;
   const nextHash = await hash(input.password, 12);
   await db.$transaction(async (tx) => {
     // Atomic single-use claim to prevent race double-consume
@@ -151,20 +156,20 @@ export async function confirmPasswordReset(
       throw new Problem('This password reset link has already been used.', 400);
     }
     await tx.user.update({
-      where: { id: tokenRow.userId },
+      where: { id: resetUserId },
       data: { passwordHash: nextHash },
     });
     await tx.session.updateMany({
-      where: { userId: tokenRow.userId, revokedAt: null },
+      where: { userId: resetUserId, revokedAt: null },
       data: { revokedAt: now },
     });
     await writeAuditLog(tx, {
-      actorUserId: tokenRow.userId,
-      actorEmail: tokenRow.user.email,
-      actorRole: tokenRow.user.role,
+      actorUserId: resetUserId,
+      actorEmail: resetUser.email,
+      actorRole: resetUser.role,
       action: 'PASSWORD_RESET',
       entityType: 'user',
-      entityId: tokenRow.userId,
+      entityId: resetUserId,
       ipAddress: meta.ipAddress,
       requestId: meta.requestId,
       afterJson: { sessionsRevoked: true },
@@ -191,6 +196,7 @@ export async function requestContactOtp(
 
   let target: string;
   if (input.purpose === 'EMAIL_VERIFY') {
+    if (!account.email) throw new Problem('Add an email address before requesting email verification.', 400);
     target = account.email.toLowerCase();
   } else {
     const profile = await db.entry.findUnique({ where: { kind_key: { kind: 'profile', key: userId } } });
@@ -331,8 +337,8 @@ export async function confirmContactOtp(
     }
     await writeAuditLog(tx, {
       actorUserId: userId,
-      actorEmail: tokenRow.user.email,
-      actorRole: tokenRow.user.role,
+      actorEmail: tokenRow.user?.email ?? null,
+      actorRole: tokenRow.user?.role ?? null,
       action: input.purpose === 'EMAIL_VERIFY' ? 'EMAIL_VERIFIED' : 'PHONE_VERIFIED',
       entityType: 'user',
       entityId: userId,
@@ -456,6 +462,9 @@ export async function changeUserPassword(
   const account = await db.user.findUnique({ where: { id: userId } });
   if (!account) throw new Problem('Account not found.', 404);
 
+  if (!account.passwordHash) {
+    throw new Problem('This account uses Google or Phone OTP sign-in and does not have a local password.', 400);
+  }
   const valid = await compare(input.currentPassword, account.passwordHash);
   if (!valid) throw new Problem('Current password is incorrect.', 400);
 

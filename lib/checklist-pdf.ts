@@ -1,5 +1,9 @@
 import {PDFDocument,StandardFonts,rgb} from 'pdf-lib';
 import {z} from 'zod';
+import {list} from './db';
+import {getCmsModule} from './cms-modules';
+import {mergePlaybooksWithCms} from './playbooks-data';
+import {visuals} from './visuals';
 
 export const checklistPdfInputSchema=z.object({
   title:z.string().trim().min(2).max(200),
@@ -12,6 +16,11 @@ export const checklistPdfInputSchema=z.object({
   })).min(1).max(60),
 });
 
+export const checklistPdfSlugRequestSchema=z.object({
+  playbookSlug:z.string().trim().min(2).max(120),
+  checkedIds:z.array(z.string().trim().max(80)).max(60).optional(),
+});
+
 export type ChecklistPdfInput=z.infer<typeof checklistPdfInputSchema>;
 
 const plain=(value:unknown)=>String(value??'')
@@ -21,8 +30,46 @@ const plain=(value:unknown)=>String(value??'')
   .replace(/\s+/g,' ')
   .trim();
 
+export async function resolveChecklistPdfInput(raw:unknown):Promise<ChecklistPdfInput> {
+  if(raw&&typeof raw==='object'&&!Array.isArray(raw)&&typeof (raw as Record<string,unknown>).playbookSlug==='string') {
+    const slugReq=checklistPdfSlugRequestSchema.parse(raw);
+    const checkedSet=new Set(slugReq.checkedIds??[]);
+    const [playbooksCms,blogRows]=await Promise.all([
+      getCmsModule('seller_playbooks'),
+      list('blog'),
+    ]);
+    const merged=mergePlaybooksWithCms(
+      blogRows.filter(r=>r.active!==false).map(r=>({
+        key:String(r.key??''),
+        title:r.title?String(r.title):undefined,
+        description:r.description?String(r.description):undefined,
+        body:r.body?String(r.body):undefined,
+        topic:r.topic?String(r.topic):undefined,
+        contentType:r.contentType?String(r.contentType):undefined,
+        updatedAt:r.updatedAt?String(r.updatedAt):undefined,
+      })),
+      visuals.fulfillment,
+      playbooksCms.playbooks,
+    );
+    const match=merged.find(p=>p.slug===slugReq.playbookSlug);
+    if(match) {
+      return checklistPdfInputSchema.parse({
+        title:match.title,
+        topic:match.topic,
+        checklistTitle:match.checklistTitle,
+        items:match.checklist.map(item=>({
+          label:item.label,
+          detail:item.detail,
+          checked:checkedSet.has(item.id),
+        })),
+      });
+    }
+  }
+  return checklistPdfInputSchema.parse(raw);
+}
+
 export async function generateChecklistPdf(raw:unknown):Promise<Uint8Array> {
-  const input=checklistPdfInputSchema.parse(raw);
+  const input=await resolveChecklistPdfInput(raw);
   const doc=await PDFDocument.create();
   const normal=await doc.embedFont(StandardFonts.Helvetica);
   const heavy=await doc.embedFont(StandardFonts.HelveticaBold);

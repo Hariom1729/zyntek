@@ -47,7 +47,7 @@ test('every image slot across hero, slideshows, categories, services, products, 
     entries.push({slot:`siteSlot:${slotName}`,src:normalizeMediaSrc(visual.src)});
   }
 
-  const isSeededRecord=(row:Row)=>active(row)&&!String(row.key).startsWith('media-test-')&&!String(row.key).startsWith('test-');
+  const isSeededRecord=(row:Row)=>active(row)&&!/^(media-test-|test-|norm-|conc-|saas-|ops-|portal-|cc-|assistant-|spaces-|rzp-|prodops-)/.test(String(row.key));
 
   // Services
   const serviceRows=(await list('service')).filter(isSeededRecord).map(r=>decorateCatalogue(r,assets));
@@ -59,13 +59,20 @@ test('every image slot across hero, slideshows, categories, services, products, 
     entries.push({slot:`service:${svc.key}`,src});
   }
 
-  // Products
+  // Products (every seeded product must have >= 4 unique gallery photos and 0 duplicates globally)
   const productRows=(await list('product')).filter(isSeededRecord).map(r=>decorateCatalogue(r,assets));
   assert.ok(productRows.length>=4,'Expected at least 4 published products');
   for(const prd of productRows) {
-    const src=normalizeMediaSrc(prd.thumbnail?.src??'');
-    assert.ok(src,`Product "${prd.key}" has no resolved image src`);
-    entries.push({slot:`product:${prd.key}`,src});
+    const visualsList:Array<{src:string}>=Array.isArray(prd.visuals)?prd.visuals:[];
+    assert.ok(visualsList.length>=4,`Product "${prd.key}" expected at least 4 unique gallery images, got ${visualsList.length}`);
+    const localSeen=new Set<string>();
+    visualsList.forEach((photo,idx)=>{
+      const src=normalizeMediaSrc(photo.src??'');
+      assert.ok(src,`Product "${prd.key}" gallery index ${idx} has no resolved image src`);
+      assert.ok(!localSeen.has(src),`Product "${prd.key}" has duplicate gallery image "${src}"`);
+      localSeen.add(src);
+      entries.push({slot:`product:${prd.key}[${idx}]`,src});
+    });
   }
 
   // Warehouses
