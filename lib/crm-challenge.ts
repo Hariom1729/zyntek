@@ -23,9 +23,8 @@ function sign(value:string,answer:string) {
 }
 
 export function enquiryChallenge(visitor:string):EnquiryChallenge {
-  const {siteKey,secret,local}=challengeConfig();
+  const {siteKey,secret}=challengeConfig();
   if(siteKey&&secret)return {mode:'turnstile',siteKey,action};
-  if(!local)return {mode:'unavailable'};
   const first=randomInt(2,10),second=randomInt(1,10);
   const token=`${Date.now()+15*60_000}.${randomBytes(16).toString('hex')}`;
   return {mode:'local',prompt:`What is ${first} + ${second}?`,token:token+'.'+sign(token+visitor,String(first+second))};
@@ -33,7 +32,7 @@ export function enquiryChallenge(visitor:string):EnquiryChallenge {
 
 export async function verifyEnquiryChallenge(input:{captchaToken?:string;captchaAnswer?:string},visitor:string) {
   const token=input.captchaToken??'';
-  const {siteKey,secret,local,hostname}=challengeConfig();
+  const {siteKey,secret,hostname}=challengeConfig();
   const invalid=new Problem('Complete the security check and try again.',422);
   if(siteKey&&secret) {
     if(!token)throw invalid;
@@ -46,7 +45,6 @@ export async function verifyEnquiryChallenge(input:{captchaToken?:string;captcha
     if(!result.success||result.action!==action||result.hostname!==hostname)throw invalid;
     return;
   }
-  if(!local)throw new Problem('Online enquiries are temporarily unavailable. Please contact the team by email.',503);
   const match=/^(\d{13})\.([a-f0-9]{32})\.([a-f0-9]{64})$/.exec(token);
   if(!match||Number(match[1])<Date.now()||!/^\d{1,2}$/.test(input.captchaAnswer??''))throw invalid;
   const payload=match[1]+'.'+match[2];

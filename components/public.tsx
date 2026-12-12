@@ -24,6 +24,7 @@ import {currentRate,amountINR} from '@/lib/commerce';
 import {indiaDate} from '@/lib/space-shared';
 import {portalHeaderInfo} from '@/lib/portal-shared';
 import {BrandLink,CartAdd,ContactForm,Consent,MobileNav,NavLink,StickyHeader,StorageJump} from './interactive';
+import {CustomerLeadPopup} from './crm-popup';
 import {ExploreAuthLink,HeaderAuthControls} from './header-auth';
 import {ServicesCarousel} from './services-carousel';
 import {SectionNavigation,SiteScroll} from './site-scroll';
@@ -138,14 +139,14 @@ export function Footer({site}:{site:Row}) {
     </div>
   </footer>;
 }
-export function PublicFrame({site,signedIn,userRole,assistant,children,checkoutPage}:{site:Row;signedIn:boolean;userRole?:string;assistant:Row|null;children:React.ReactNode;checkoutPage?:boolean;blockEnquiry?:boolean}) {
+export function PublicFrame({site,signedIn,userRole,assistant,children,checkoutPage,blockEnquiry}:{site:Row;signedIn:boolean;userRole?:string;assistant:Row|null;children:React.ReactNode;checkoutPage?:boolean;blockEnquiry?:boolean}) {
   const navConfig=site.navigationI18n as NavigationI18nConfig|undefined;
   return <LocaleOverridesProvider overrides={navConfig?.i18nOverrides}><InteractiveSheenController/><Header site={site} signedIn={signedIn} userRole={userRole}/><main id="main"><PageTransition>{children}</PageTransition></main><Footer site={site}/>
     <SiteScroll/>
     <ChatbotWidget inline={checkoutPage} config={{name:assistantName(assistant?.name),suggestions:assistant?.suggestions??[],
       chatGreeting:assistant?.welcome==='Hello! Ask me about marketplace services, products or warehouse storage.'?undefined:assistant?.welcome,
       voice:assistant?.voice!==false,voiceReady:speechConfigured(),whatsapp:site.whatsapp,
-      layoutPreview:process.env.ZYNTEK_VOICE_LAYOUT_PREVIEW==='1'&&/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(process.env.APP_URL??'')}}/><ProductQuickViewHost/><CompareTrayHost/><Consent/></LocaleOverridesProvider>;
+      layoutPreview:process.env.ZYNTEK_VOICE_LAYOUT_PREVIEW==='1'&&/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(process.env.APP_URL??'')}}/>{!signedIn&&!checkoutPage&&<CustomerLeadPopup signedIn={false} brand={site.brand} logo={site.logo} email={site.email} suppressed={blockEnquiry}/>}<ProductQuickViewHost/><CompareTrayHost/><Consent/></LocaleOverridesProvider>;
 }
 const serviceIcons=[Store,TrendingUp,Warehouse];
 export function ServiceCard({item,image,eager=false,compareItem,disableTilt=false,immediate=false}:{item:{
