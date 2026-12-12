@@ -251,7 +251,6 @@ export function GrowthFrameworkSection({
   return <section className="shell section" aria-labelledby="growth-framework-title">
     <div className="mkt-network-head" style={{marginBottom:22}}>
       <div>
-        <span className="kicker"><TrendingUp size={13} aria-hidden="true"/> Proven 3-Step Growth Framework</span>
         <h2 id="growth-framework-title">From Catalog Readiness to Pan-India &amp; Global Scale</h2>
         <p className="muted">A disciplined operating system built for Indian e-commerce brands—combining marketplace growth, financial control, and physical 3PL execution.</p>
       </div>
@@ -269,7 +268,7 @@ export function GrowthFrameworkSection({
     </div>
 
     <AnimatedCardGrid className="growth-grid" disableParallax>
-      {activeSteps.map(item=><AnimatedCard key={item.step+item.title} className="panel growth-card" disableParallax>
+      {activeSteps.map(item=><AnimatedCard key={item.step+item.title} interactive={false} className="panel growth-card" disableParallax>
         <div className="growth-card-top">
           <span className="growth-step-badge tabular-nums">{item.step}</span>
           <h3>{item.title}</h3>
@@ -320,7 +319,6 @@ export function TrustPillarsSection({
   return <section className="shell section" aria-labelledby="trust-pillars-title">
     <div className="mkt-network-head" style={{marginBottom:20}}>
       <div>
-        <span className="kicker"><ShieldCheck size={13} aria-hidden="true"/> Why Brands Trust ZYNTEK</span>
         <h2 id="trust-pillars-title">Six Operational Pillars Behind Every Dispatched Order</h2>
         <p className="muted">Transparent floor-level operations, verified settlements, and real accountability under one roof.</p>
       </div>
@@ -336,7 +334,7 @@ export function TrustPillarsSection({
 
     {/* Numbered Pillars */}
     <AnimatedCardGrid className="trust-pillars-grid" disableParallax>
-      {activePillars.map(pillar=><AnimatedCard key={pillar.code+pillar.title} className="panel trust-pillar-card" disableParallax>
+      {activePillars.map(pillar=><AnimatedCard key={pillar.code+pillar.title} interactive={false} className="panel trust-pillar-card" disableParallax>
         <span className="calc-formula-step tabular-nums">{pillar.code}</span>
         <h3>{pillar.title}</h3>
         <p className="muted">{pillar.detail}</p>
@@ -346,7 +344,6 @@ export function TrustPillarsSection({
     {/* Leadership / Operations Credibility Block */}
     <div className="panel trust-credibility-bar">
       <div className="trust-credibility-copy">
-        <span className="kicker"><Building2 size={13} aria-hidden="true"/> {activeLeadership.kicker}</span>
         <h3>{activeLeadership.heading}</h3>
         <p className="muted">{activeLeadership.body}</p>
       </div>
@@ -378,7 +375,6 @@ export function OpsTechStackSection({
   return <section className="shell section" aria-labelledby="ops-tech-title">
     <div className="mkt-network-head" style={{marginBottom:18}}>
       <div>
-        <span className="kicker"><Cpu size={13} aria-hidden="true"/> Operations &amp; Tech Stack</span>
         <h2 id="ops-tech-title">Connected Workflows Across Every Sales &amp; Fulfillment Layer</h2>
         <p className="muted">Switch across our operational modules to see how ZYNTEK software and floor SOPs keep your brand running smoothly.</p>
       </div>
@@ -417,7 +413,6 @@ export function OpsTechStackSection({
         {current.capabilities.map(cap=><article key={cap.name} className="techstack-cap-card">
           <div className="techstack-cap-top">
             <strong>{cap.name}</strong>
-            <span className="calc-badge">{cap.badge}</span>
           </div>
           <p className="muted">{cap.detail}</p>
         </article>)}
@@ -460,7 +455,6 @@ export function ClientStoriesCarousel({
   return <section className="shell section" aria-labelledby="client-stories-title">
     <div className="mkt-network-head" style={{marginBottom:18}}>
       <div>
-        <span className="kicker"><Layers3 size={13} aria-hidden="true"/> Seller Stories</span>
         <h2 id="client-stories-title">How Growing Indian Brands Scale with ZYNTEK</h2>
         <p className="muted">Verified operational outcomes across electronics, FMCG quick commerce, apparel, and UAE cross-border exports.</p>
       </div>
@@ -491,7 +485,7 @@ export function ClientStoriesCarousel({
 
         <div className="story-card-foot">
           <div className="story-channels">
-            {story.channels.map(ch=><span key={ch} className="calc-badge">{ch}</span>)}
+            <small className="muted">{story.channels.join(' · ')}</small>
           </div>
           <div className="story-author">
             <strong>{story.author}</strong>
@@ -524,12 +518,10 @@ export function SplitFaqSection({
     <div className="shell section split-faq-layout">
       {/* Left Sticky CTA & Ask Zeni Handoff */}
       <aside className="split-faq-sticky">
-        <span className="kicker">FAQs &amp; Support</span>
         <h2 id="split-faq-heading">{heading}</h2>
         <p className="muted">Quick answers on marketplace onboarding, 10-minute quick commerce, warehouse slot holds, GST billing, and settlement reconciliation.</p>
 
         <div className="panel split-faq-cta-card">
-          <span className="kicker"><Clock3 size={12} aria-hidden="true"/> Still have questions?</span>
           <h3>Get a Free 48-Hour Seller Account Audit</h3>
           <p className="muted">Talk to our team in English, हिन्दी, தமிழ், ಕನ್ನಡ, తెలుగు, or मराठी—or ask Zeni instantly.</p>
           <div className="split-faq-cta-actions">

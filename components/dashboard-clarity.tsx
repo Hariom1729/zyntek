@@ -305,7 +305,6 @@ export function InfoTip({
  */
 export function SectionHeader({
   guideId,
-  kicker,
   title,
   officialTerm,
   subtitle,
@@ -335,7 +334,6 @@ export function SectionHeader({
   return (
     <div className={'clarity-section-header'+(compact?' is-compact':'')}>
       <div className="clarity-section-copy">
-        {kicker&&<span className="kicker">{kicker}</span>}
         <div className="clarity-heading-row">
           <Heading className="clarity-heading">
             {resolvedTitle}

@@ -136,10 +136,9 @@ export function SellerCalculatorsHub({
         return <Link key={platform.slug} href={`/calculators/${platform.slug}`} className="panel calc-platform-card">
           <div className="calc-platform-card-head">
             <span className="calc-platform-icon" aria-hidden="true"><Icon size={18}/></span>
-            <div className="calc-platform-badges tabular-nums">
-              <span className="calc-badge">{platform.currency}</span>
-              <span className="calc-badge">{platform.defaultTaxRatePct}% {platform.currency==='AED'?'VAT':'GST'}</span>
-            </div>
+            <small className="card-meta-inline tabular-nums">
+              {platform.currency} · {platform.defaultTaxRatePct}% {platform.currency==='AED'?'VAT':'GST'}
+            </small>
           </div>
           <div className="calc-platform-card-body">
             <small className="card-category">{groupLabel}</small>
@@ -166,7 +165,6 @@ export function SellerCalculatorsHub({
     {/* Contextual ZYNTEK Warehouse CTA Banner */}
     <div className="panel calc-cta-banner">
       <div className="calc-cta-copy">
-        <span className="kicker">ZYNTEK 3PL &amp; Fulfillment</span>
         <h2>Lower your storage &amp; fulfillment fees with ZYNTEK Warehouses</h2>
         <p className="muted">Stage inventory closer to regional marketplaces and quick-commerce dark stores to cut National shipping slabs and dark-store aging fees.</p>
       </div>
@@ -179,7 +177,6 @@ export function SellerCalculatorsHub({
     <section className="panel calc-cat-directory" aria-labelledby="calc-cat-directory-title">
       <div className="calc-cat-directory-head">
         <div>
-          <span className="kicker">Reference Fee Table</span>
           <h2 id="calc-cat-directory-title">Search {CATEGORY_FEE_TABLE.length} Product Category Commission Rates</h2>
           <p className="muted">Indicative commission percentages auto-filled inside each platform calculator (editable on every screen).</p>
         </div>
@@ -615,7 +612,6 @@ export function SellerPlatformCalculator({
       <aside className="panel calc-results-panel" aria-live="polite" aria-label="Live profit and fee summary">
         <div className="calc-panel-head">
           <div>
-            <span className="kicker">Live Settlement Preview</span>
             <h2>{platform.name} Breakdown</h2>
           </div>
           <button type="button" className="button secondary small" onClick={()=>void copyBreakdown()}>
@@ -700,7 +696,6 @@ export function SellerPlatformCalculator({
     {/* Formula Guide */}
     <section className="calc-section-block" aria-labelledby="calc-formula-title">
       <div className="calc-section-head">
-        <span className="kicker">How It Works</span>
         <h2 id="calc-formula-title">{platform.name} Fee &amp; Profit Formula Guide</h2>
       </div>
       <div className="calc-formula-grid">
@@ -716,7 +711,6 @@ export function SellerPlatformCalculator({
     {/* Platform FAQs */}
     <section className="calc-section-block" aria-labelledby="calc-faq-title">
       <div className="calc-section-head">
-        <span className="kicker">FAQs</span>
         <h2 id="calc-faq-title">{platform.name} Seller Fee Questions</h2>
       </div>
       <div className="faq-list">

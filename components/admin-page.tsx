@@ -133,7 +133,7 @@ export async function Dashboard({current,area,query,brand}:{current:PortalIdenti
       </section>}
       {kind==='role'&&<p className="muted">Enter one permission per line. Available scopes: warehouse, slot, booking, order, customer, analytics, lead, coupon, service, product, category, faq, testimonial, blog, legal, media, settings, seo, ticket, chatbot, payment, audit, notification.</p>}
       {query.mode==='preview'&&row&&kind==='product'&&<article className="panel prose">
-        {row.gallery?.[0]&&<img src={row.gallery[0]} alt={row.title}/>}<span className="kicker">{row.category||'Catalogue preview'}</span>
+        {row.gallery?.[0]&&<img src={row.gallery[0]} alt={row.title}/>}{row.category&&<small className="card-meta-inline">{row.category}</small>}
         <h2>{row.title}</h2><p>{row.description}</p><p>{row.priceType==='quote'?'Request a quote':amountINR(Number(currentRate(row))*100)}</p>
         <p>SKU {row.sku} · Stock {row.stock}</p><Link className="button secondary" href={'/admin/products?record='+row.key}>Edit product</Link></article>}
       {editor&&query.mode!=='preview'&&<AdminEditor key={query.mode??row?.key??area} kind={kind} row={query.mode==='copy'&&row?{...row,key:undefined,published:false,title:row.title+' copy'}:row??undefined} area={area} facilities={facilities}/>}

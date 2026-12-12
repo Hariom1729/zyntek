@@ -85,7 +85,6 @@ export function SmartFaq({rows}:{rows:RawFaq[]}) {
               onClick={()=>setOpenKey(isOpen?null:item.key)}
             >
               <div className="sf-faq-trigger-copy">
-                <span className="sf-tag-pill">{item.topic}</span>
                 <strong>{item.title}</strong>
               </div>
               <ChevronDown size={18} className="sf-faq-chevron" aria-hidden="true"/>
@@ -113,9 +112,8 @@ export function SmartFaq({rows}:{rows:RawFaq[]}) {
     )}
 
     {showZeniCallout&&(
-      <AnimatedCard as="aside" disableParallax className="sf-zeni-handoff" aria-label="Ask Zeni assistant">
+      <AnimatedCard as="aside" interactive={false} disableParallax className="sf-zeni-handoff" aria-label="Ask Zeni assistant">
         <div className="sf-zeni-handoff-copy">
-          <span className="kicker"><Sparkles size={12} aria-hidden="true"/> Instant AI Concierge</span>
           <strong>
             {query.trim()
               ?`Still have a question about “${query.trim()}”?`

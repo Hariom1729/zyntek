@@ -272,7 +272,7 @@ export function AccountSecurityCard({
           style={{
             padding: '12px 14px',
             borderRadius: 10,
-            border: '1px solid var(--border, #e5e7eb)',
+            border: '1px solid var(--color-border, #E5E3DD)',
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
@@ -310,7 +310,7 @@ export function AccountSecurityCard({
           style={{
             padding: '12px 14px',
             borderRadius: 10,
-            border: '1px solid var(--border, #e5e7eb)',
+            border: '1px solid var(--color-border, #E5E3DD)',
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
@@ -500,7 +500,7 @@ export function AccountSecurityCard({
                   style={{
                     padding: '10px 12px',
                     borderRadius: 10,
-                    border: '1px solid var(--border, #e5e7eb)',
+                    border: '1px solid var(--color-border, #E5E3DD)',
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',

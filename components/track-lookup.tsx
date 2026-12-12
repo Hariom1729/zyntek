@@ -70,7 +70,6 @@ export function TrackLookup({
   return <section className="sf-track-section" aria-labelledby={headingId}>
     <div className="sf-track-grid">
       <AnimatedCard as="div" interactive={false} disableParallax className="panel sf-track-form-card">
-        <span className="kicker">Self-Service Tracking</span>
         <h2 id={headingId}><T k="track.title"/></h2>
         <p className="sf-lead"><T k="track.subtitle"/></p>
 
@@ -138,7 +137,7 @@ export function TrackLookup({
           >
             <div className="sf-track-result-head">
               <div>
-                <span className="kicker">{result.type==='booking'?'Warehouse Booking':'Order Dispatch'}</span>
+                <small className="card-meta-inline">{result.type==='booking'?'Warehouse Booking':'Order Dispatch'}</small>
                 <h3 className="tabular-nums">{result.reference}</h3>
               </div>
               <div className="sf-track-badges">
@@ -187,7 +186,7 @@ export function TrackLookup({
 
             {result.positionCodes.length>0&&(
               <div className="sf-track-bays">
-                <span className="kicker"><Warehouse size={13}/> Allocated Bays</span>
+                <strong className="card-meta-inline"><Warehouse size={13}/> Allocated Bays</strong>
                 <div className="sf-track-bay-chips tabular-nums">
                   {result.positionCodes.map(code=><span key={code}>{code}</span>)}
                 </div>

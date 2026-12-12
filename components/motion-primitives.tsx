@@ -796,10 +796,10 @@ function PlatformBrandIcon({name}:{name:string}) {
     <circle cx="17.8" cy="20.1" r="1.4" fill="#FFFFFF"/>
   </svg>;
   return <svg viewBox="0 0 28 28" width="48" height="48" aria-hidden="true">
-    <rect width="28" height="28" rx="7" fill="#4F46E5"/>
-    <path d="M14 7.5L21 11.2L14 14.9L7 11.2L14 7.5Z" fill="#FFFFFF"/>
-    <path d="M7.5 14.8L14 18.4L20.5 14.8" stroke="#C7D2FE" strokeWidth="1.9" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
-    <path d="M7.5 18.4L14 22L20.5 18.4" stroke="#A5B4FC" strokeWidth="1.9" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
+    <rect width="28" height="28" rx="4" fill="#262626"/>
+    <path d="M14 7.5L21 11.2L14 14.9L7 11.2L14 7.5Z" fill="#FAFAF7"/>
+    <path d="M7.5 14.8L14 18.4L20.5 14.8" stroke="#D6D3CB" strokeWidth="1.9" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
+    <path d="M7.5 18.4L14 22L20.5 18.4" stroke="#C5A059" strokeWidth="1.9" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
   </svg>;
 }
 
@@ -832,7 +832,7 @@ export function PlatformMarquee({
 
   return <section className={`platform-band ${className}`.trim()} aria-label="Supported ecommerce marketplaces">
     <div className="shell platform-marquee-shell">
-      <span className="kicker platform-marquee-label">{label}</span>
+      <span className="platform-marquee-label">{label}</span>
       <div className="platform-marquee-viewport">
         {reduce
           ?renderTrack(false)

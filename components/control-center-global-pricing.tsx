@@ -352,8 +352,7 @@ export function GlobalPricingManager({
       {/* Live Tax Preview Simulator */}
       <aside className="ops-card cc-sim-panel" aria-live="polite">
         <div className="cc-sim-head">
-          <span className="kicker"><Calculator size={13} aria-hidden="true"/> Live Tax Simulator</span>
-          <h4>{preview.label}</h4>
+          <h4><Calculator size={14} aria-hidden="true" style={{verticalAlign:'middle',marginRight:6}}/>{preview.label}</h4>
           <p className="muted">Verify exact CGST/SGST vs IGST, shipping thresholds, and deposit math before publishing.</p>
         </div>
 

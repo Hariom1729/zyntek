@@ -84,6 +84,7 @@ export function SpaceCheckout({
   const [status,setStatus]=useState('');
   const [orderId,setOrderId]=useState('');
   const [terminal,setTerminal]=useState(false);
+  const [returning,setReturning]=useState(false);
 
   const bookingPoll=useRef(0);
   const form=useRef<HTMLFormElement>(null);
@@ -93,7 +94,7 @@ export function SpaceCheckout({
   const paymentEnabled=(ready||sandboxAllowed)&&!preview;
 
   useEffect(()=>{
-    if(expired||booking)return;
+    if(expired||booking){setLoading(false);return;}
     let ignore=false;
     setLoading(true);setError('');
     const timer=setTimeout(()=>{
@@ -220,7 +221,7 @@ export function SpaceCheckout({
         description:`${place.title} · ${(selection.codes??[]).join(', ')} (${data.bookingKey})`,
         prefill:{name:customer.name,email:customer.email,contact:customer.phone},
         notes:{bookingKey:data.bookingKey,warehouseId:place.key,holdId:hold.id,type:'warehouse_booking'},
-        theme:{color:isDark?'#111111':'#4F46E5'},
+        theme:{color:isDark?'#111111':'#262626'},
         modal:{
           ondismiss:()=>{
             setProcessing(false);
@@ -247,6 +248,21 @@ export function SpaceCheckout({
       setError((err as Error).message);
     }finally{
       setProcessing(false);
+    }
+  }
+
+  async function handleReturnToMap() {
+    if(returning||verifying)return;
+    setReturning(true);
+    setError('');
+    try{
+      if(booking&&!terminal){
+        await post('warehouses/holds/'+hold.id+'/release',{});
+      }
+      location.assign(map);
+    }catch(err){
+      setReturning(false);
+      setError((err as Error).message||'Could not release the pending payment hold. Please try again.');
     }
   }
 
@@ -342,8 +358,10 @@ export function SpaceCheckout({
         {preview&&<p className="notice">This is an illustrative floor plan. Payments are disabled for the preview warehouse.</p>}
 
         <div className="actions">
-          <a href={map} className="button secondary"><ArrowLeft size={16}/> Return to map</a>
-          {!terminal&&<button type="submit" className="button" disabled={expired||!paymentEnabled||processing||verifying||!booking&&(loading||!quote?.size.sufficient||!review.slot)}>
+          <button type="button" className="button secondary" disabled={returning||verifying} onClick={()=>void handleReturnToMap()}>
+            <ArrowLeft size={16}/> {returning?'Returning to map…':booking?'Release & change slot':'Change slot on map'}
+          </button>
+          {!terminal&&<button type="submit" className="button" disabled={expired||returning||!paymentEnabled||processing||verifying||!booking&&(loading||!quote?.size.sufficient||!review.slot)}>
             {payLabel}<ArrowRight size={16}/>
           </button>}
           {!!booking&&<a className="text-link" href="/account/bookings">Your bookings</a>}
@@ -351,8 +369,15 @@ export function SpaceCheckout({
       </form>
 
       <aside className="panel space-checkout-summary layer-stack">
-        <span className="kicker">Booking summary</span>
-        <h2>{place.title}</h2>
+        <div className="space-summary-title">
+          <div>
+            <span className="kicker">Booking summary</span>
+            <h2>{place.title}</h2>
+          </div>
+          {!terminal&&!verifying&&<button type="button" className="button secondary small" disabled={returning} onClick={()=>void handleReturnToMap()}>
+            Change slot
+          </button>}
+        </div>
         <div className="selected-positions">{(selection.codes??[]).map(code=><span key={code}><Check size={15}/>{code}</span>)}</div>
         {layout&&!!selection.codes?.length&&<StorageLocationPreview warehouse={place.key} title={place.title} layout={layout} selectedCodes={selection.codes} occupancy={occupancy} dates={{start:hold.start,end:hold.end}}/>}
         <p><CalendarDays size={16}/> {hold.start} to {hold.end} {quote?`(${quote.days} days · ${quote.months} billing mo)`:''}</p>

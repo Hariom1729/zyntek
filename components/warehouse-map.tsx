@@ -377,7 +377,13 @@ export function SpaceMapPicker({warehouse,title,layout,version,assets,initial,si
   }
 
   async function setUnits(codes:string[]) {
-    if(codes.length)setActiveCode(codes.at(-1)!);
+    if(codes.length){
+      setActiveCode(codes.at(-1)!);
+    }else{
+      setActiveCode('');
+      setFocused3D('');
+    }
+    if(focused3D&&!codes.includes(focused3D))setFocused3D('');
     await syncSelection({...selection,codes});
   }
 

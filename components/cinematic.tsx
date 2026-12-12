@@ -93,7 +93,7 @@ export function Workflow({steps}:{steps:{name:string;detail:string}[]}) {
   const icons=[ScanLine,Box,PackageCheck,Truck];
   return <AnimatedCardGrid as="ol" className="cinematic-workflow" disableParallax>{steps.map((step,index)=>{
     const Icon=icons[index%icons.length];
-    return <AnimatedCard as="li" key={step.name} disableParallax><AnimatedCardBadge className="workflow-icon"><Icon size={20}/></AnimatedCardBadge><strong>{step.name}</strong>{step.detail&&<p>{step.detail}</p>}</AnimatedCard>;
+    return <AnimatedCard as="li" key={step.name} interactive={false} disableParallax><AnimatedCardBadge className="workflow-icon"><Icon size={20}/></AnimatedCardBadge><strong>{step.name}</strong>{step.detail&&<p>{step.detail}</p>}</AnimatedCard>;
   })}</AnimatedCardGrid>;
 }
 export function ImageGallery({images,product=false}:{images:Visual[];product?:boolean}) {
@@ -150,7 +150,6 @@ export function ImageGallery({images,product=false}:{images:Visual[];product?:bo
           <ImageFrame image={image} sizes="(max-width: 720px) 100vw, 55vw"/>
         </motion.div>
       </AnimatePresence>
-      {image?.caption&&<span className="gallery-view-badge">{image.caption}</span>}
       {image&&<button className="icon-btn gallery-zoom" type="button" aria-label="Enlarge image" onClick={()=>setZoom(true)}><ZoomIn size={19}/></button>}
       {images.length>1&&<div className="gallery-navigation">
         <button className="icon-btn" type="button" aria-label="Previous image" onClick={()=>move(-1)}><ChevronLeft size={18}/></button>

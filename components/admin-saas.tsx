@@ -91,7 +91,7 @@ export function AdminPlansAndRatesView() {
   return <section className="grid gap-4">
     <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(300px,1fr))',gap:14}}>
       <form className="panel" style={{padding:18,display:'grid',gap:10}} onSubmit={savePlan}>
-        <div><span className="kicker">SaaS Subscriptions</span><h3><Layers size={15}/> Subscription Plans <InfoTip tipKey="admin.saas.subVsVar"/></h3></div>
+        <div><h3><Layers size={15}/> Subscription Plans <InfoTip tipKey="admin.saas.subVsVar"/></h3></div>
         <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>
           <label>Code<input value={planCode} onChange={e=>setPlanCode(e.target.value)} required/></label>
           <label>Name<input value={planName} onChange={e=>setPlanName(e.target.value)} required/></label>
@@ -106,7 +106,7 @@ export function AdminPlansAndRatesView() {
       </form>
 
       <form className="panel" style={{padding:18,display:'grid',gap:10}} onSubmit={saveRatePolicy}>
-        <div><span className="kicker">Warehouse Billing Basis</span><h3><DollarSign size={15}/> Facility Rate Policy <InfoTip tipKey="seller.billingBasis"/></h3></div>
+        <div><h3><DollarSign size={15}/> Facility Rate Policy <InfoTip tipKey="seller.billingBasis"/></h3></div>
         <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>
           <label>Warehouse<input value={policyWh} onChange={e=>setPolicyWh(e.target.value)} required/></label>
           <label>Billing basis<select value={basis} onChange={e=>setBasis(e.target.value as StorageBillingBasis)}>
@@ -126,7 +126,7 @@ export function AdminPlansAndRatesView() {
 
     <div className="panel" style={{padding:18,display:'grid',gap:10}}>
       <div className="record-title">
-        <div><span className="kicker">Legacy Ownership Migration</span><h3><Database size={15}/> Workspace Backfill &amp; Reconciliation Queue</h3></div>
+        <div><h3><Database size={15}/> Workspace Backfill &amp; Reconciliation Queue</h3></div>
         <button type="button" className="button secondary small" disabled={busy} onClick={()=>void runBackfill()}>Run Ownership Backfill</button>
       </div>
       {unowned.length>0?(

@@ -43,7 +43,7 @@ export function BookingCalendar({warehouses,bookings,slots,blocks}:{warehouses:{
 
   return <div className="warehouse-admin-page">
     <div className="panel layout-toolbar">
-      <div><span className="kicker">Warehouse schedule</span><h2><CalendarDays size={18}/> Booking &amp; receiving calendar <InfoTip label="Daily Traffic Coordination" what="Combines active storage leases, receiving appointment slots, and maintenance blocks by calendar day." why="Click any date cell to inspect exact arrivals and prevent overloading dock crews."/></h2><p>Track confirmed bookings, inbound receiving slots, maintenance blocks, and admin reservations.</p></div>
+      <div><h2><CalendarDays size={18}/> Booking &amp; receiving calendar <InfoTip label="Daily Traffic Coordination" what="Combines active storage leases, receiving appointment slots, and maintenance blocks by calendar day." why="Click any date cell to inspect exact arrivals and prevent overloading dock crews."/></h2><p>Track confirmed bookings, inbound receiving slots, maintenance blocks, and admin reservations.</p></div>
       <div className="actions" style={{flexWrap:'wrap',gap:8}}>
         <select aria-label="Filter warehouse" value={facility} onChange={e=>setFacility(e.target.value)} style={{width:'auto',minWidth:180}}>
           <option value="">All warehouses</option>
@@ -157,8 +157,7 @@ export function DockTimelineBoard({
   return <section className="dock-timeline-board panel" aria-label="Daily Loading Dock Timeline">
     <div className="layout-toolbar">
       <div>
-        <span className="kicker"><Truck size={13}/> Dock Door Scheduler ({windowLabel})</span>
-        <h3>Daily Dock Timeline View <InfoTip label="Loading Dock Door Lanes" what="Tracks hourly inbound and outbound truck reservations across active loading doors." why="Check vehicles In and Out in real time so arriving trucks never collide on the same loading door."/></h3>
+        <h3>Daily Dock Timeline ({windowLabel}) <InfoTip label="Loading Dock Door Lanes" what="Tracks hourly inbound and outbound truck reservations across active loading doors." why="Check vehicles In and Out in real time so arriving trucks never collide on the same loading door."/></h3>
       </div>
       <div className="actions" style={{flexWrap:'wrap',gap:8}}>
         {warehouses.length>1&&<select aria-label="Dock warehouse" value={warehouse} onChange={e=>{const next=e.target.value;setWarehouse(next);void reload(next,date);}} style={{width:'auto',minWidth:180}}>

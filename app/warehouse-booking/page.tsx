@@ -54,7 +54,7 @@ export default async function WarehouseBookingPage({searchParams}:{searchParams:
     <section className="shell section">
       {bookable.length?<BookingForm facilities={bookable.map(({key,title,units,addons,depositPercent,openingHours,restrictions})=>({key,title,units,addons,depositPercent,openingHours,restrictions}))}
         slots={available.map(({key,date,time,facility})=>({key,date,time,facility}))} paymentReady={paymentMode().ready} signedIn={!!current} prefill={prefill} documentsReady={!!process.env.S3_BUCKET}/>:
-        <div className="two-col"><div><span className="kicker">{site.address}</span><h2>Tell us what you need to store.</h2><p>Online receiving appointments are currently closed. The team can discuss your storage requirements and confirm the next steps.</p><Link className="text-link" href="/services/warehouse-storage">View warehouse services <ArrowRight size={16}/></Link></div>
+        <div className="two-col"><div><p className="card-meta-inline" style={{margin:'0 0 6px'}}>{site.address}</p><h2>Tell us what you need to store.</h2><p>Online receiving appointments are currently closed. The team can discuss your storage requirements and confirm the next steps.</p><Link className="text-link" href="/services/warehouse-storage">View warehouse services <ArrowRight size={16}/></Link></div>
           <ContactForm storage selection="Warehouse storage" description={[prefill.start&&'Start: '+prefill.start,prefill.end&&'End: '+prefill.end,prefill.quantity&&'Quantity: '+prefill.quantity].filter(Boolean).join('\n')}/></div>}
     </section>
     <section className="shell section warehouse-gallery"><h2>Warehouse gallery</h2><ImageGallery images={gallery.length?gallery:[site.visuals.warehouse??visuals.hero,visuals.fulfillment]}/></section>

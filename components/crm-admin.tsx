@@ -45,7 +45,7 @@ export function PopupSettingsPanel({initial}:{initial:PopupSettings}) {
 
   return <form className="panel form" onSubmit={save}>
     <div className="space-date-heading">
-      <div><span className="kicker">Lead capture configuration</span><h2>Customer popup &amp; CRM settings</h2><p>Control popup timing, form fields, target pages, notifications and follow-up reminders.</p></div>
+      <div><h2>Customer popup &amp; CRM settings</h2><p>Control popup timing, form fields, target pages, notifications and follow-up reminders.</p></div>
       <button type="submit" className="button" disabled={job.busy}>{job.busy?'Saving…':'Save settings'}</button>
     </div>
     <Status job={job}/>
@@ -166,7 +166,7 @@ export function CustomersAndLeadsDashboard({data,settings,users,initialTab='lead
 
       {m.mostRequestedServices.length>0&&<section className="panel" style={{padding:'14px 18px'}}>
         <div style={{display:'flex',flexWrap:'wrap',gap:'8px 16px',alignItems:'center',justifyContent:'space-between'}}>
-          <span className="kicker">Most requested services</span>
+          <strong className="card-meta-inline">Most requested services</strong>
           <div style={{display:'flex',flexWrap:'wrap',gap:8}}>{m.mostRequestedServices.map(([svc,cnt])=><span key={svc} className="status">{svc}: {cnt}</span>)}</div>
         </div>
       </section>}

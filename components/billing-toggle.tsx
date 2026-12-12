@@ -57,7 +57,6 @@ export function BillingCycleShowcase({
   return <div className={'billing-cycle-showcase panel'+(context==='storage'?' is-compact':'')}>
     <div className="billing-cycle-head">
       <div>
-        <span className="kicker"><Sparkles size={12} aria-hidden="true"/> Flexible Commit Pricing</span>
         <h3>{context==='storage'?'Estimate bay commitment savings':'Compare monthly & committed plans'}</h3>
       </div>
 
@@ -83,7 +82,7 @@ export function BillingCycleShowcase({
         return <AnimatedCard key={plan.key} disableParallax className="billing-rate-card">
           <div className="billing-rate-top">
             <strong>{plan.title}</strong>
-            {calc.savingsPercent>0&&<span className="billing-savings-pill">Save {calc.savingsPercent}% ({rupees(calc.savingsInr)})</span>}
+            {calc.savingsPercent>0&&<small className="billing-savings-note tabular-nums">Save {calc.savingsPercent}% ({rupees(calc.savingsInr)})</small>}
           </div>
           <div className="billing-rate-value">
             <strong className="tabular-nums">

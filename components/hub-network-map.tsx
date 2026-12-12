@@ -76,16 +76,15 @@ export function HubNetworkMap({
   return <ScrollScaleFrame><section className={'sf-hub-section'+(compact?' is-compact':'')} aria-labelledby={headingId}>
     <div className="sf-section-head">
       <div>
-        <span className="kicker">Pan-India Fulfillment Network</span>
         <MaskedHeadline as="h2" id={headingId}>Check hub reach &amp; live warehouse capacity</MaskedHeadline>
         <p className="sf-lead">Select any logistics node or enter a 6-digit destination PIN code to preview cutoff times, transit speed, and open storage bays.</p>
       </div>
     </div>
 
     <AnimatedCardGrid className="sf-hub-grid" disableParallax>
-      <AnimatedCard as="div" disableParallax className="sf-map-card">
+      <AnimatedCard as="div" interactive={false} disableParallax className="sf-map-card">
         <div className="sf-map-topbar">
-          <span className="sf-map-chip"><Navigation size={13} aria-hidden="true"/> 6 Strategic Nodes · Pan-India Line-Haul</span>
+          <span className="sf-map-label">6 Strategic Nodes · Pan-India Line-Haul</span>
           <span className="sf-map-caption">Click any hub pin</span>
         </div>
 
@@ -166,11 +165,11 @@ export function HubNetworkMap({
             animate={{opacity:1,y:0}}
             exit={reduce?undefined:{opacity:0,y:-4}}
             transition={{duration:0.18}}
-            className="sf-hub-detail-card layer-interactive"
+            className="sf-hub-detail-card"
           >
             <div className="sf-hub-detail-top">
               <div>
-                <span className="kicker">{activeHub.city}, {activeHub.state}</span>
+                <small className="card-meta-inline">{activeHub.city}, {activeHub.state}</small>
                 <h3>{activeHub.name}</h3>
               </div>
               <span className={'sf-live-badge'+(activeHub.mapped?' is-mapped':'')}>
@@ -192,11 +191,9 @@ export function HubNetworkMap({
               </div>
             </dl>
 
-            <div className="sf-marketplace-tags" aria-label="Supported marketplaces at this hub">
-              {activeHub.marketplaces.map(mp=>(
-                <span key={mp} className="sf-tag-pill">{mp}</span>
-              ))}
-            </div>
+            <p className="sf-marketplace-channels" aria-label="Supported marketplaces at this hub">
+              <strong>Supported channels:</strong> {activeHub.marketplaces.join(' · ')}
+            </p>
 
             <div className="actions">
               <Link href={activeHub.bookingHref} className="button small">
@@ -209,9 +206,8 @@ export function HubNetworkMap({
           </motion.article>
         </AnimatePresence>
 
-        <AnimatedCard as="div" disableParallax className="sf-pin-checker-card">
+        <AnimatedCard as="div" interactive={false} disableParallax className="sf-pin-checker-card">
           <div className="sf-pin-head">
-            <span className="kicker"><MapPin size={12} aria-hidden="true"/> PIN-Code Reach Checker</span>
             <strong>Estimate dispatch &amp; transit speed</strong>
           </div>
 
@@ -248,7 +244,7 @@ export function HubNetworkMap({
                     <CheckCircle2 size={15} aria-hidden="true"/>
                     PIN <strong className="tabular-nums">{pinReach.pin}</strong> · Serviceable
                   </span>
-                  <span className="sf-tag-pill tabular-nums">{pinReach.transitWindow}</span>
+                  <span className="card-meta-inline tabular-nums">{pinReach.transitWindow}</span>
                 </div>
                 <p className="sf-pin-meta">
                   Assigned hub: <strong>{pinReach.nearestHub.name}</strong> ({pinReach.distanceTier})

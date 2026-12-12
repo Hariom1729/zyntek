@@ -140,7 +140,7 @@ test.describe.serial('100% Admin-Controlled Dynamic Platform E2E', () => {
     // 5. Verify live reflection on /, /products, /calculators/amazon-india, /fulfillment
     await gotoReady(page, `${origin}/`);
     await expect(page.locator('.site-announcement-bar')).toContainText(bannerText);
-    // Confirm <CustomerLeadPopup /> is permanently removed from PublicFrame
+    // Confirm signed-in admin sessions suppress the visitor CustomerLeadPopup dialog
     await expect(page.locator('.crm-popup-backdrop, .crm-popup-dialog')).toHaveCount(0);
     await assertZeroHorizontalOverflow(page, '/ desktop 1440px');
 

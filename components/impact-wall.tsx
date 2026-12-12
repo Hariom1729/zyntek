@@ -28,7 +28,6 @@ export function ImpactWall({limit,caseStudies}:{limit?:number;caseStudies?:reado
   return <ScrollScaleFrame><section className="sf-impact-section" aria-labelledby={headingId}>
     <RevealSection className="sf-impact-head">
       <div>
-        <span className="kicker">Verified Brand Outcomes</span>
         <MaskedHeadline as="h2" id={headingId}>Real operational benchmarks across marketplaces</MaskedHeadline>
         <p className="sf-lead">Filter by sales channel to inspect how sellers eliminate late dispatches, breakage, and fixed lease waste.</p>
       </div>
@@ -68,8 +67,7 @@ export function ImpactWall({limit,caseStudies}:{limit?:number;caseStudies?:reado
           </CurtainImage>
           <div className="sf-impact-body">
             <div className="sf-impact-meta">
-              <span className="sf-tag-pill">{study.platform}</span>
-              <small>{study.brandSector}</small>
+              <small>{study.platform} · {study.brandSector}</small>
             </div>
             <h3>{study.title}</h3>
             <p>{study.summary}</p>

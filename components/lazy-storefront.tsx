@@ -8,7 +8,7 @@ import type {WalkthroughStepCmsItem} from '@/lib/cms-modules-shared';
 import type {CrossSellProduct} from './pallet-previewer';
 
 function SectionPlaceholder({minHeight,label}:{minHeight:number;label:string}) {
-  return <div className="panel skeleton-shimmer" style={{minHeight,borderRadius:20}} aria-busy="true" role="status">
+  return <div className="panel skeleton-shimmer" style={{minHeight}} aria-busy="true" role="status">
     <span className="sr-only">{label}</span>
   </div>;
 }

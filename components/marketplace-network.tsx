@@ -52,7 +52,6 @@ export function MarketplaceNetworkGrid({compact=false,catalog}:{compact?:boolean
   return <section className="mkt-network-section" aria-labelledby="mkt-network-heading">
     <div className="mkt-network-head">
       <div>
-        <span className="kicker">Multi-Channel Seller Network</span>
         <h2 id="mkt-network-heading">Indian Marketplaces, Quick Commerce &amp; Global Expansion</h2>
         <p className="muted">One operational partner connecting account management, catalog compliance, fee reconciliation, and 3PL warehousing across {allChannels.length}+ sales channels.</p>
       </div>
@@ -97,7 +96,7 @@ export function MarketplaceNetworkGrid({compact=false,catalog}:{compact?:boolean
       {channels.map(ch=><AnimatedCard key={ch.id} className="panel mkt-channel-card" disableParallax>
         <div className="mkt-channel-top">
           <strong>{ch.name}</strong>
-          <span className="calc-badge">{ch.region}</span>
+          <small className="card-meta-inline">{ch.region}</small>
         </div>
         <small className="card-category">{ch.specialty}</small>
         <p className="muted">{ch.serviceFocus}</p>
@@ -118,7 +117,6 @@ export function QuickCommerceHomeStrip() {
   return <section className="shell section" aria-labelledby="qc-home-title">
     <div className="panel qc-home-banner">
       <div className="qc-home-copy">
-        <span className="kicker"><Zap size={13} aria-hidden="true"/> Quick Commerce Fulfillment</span>
         <h2 id="qc-home-title">Launch &amp; Replenish 10-Minute Dark Stores Without Aging Penalties</h2>
         <p className="muted">Onboard cleanly onto Blinkit, Zepto, Swiggy Instamart, Flipkart Minutes, Amazon Now, and JioMart—backed by ZYNTEK mother-warehouse pallet bays and live margin calculators.</p>
         <div className="qc-home-pill-row">
@@ -146,7 +144,7 @@ export function QuickCommerceHub({catalog}:{catalog?:MarketplaceCatalogConfig}) 
   return <div className="mkt-hub-stack">
     {/* 3-Step Workflow Strip */}
     <AnimatedCardGrid className="mkt-pillar-grid" disableParallax>
-      {workflowPillars.map(p=><AnimatedCard key={p.step+p.title} className="panel mkt-pillar-card" disableParallax>
+      {workflowPillars.map(p=><AnimatedCard key={p.step+p.title} interactive={false} className="panel mkt-pillar-card" disableParallax>
         <span className="calc-formula-step tabular-nums">{p.step}</span>
         <h3>{p.title}</h3>
         <p className="muted">{p.detail}</p>
@@ -155,7 +153,6 @@ export function QuickCommerceHub({catalog}:{catalog?:MarketplaceCatalogConfig}) 
 
     {/* Quick Commerce Platform Cards */}
     <div className="mkt-section-head">
-      <span className="kicker">{qcPlatforms.length} Quick Commerce Networks</span>
       <h2>Dark-Store Onboarding, Replenishment &amp; Fee Calculators</h2>
       <p className="muted">Model per-unit commission, inwarding, storage, and fulfillment fees before sending stock—then reserve mother-hub warehouse space with live slot visibility.</p>
     </div>
@@ -165,9 +162,9 @@ export function QuickCommerceHub({catalog}:{catalog?:MarketplaceCatalogConfig}) 
         <div className="qc-card-head">
           <div>
             <h3>{platform.name}</h3>
-            <small className="card-category">{platform.deliveryPromise}</small>
+            <small className="muted">{platform.deliveryPromise}</small>
           </div>
-          <span className="calc-badge tabular-nums"><Clock3 size={12}/> {platform.onboardingWindow.split(' ')[0]}d</span>
+          <small className="card-meta-inline tabular-nums">{platform.onboardingWindow.split(' ')[0]}d onboarding</small>
         </div>
 
         <div className="qc-meta-block">
@@ -202,7 +199,6 @@ export function QuickCommerceHub({catalog}:{catalog?:MarketplaceCatalogConfig}) 
     {/* Bottom Conversion Band */}
     <div className="panel calc-cta-banner">
       <div className="calc-cta-copy">
-        <span className="kicker">Mother-Warehouse + Dark-Store Sync</span>
         <h2>Keep Bulk Stock at ZYNTEK, Replenish Dark Stores Weekly</h2>
         <p className="muted">Cut expensive dark-store shelf-aging penalties by staging reserve cartons in ZYNTEK’s barcode-tracked bays with scheduled dock appointments.</p>
       </div>
@@ -237,7 +233,6 @@ export function ReconciliationHub({catalog}:{catalog?:MarketplaceCatalogConfig})
     {/* Interactive Fee & Claim Leakage Estimator */}
     <section className="panel recon-estimator" aria-labelledby="recon-estimator-title">
       <div className="recon-estimator-copy">
-        <span className="kicker"><FileSpreadsheet size={13} aria-hidden="true"/> Leakage Recovery Estimator</span>
         <h2 id="recon-estimator-title">Estimate Unclaimed Marketplace Payouts &amp; Overcharges</h2>
         <p className="muted">Most multi-channel sellers lose 1.5%–4% of GMV to missed SAFE-T/SPF return claims, courier weight-slab inflation, and uncredited RTOs.</p>
         <div className="recon-sliders">
@@ -279,16 +274,15 @@ export function ReconciliationHub({catalog}:{catalog?:MarketplaceCatalogConfig})
 
     {/* Reconciliation Pillars */}
     <div className="mkt-section-head">
-      <span className="kicker">{pillars.length}-Point Financial Control</span>
       <h2>End-to-End Marketplace &amp; 3PL Reconciliation</h2>
       <p className="muted">Tied directly into ZYNTEK’s barcode receiving, dock weigh-scales, and GST invoicing so every dispute is backed by timestamped operational evidence.</p>
     </div>
 
     <AnimatedCardGrid className="recon-pillar-grid" disableParallax>
-      {pillars.map(pillar=><AnimatedCard key={pillar.id} className="panel recon-pillar-card" disableParallax>
+      {pillars.map(pillar=><AnimatedCard key={pillar.id} interactive={false} className="panel recon-pillar-card" disableParallax>
         <div className="qc-card-head">
           <span className="calc-formula-step tabular-nums">{pillar.code}</span>
-          <span className="calc-badge tabular-nums">{pillar.typicalLeakage}</span>
+          <small className="card-meta-inline tabular-nums">{pillar.typicalLeakage}</small>
         </div>
         <h3>{pillar.title}</h3>
         <p className="muted">{pillar.summary}</p>
@@ -304,15 +298,14 @@ export function ReconciliationHub({catalog}:{catalog?:MarketplaceCatalogConfig})
 
     {/* Supported Platforms */}
     <div className="mkt-section-head">
-      <span className="kicker">Platform Coverage</span>
       <h2>Reconciliation Across All {platforms.length} Core Seller Channels</h2>
     </div>
 
     <div className="mkt-channel-grid">
-      {platforms.map(p=><article key={p.id} className="panel mkt-channel-card">
+      {platforms.map(p=><article key={p.id} className="panel layer-interactive mkt-channel-card">
         <div className="mkt-channel-top">
           <strong>{p.name}</strong>
-          <span className="calc-badge tabular-nums">{p.settlementCycle}</span>
+          <small className="card-meta-inline tabular-nums">{p.settlementCycle}</small>
         </div>
         <p className="muted">{p.commonDiscrepancies}</p>
         <div className="mkt-channel-links">
@@ -329,7 +322,6 @@ export function ReconciliationHub({catalog}:{catalog?:MarketplaceCatalogConfig})
     {/* 3PL Integration CTA */}
     <div className="panel calc-cta-banner">
       <div className="calc-cta-copy">
-        <span className="kicker"><ShieldCheck size={13} aria-hidden="true"/> Zero-Blind-Spot Operations</span>
         <h2>Combine ZYNTEK 3PL Fulfillment with Weekly Reconciliation</h2>
         <p className="muted">When ZYNTEK packs your orders and scans every return at our dock, claim evidence is captured automatically—maximizing SAFE-T, SPF, and courier reimbursement rates.</p>
       </div>

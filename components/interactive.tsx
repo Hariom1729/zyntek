@@ -213,9 +213,7 @@ export function StorageJump({facilities,today}:{facilities:{key:string;title:str
     <div className="quick-title">
       <AnimatedCardBadge className="service-icon"><CalendarDays size={22}/></AnimatedCardBadge>
       <div>
-        <div className="quick-title-heading"><h3>Plan your storage</h3>
-          {selectedFacility?.mapped!==false&&selectedFacility&&<span className="availability-pill live-preview-pill">Live availability</span>}
-        </div>
+        <div className="quick-title-heading"><h3>Plan your storage</h3></div>
         <p>{facilities.length?'Check live capacity, open units, and receiving slots before you reserve.':'Send your dates and quantity to our warehouse team.'}</p>
       </div>
     </div>
@@ -309,7 +307,6 @@ export function AuthForm({register,next}:{register:boolean;next?:string}) {
   return <div className="auth-page-shell">
     {!register&&<div className="panel auth-quick-panel">
       <div className="auth-quick-head">
-        <span className="kicker">Instant Access</span>
         <h3>Continue with Google or Phone OTP</h3>
         <p className="muted">Fast, passwordless verification for customers and brand teams.</p>
       </div>
@@ -399,7 +396,7 @@ async function hostedCheckout(data:Data,setState:(value:string)=>void) {
   const isDark=typeof document!=='undefined'&&document.documentElement.dataset.theme==='dark';
   const instance=new (window as any).Razorpay({
     key:data.key,order_id:data.order,amount:data.amount,currency:data.currency,name:document.title.split('|').at(-1)?.trim()||'ZYNTEK',description:data.reference,
-    theme:{color:isDark?'#111111':'#4F46E5'},
+    theme:{color:isDark?'#111111':'#262626'},
     handler:async (res:Data)=>{
       setState('Verifying your payment…');
       try {

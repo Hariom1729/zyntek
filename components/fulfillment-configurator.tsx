@@ -58,7 +58,6 @@ export function FulfillmentConfigurator({config}:{config?:FulfillmentBundleOverr
   return <section className="sf-config-section" aria-labelledby={headingId}>
     <div className="sf-section-head">
       <div>
-        <span className="kicker">Visual Fulfillment Bundle Builder</span>
         <MaskedHeadline as="h2" id={headingId}>Configure your warehouse &amp; dispatch workflow</MaskedHeadline>
         <p className="sf-lead">Select the exact inbound, marketplace prep, custom packaging, and returns modules your products require.</p>
       </div>
@@ -93,8 +92,8 @@ export function FulfillmentConfigurator({config}:{config?:FulfillmentBundleOverr
 
       <AnimatedCard as="aside" interactive={false} disableParallax className="panel sf-bundle-summary layer-stack" aria-live="polite">
         <div className="sf-bundle-head">
-          <span className="kicker"><Sparkles size={13} aria-hidden="true"/> Live Bundle Estimate</span>
-          <strong>{estimate.selectedModules.length} of {modulesList.length} modules selected</strong>
+          <strong>Live Bundle Estimate</strong>
+          <small className="muted tabular-nums">{estimate.selectedModules.length} of {modulesList.length} modules selected</small>
         </div>
 
         <label htmlFor={volumeId} className="sf-bundle-vol">

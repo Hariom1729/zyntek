@@ -256,7 +256,6 @@ export function HomepageSlideshow({slides,variant='gallery',active=true,covered=
     {!hero&&<div className="photo-gallery-footer">
       <div className="photo-gallery-caption">
         <div>
-          <span className="kicker">{slide.eyebrow}</span>
           <h3>{slide.title}</h3>
           <p>{slide.subtitle}</p>
         </div>

@@ -48,7 +48,6 @@ export function SavingsCalculator({compact=false,rates}:{compact?:boolean;rates?
   return <ScrollScaleFrame><section className={'sf-calc-section'+(compact?' is-compact':'')} aria-labelledby={headingId}>
     <div className="sf-section-head">
       <div>
-        <span className="kicker">3PL ROI Estimator</span>
         <MaskedHeadline as="h2" id={headingId}>Calculate your monthly time &amp; warehouse savings</MaskedHeadline>
         <p className="sf-lead">Compare running a leased godown and in-house packing crew against ZYNTEK pay-per-slot storage and automated fulfillment.</p>
       </div>
@@ -168,7 +167,7 @@ export function SavingsCalculator({compact=false,rates}:{compact?:boolean;rates?
         aria-live="polite"
       >
         <div className="sf-calc-output-head">
-          <span className="kicker"><Calculator size={13} aria-hidden="true"/> Estimated Monthly Impact</span>
+          <strong className="card-meta-inline"><Calculator size={13} aria-hidden="true"/> Estimated Monthly Impact</strong>
           <span className="sf-savings-badge tabular-nums">Save ~<RollingNumber value={result.savingsPct} suffix="%"/></span>
         </div>
 

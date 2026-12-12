@@ -89,7 +89,7 @@ export function BlogPlaybookIndex({playbooks}:{playbooks:SellerPlaybook[]}) {
             </Link>
             <div className="image-card-body">
               <div className="sf-playbook-meta-row">
-                <span className="kicker">{pb.topic}</span>
+                <small className="card-meta-inline">{pb.topic}</small>
                 <small className="tabular-nums"><Clock3 size={12}/> {readMins} min · {pb.checklist.length} steps</small>
               </div>
               <h3><Link href={'/blog/'+pb.slug}>{pb.title}</Link></h3>
@@ -198,7 +198,7 @@ export function BlogPlaybookArticle({playbook}:{playbook:SellerPlaybook}) {
           <Link href="/blog" className="text-link" style={{marginBottom:12,display:'inline-flex',alignItems:'center',gap:6}}>
             <ArrowLeft size={14}/> Back to Playbooks
           </Link>
-          <span className="kicker"><BookOpen size={12}/> Table of Contents</span>
+          <strong className="card-meta-inline" style={{display:'inline-flex',alignItems:'center',gap:6}}><BookOpen size={13}/> Table of Contents</strong>
           <div className="sf-playbook-toc-meta tabular-nums">
             <span>{readMins} min read</span>
             <span>Updated {playbook.updatedDate}</span>
@@ -228,7 +228,6 @@ export function BlogPlaybookArticle({playbook}:{playbook:SellerPlaybook}) {
         <section id="interactive-checklist" className="panel sf-checklist-panel">
           <div className="sf-checklist-head">
             <div>
-              <span className="kicker">Interactive Printable Checklist</span>
               <h2>{playbook.checklistTitle}</h2>
             </div>
             <span className="sf-checklist-count tabular-nums">{completedCount} of {playbook.checklist.length} completed ({checklistPct}%)</span>

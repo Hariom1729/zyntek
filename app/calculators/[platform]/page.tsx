@@ -97,7 +97,6 @@ export default async function PlatformCalculatorPage({params}:Props) {
           <span>/</span>
           <span>{cfg.name}</span>
         </div>
-        <span className="kicker">{groupMeta?.label??'Seller Calculator'} · {cfg.currency}</span>
         <MaskedHeadline as="h1" immediate>{cfg.name} Seller Profit &amp; Fee Calculator</MaskedHeadline>
         <p>{cfg.summary}</p>
       </div>

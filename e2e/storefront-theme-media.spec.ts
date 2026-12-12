@@ -63,13 +63,17 @@ test.describe('Storefront theme, media, hydration and overflow sanity',()=>{
       const badMedia=imgs
         .map(el=>({src:el.getAttribute('src'),filter:getComputedStyle(el).filter}))
         .filter(item=>item.filter!=='none');
-      return {bodyBg,cardShadow,badMedia};
+      const decoPillCount=document.querySelectorAll(
+        '.gallery-view-badge,.product-photo-count,.walkthrough-stage-badge,.live-preview-pill,.sf-tag-pill,.sf-map-chip,.calc-badge,.billing-savings-pill',
+      ).length;
+      return {bodyBg,cardShadow,badMedia,decoPillCount};
     });
 
     const rgbMatch=visualAudit.bodyBg.match(/\d+/g)?.slice(0,3).map(Number)??[255,255,255];
     expect(Math.max(...rgbMatch)-Math.min(...rgbMatch),'Dark mode body must be strict neutral monochrome').toBeLessThanOrEqual(4);
     expect(Math.max(...rgbMatch),'Dark mode body background must stay dark (#050505/#0a0a0a)').toBeLessThanOrEqual(16);
     expect(visualAudit.badMedia,'Dark mode images must preserve filter: none').toEqual([]);
+    expect(visualAudit.decoPillCount,'Decorative pill badges must stay removed').toBe(0);
 
     // Switch cleanly back to light mode
     if(testInfo.project.name==='mobile-chromium'){

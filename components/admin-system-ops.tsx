@@ -501,7 +501,7 @@ export function AdminSystemOps() {
               style={{
                 padding: '8px 10px',
                 borderRadius: 8,
-                border: '1px solid var(--border, #e5e7eb)',
+                border: '1px solid var(--color-border, #E5E3DD)',
                 fontSize: 12,
                 fontVariantNumeric: 'tabular-nums',
               }}
@@ -569,7 +569,7 @@ export function AdminSystemOps() {
           <div
             style={{
               paddingTop: 10,
-              borderTop: '1px solid var(--border, #e5e7eb)',
+              borderTop: '1px solid var(--color-border, #E5E3DD)',
               display: 'grid',
               gap: 8,
             }}
@@ -627,7 +627,7 @@ export function AdminSystemOps() {
               style={{
                 padding: '10px 12px',
                 borderRadius: 10,
-                border: '1px solid var(--border, #e5e7eb)',
+                border: '1px solid var(--color-border, #E5E3DD)',
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
@@ -878,7 +878,7 @@ export function AdminSystemOps() {
                     margin: 0,
                     padding: 12,
                     borderRadius: 10,
-                    border: '1px solid var(--border, #e5e7eb)',
+                    border: '1px solid var(--color-border, #E5E3DD)',
                     whiteSpace: 'pre-wrap',
                     fontSize: 12,
                     lineHeight: 1.5,
@@ -895,7 +895,7 @@ export function AdminSystemOps() {
                       width: '100%',
                       height: 360,
                       borderRadius: 10,
-                      border: '1px solid var(--border, #e5e7eb)',
+                      border: '1px solid var(--color-border, #E5E3DD)',
                       background: '#FFFFFF',
                     }}
                   />

@@ -515,7 +515,6 @@ export function AuthModalHost() {
       >
         <div className="auth-modal-head">
           <div>
-            <span className="kicker">Instant ZYNTEK Access</span>
             <h2 id="zyntek-auth-modal-title">{options.heading||'Verify to explore ZYNTEK'}</h2>
             <p className="muted">{options.subtitle||'Sign in in seconds with Google or a 6-digit mobile OTP to unlock live warehouse booking, orders, and seller tools.'}</p>
           </div>

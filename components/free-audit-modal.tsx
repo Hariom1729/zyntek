@@ -88,7 +88,6 @@ export function FreeAuditModalHost() {
       >
         <div className="auth-modal-head">
           <div>
-            <span className="kicker"><Clock3 size={12} aria-hidden="true"/> 48-Hour Seller Account Audit</span>
             <h2 id="zyntek-free-audit-modal-title">{options.heading||'Request Your Free 48-Hour Audit'}</h2>
             <p className="muted">{options.subtitle||'Pick your marketplaces and consultation language—our team returns a full fee, health, and growth action plan in 48 hours.'}</p>
           </div>

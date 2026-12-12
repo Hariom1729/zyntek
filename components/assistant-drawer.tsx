@@ -573,7 +573,7 @@ export function AssistantDrawer({
       <div className="zeni-chat-avatar-banner">
         <AssistantAvatar mood={avatarMood} gesture={avatarGesture} mouthLevelRef={activeMouthRef} visemeRef={activeVisemeRef} compact statusLabel={avatarMood}/>
         <div className="zeni-chat-avatar-meta">
-          <span className="zeni-avatar-badge">{avatarMood==='speaking'?'Speaking':avatarMood==='thinking'?'Thinking':avatarMood==='listening'?'Listening':'Ready'}</span>
+          {avatarMood!=='idle'&&<span className="zeni-avatar-status">{avatarMood==='speaking'?'Speaking':avatarMood==='thinking'?'Thinking':'Listening'}</span>}
           <small>Ask about warehouses, pricing &amp; orders</small>
         </div>
       </div>

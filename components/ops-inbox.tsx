@@ -54,7 +54,7 @@ export function DailyOpsInboxView() {
   return <section className="grid gap-4">
     <div className="panel" style={{padding:18,display:'grid',gap:12}}>
       <div className="record-title">
-        <div><span className="kicker">Warehouse Staff Triage</span><h2>What Needs Attention Today <InfoTip tipKey="admin.inbox.actions"/></h2></div>
+        <div><h2>What Needs Attention Today <InfoTip tipKey="admin.inbox.actions"/></h2></div>
       </div>
       <div style={{display:'flex',gap:10,flexWrap:'wrap',alignItems:'center'}}>
         <Filter size={15}/>

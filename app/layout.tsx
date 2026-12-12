@@ -1,8 +1,16 @@
 import type {Metadata} from 'next';
+import {Inter} from 'next/font/google';
 import {AppProviders} from '@/components/app-providers';
 import {resolveSiteBaseUrl} from '@/lib/seo-helpers';
 import './globals.css';
 import './cinematic.css';
+
+const inter=Inter({
+  subsets:['latin'],
+  weight:['400','500','600','700'],
+  variable:'--font-inter',
+  display:'swap',
+});
 
 export const metadata:Metadata={
   metadataBase:new URL(resolveSiteBaseUrl()),
@@ -13,9 +21,8 @@ export const metadata:Metadata={
 const themeBootstrap=`try{var s=localStorage.getItem('zyntekTheme')||localStorage.getItem('zyntekAdminTheme');var d=s==='dark';var r=document.documentElement;r.dataset.theme=d?'dark':'light';r.style.colorScheme=d?'dark':'light';}catch(e){}`;
 
 export default function RootLayout({children}:{children:React.ReactNode}) {
-  return <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
+  return <html lang="en" className={inter.variable} data-scroll-behavior="smooth" suppressHydrationWarning>
     <head>
-      <link rel="preload" href="/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossOrigin="anonymous"/>
       <script dangerouslySetInnerHTML={{__html:themeBootstrap}}/>
     </head>
     <body><a className="skip" href="#main">Skip to content</a><AppProviders>{children}</AppProviders></body>

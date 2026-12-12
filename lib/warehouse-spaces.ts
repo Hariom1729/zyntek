@@ -315,9 +315,31 @@ export async function createSpaceHold(warehouse:string,owner:string,raw:unknown,
 export async function releaseSpaceHold(id:string,owner:string) {
   return transaction(async client=>{
     const hold=await ownedSpaceHold(id,owner,client);
-    if(hold.state!=='held')return presentHold(hold);
-    await client.storageAllocation.deleteMany({where:{holdId:id,kind:'hold'}});
-    return presentHold(await client.warehouseSpaceHold.update({where:{id},data:{state:'cancelled'}}));
+    if(hold.state==='held'){
+      await client.storageAllocation.deleteMany({where:{holdId:id,kind:'hold'}});
+      return presentHold(await client.warehouseSpaceHold.update({where:{id},data:{state:'cancelled'}}));
+    }
+    if(hold.state==='payment_started'){
+      if(hold.bookingKey){
+        const booking=await get('booking',hold.bookingKey,client);
+        if(booking&&['confirmed','active','rescheduled','completed'].includes(String(booking.status??''))){
+          throw new Problem('This booking is already confirmed and cannot be released.',409);
+        }
+        if(booking&&booking.status==='payment_started'){
+          const history=Array.isArray(booking.history)?booking.history:[];
+          await save(client,'booking',booking.key,{
+            ...booking,
+            status:'cancelled',
+            note:'Cancelled by customer to change warehouse slots.',
+            history:[...history,{type:'Hold released to change slots',at:new Date().toISOString()}],
+          },booking.ownerId);
+        }
+      }
+      await client.storageAllocation.deleteMany({where:{holdId:id,kind:'hold'}});
+      const updated=await client.warehouseSpaceHold.update({where:{id},data:{state:'cancelled'}});
+      return presentHold(updated);
+    }
+    return presentHold(hold);
   });
 }
 export async function priceSpaces(client:Store,facility:Row,design:Layout,input:Selection,review:Review) {

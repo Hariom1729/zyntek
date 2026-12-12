@@ -94,7 +94,7 @@ export async function WarehousePublic({path,query,current}:{path:string[];query:
     const image=assets.get(facility.galleryMedia?.[0])??(design.background?assets.get(design.background):undefined)??visuals.hero;
     return <><PageIntro label="Warehouse network" title={facility.title} description={facility.description}/><section className="shell section two-col warehouse-detail-public">
       <div className="directory-photo"><CurtainImage aspectRatio="16 / 10" immediate><ImageFrame image={image} sizes="(max-width: 700px) 100vw, 45vw"/></CurtainImage></div>
-      <AnimatedCard as="div" disableParallax className="panel form"><AnimatedCardBadge className="service-icon"><Warehouse size={21}/></AnimatedCardBadge><h2>Warehouse information</h2>
+      <AnimatedCard as="div" interactive={false} disableParallax className="panel form"><AnimatedCardBadge className="service-icon"><Warehouse size={21}/></AnimatedCardBadge><h2>Warehouse information</h2>
         {facility.previewOnly&&<p className="warehouse-preview-label">Illustrative floor plan. No real storage or payment is offered.</p>}
         <p>{facility.restrictions||'Ask the warehouse team about permitted items.'}</p>
         {facility.openingHours&&<p>Receiving hours: {facility.openingHours} IST</p>}{facility.contact&&<p>Warehouse contact: {facility.contact}</p>}

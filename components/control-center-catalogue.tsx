@@ -224,7 +224,6 @@ export function ServicesManager({
         const count=rows.filter(r=>r.group===g.key&&r.published!==false).length;
         return <button key={g.key} type="button" className={'cc-cat-card'+(groupFilter===g.key?' is-selected':'')}
           onClick={()=>setGroupFilter(cur=>cur===g.key?'':g.key)}>
-          <span className="kicker">{g.key.replaceAll('-',' ')}</span>
           <strong>{g.title}</strong>
           <small>{count} published services</small>
         </button>;

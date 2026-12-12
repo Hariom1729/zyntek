@@ -104,7 +104,7 @@ function renderZyntekEmailHtml(opts: {
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                 <tr>
                   <td style="font-size:16px;font-weight:800;letter-spacing:0.06em;color:#111111;">ZYNTEK.</td>
-                  <td align="right"><span style="display:inline-block;padding:4px 10px;border:1px solid #D4D4D4;border-radius:999px;font-size:11px;font-weight:600;color:#4F46E5;text-transform:uppercase;letter-spacing:0.04em;">${escapeHtml(opts.badge)}</span></td>
+                  <td align="right"><span style="display:inline-block;padding:4px 10px;border:1px solid #E5E3DD;border-radius:3px;background:#F7F1E5;font-size:11px;font-weight:600;color:#806022;text-transform:uppercase;letter-spacing:0.04em;">${escapeHtml(opts.badge)}</span></td>
                 </tr>
               </table>
             </td>

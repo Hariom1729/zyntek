@@ -4,9 +4,9 @@ import {useEffect,useRef,useState} from 'react';
 import * as THREE from 'three';
 
 const lightColors={
-  steel:0x5c70bd, beam:0x7188ee, shadow:0x1c254d, floor:0x2d385d,
-  kraft:0xd9a164, lightKraft:0xebbd86, white:0xdde4f7, lilac:0x8c83ef,
-  accent:0x969eff, tape:0xf5d4aa, wood:0x9f7456,
+  steel:0x4a4a48, beam:0x73716c, shadow:0x1c1b1a, floor:0x262626,
+  kraft:0xd9a164, lightKraft:0xebbd86, white:0xfafaf7, lilac:0xc5a059,
+  accent:0xc5a059, tape:0xf5d4aa, wood:0x9f7456,
 };
 const monoDarkColors:Record<keyof typeof lightColors,number>={
   steel:0x555555, beam:0x8a8a8a, shadow:0x111111, floor:0x181818,
@@ -178,14 +178,14 @@ export default function WarehouseScene({onUnavailable,onReady}:{onUnavailable:(v
     }
     const initialDark=document.documentElement.dataset.theme==='dark';
     const environment=new THREE.Scene();
-    const fog=new THREE.FogExp2(initialDark?0x0A0A0A:0x11172f,.018);
+    const fog=new THREE.FogExp2(initialDark?0x0A0A0A:0x181715,.018);
     environment.fog=fog;
-    const hemi=new THREE.HemisphereLight(initialDark?0xffffff:0xd8e6ff,initialDark?0x383838:0x414362,2.3);
+    const hemi=new THREE.HemisphereLight(initialDark?0xffffff:0xfaf8f3,initialDark?0x383838:0x3e3b36,2.3);
     environment.add(hemi);
     const key=new THREE.DirectionalLight(0xffffff,3.0);
     key.position.set(-4,9,7);
     environment.add(key);
-    const bounce=new THREE.DirectionalLight(initialDark?0xd4d4d4:0x887dff,1.4);
+    const bounce=new THREE.DirectionalLight(initialDark?0xd4d4d4:0xc5a059,1.25);
     bounce.position.set(8,5,-6);
     environment.add(bounce);
     renderer.setClearColor(0x000000,0);
@@ -305,10 +305,10 @@ export default function WarehouseScene({onUnavailable,onReady}:{onUnavailable:(v
     const contextLost=(event:Event)=>{event.preventDefault();onUnavailable(true);};
     const onThemeChange=(event:Event)=>{
       const dark=(event as CustomEvent<string>).detail==='dark'||document.documentElement.dataset.theme==='dark';
-      fog.color.setHex(dark?0x0A0A0A:0x11172f);
-      hemi.color.setHex(dark?0xffffff:0xd8e6ff);
-      hemi.groundColor.setHex(dark?0x383838:0x414362);
-      bounce.color.setHex(dark?0xd4d4d4:0x887dff);
+      fog.color.setHex(dark?0x0A0A0A:0x181715);
+      hemi.color.setHex(dark?0xffffff:0xfaf8f3);
+      hemi.groundColor.setHex(dark?0x383838:0x3e3b36);
+      bounce.color.setHex(dark?0xd4d4d4:0xc5a059);
       draw();
     };
     stage?.addEventListener('pointermove',move,{passive:true});

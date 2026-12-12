@@ -61,7 +61,6 @@ export default async function QuickCommercePage() {
           <span>/</span>
           <span>Quick Commerce</span>
         </div>
-        <span className="kicker">10-Minute Delivery Operations</span>
         <MaskedHeadline as="h1" immediate>Quick Commerce Hub &amp; Dark-Store Fulfillment</MaskedHeadline>
         <p>Onboard faster, stay compliant with EAN/shelf-life rules, and replenish Blinkit, Zepto, Swiggy Instamart, Flipkart Minutes, Amazon Now, and JioMart from ZYNTEK mother warehouses.</p>
       </div>

@@ -80,7 +80,7 @@ export function WarehousePricingManager({warehouse,initial}:{warehouse:string;in
 
   return <div className="warehouse-admin-page">
     <div className="panel layout-toolbar">
-      <div><span className="kicker">Admin pricing engine</span><h2>{facility.title} · Pricing &amp; rules <InfoTip tipKey="admin.wh.pricingSim"/></h2><p>Control warehouse tax, deposit, add-on services, zone multipliers, unit type rates, size pricing, seasonal &amp; peak periods, category fees, and discounts.</p></div>
+      <div><h2>{facility.title} · Pricing &amp; rules <InfoTip tipKey="admin.wh.pricingSim"/></h2><p>Control warehouse tax, deposit, add-on services, zone multipliers, unit type rates, size pricing, seasonal &amp; peak periods, category fees, and discounts.</p></div>
       <div className="actions">
         <label className="inline-label"><input type="checkbox" checked={publishNow} onChange={e=>setPublishNow(e.target.checked)}/> Publish to live map</label>
         <button type="button" className="button" disabled={job.busy} onClick={savePricing}><Save size={16}/> {job.busy?'Saving…':'Save pricing'}</button>

@@ -149,7 +149,7 @@ export function AsnReceivingOps({warehouse,initialAsns}:{warehouse:string;initia
   }
 
   return <section className="panel">
-    <div className="ops-section-head"><div><span className="kicker">Inbound Dock Receiving</span><h3>Advance Shipping Notices ({asns.length}) <InfoTip label="ASN Dock Verification" what="Confirms arrived carton counts per SKU against the seller’s scheduled shipment notice." why="Clicking Confirm Receive atomically adds verified quantities into the seller’s assigned bay inventory."/></h3></div></div>
+    <div className="ops-section-head"><div><h3>Advance Shipping Notices ({asns.length}) <InfoTip label="ASN Dock Verification" what="Confirms arrived carton counts per SKU against the seller’s scheduled shipment notice." why="Clicking Confirm Receive atomically adds verified quantities into the seller’s assigned bay inventory."/></h3></div></div>
     {notice&&<p className="notice" role="status">{notice}</p>}
     {error&&<p className="form-error" role="alert">{error}</p>}
     {!asns.length?<p className="muted">No ASNs scheduled for this facility yet.</p>:
@@ -223,8 +223,7 @@ export function GateVerificationPanel() {
   }
 
   return <section className="panel form">
-    <span className="kicker"><QrCode size={13}/> Security Gate Verification</span>
-    <h3>Verify QR Gate Pass or Reference <InfoTip tipKey="seller.qrGatePass"/></h3>
+    <h3><QrCode size={15}/> Verify QR Gate Pass or Reference <InfoTip tipKey="seller.qrGatePass"/></h3>
     <p className="muted">Paste a signed <code>ZGP1...</code> QR payload or enter a Booking / ASN / Dock reference ID (e.g. <code>ZB-...</code>, <code>ASN-...</code>, <code>DK-...</code>).</p>
     <form className="gate-verify-form" onSubmit={verify}>
       <input required value={token} onChange={e=>setToken(e.target.value)} placeholder="Scan ZGP1... pass token or type reference ID"/>
@@ -291,8 +290,7 @@ export function AdminChannelSyncPanel({
       </article>)}
     </section>}
     <section className="panel form">
-      <span className="kicker"><RefreshCw size={13}/> Marketplace Sync</span>
-      <h3>Bulk Channel Deduction (CSV)</h3>
+      <h3><RefreshCw size={15}/> Bulk Channel Deduction (CSV)</h3>
       <form className="form" onSubmit={runSync}>
         <label>Channel<select value={channel} onChange={e=>setChannel(e.target.value as MarketplaceChannel)}>
           {MARKETPLACE_CHANNELS.map(c=><option key={c} value={c}>{c}</option>)}

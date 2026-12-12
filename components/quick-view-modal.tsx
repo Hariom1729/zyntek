@@ -101,7 +101,7 @@ export function QuickViewModal({
       >
         <header className="sf-qv-head">
           <div>
-            <span className="kicker">{item.category||'Product'}</span>
+            <small className="card-meta-inline">{item.category||'Product'}</small>
             <h2>{item.title}</h2>
           </div>
           <button ref={closeBtnRef} type="button" className="icon-btn" aria-label="Close quick view" onClick={close}>

@@ -111,7 +111,7 @@ export function WorkspaceSwitcher({
           {ws.id===current?.id&&<Check size={14}/>}
         </button>
       ))}
-      <hr style={{border:0,borderTop:'1px solid var(--layer-edge, #e5e7eb)',margin:'4px 0'}}/>
+      <hr style={{border:0,borderTop:'1px solid var(--color-border, #E5E3DD)',margin:'4px 0'}}/>
       {!creating?(
         <button type="button" className="text-link" style={{padding:'4px 6px',fontSize:'.84rem'}} onClick={()=>setCreating(true)}>
           <Plus size={14}/> New company workspace

@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import {AnimatePresence,motion,useReducedMotion} from 'framer-motion';
-import {Box,CheckCircle2,PackageCheck,QrCode,RefreshCw,Truck} from 'lucide-react';
+import {Box,CheckCircle2,QrCode,RefreshCw,Truck} from 'lucide-react';
 import {WALKTHROUGH_STAGE_MEDIA} from '@/lib/media-manifest';
 import {AnimatedCard,AnimatedCardGrid} from './animated-card';
 import {CurtainImage,MaskedHeadline,RevealSection,RollingNumber} from './motion-primitives';
@@ -110,7 +110,6 @@ export function FulfillmentWalkthrough({steps}:{steps?:readonly WalkthroughStep[
   return <section className="shell section walkthrough-band" id="how-it-works" aria-labelledby="walkthrough-title">
     <RevealSection className="section-head">
       <div className="section-head-copy">
-        <span className="kicker">How fulfillment works</span>
         <MaskedHeadline as="h2" id="walkthrough-title">From dock intake to same-day dispatch.</MaskedHeadline>
         <p className="section-lead">Follow every carton across ZYNTEK’s verified warehouse pipeline.</p>
       </div>
@@ -150,12 +149,10 @@ export function FulfillmentWalkthrough({steps}:{steps?:readonly WalkthroughStep[
                 className="walkthrough-visual-wrap"
                 aspectRatio="16 / 10"
                 immediate
-                overlay={<span className="walkthrough-stage-badge"><PackageCheck size={14} aria-hidden="true"/> Step {current.num} / {stepTotal}</span>}
               >
                 <img src={current.image} alt={current.alt}/>
               </CurtainImage>
               <div className="walkthrough-stage-caption">
-                <span className="kicker">{current.title}</span>
                 <h3>{current.headline}</h3>
                 <div className="walkthrough-metrics">
                   {current.metrics.map(m=><div key={m.label}><span>{m.label}</span><strong><RollingNumber value={m.value}/></strong></div>)}

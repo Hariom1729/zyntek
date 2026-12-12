@@ -262,7 +262,6 @@ export function FreeAuditSection({id='free-audit'}:{id?:string}) {
   return <section className="shell section" id={id} aria-labelledby="free-audit-heading">
     <div className="panel audit-section-grid">
       <div className="audit-left-col">
-        <span className="kicker"><Clock3 size={13} aria-hidden="true"/> 48-Hour Turnaround · Free Review</span>
         <h2 id="free-audit-heading">Get a 48-Hour Free Seller Account Audit</h2>
         <p className="muted">Share your active marketplaces and preferred language. Our operations team audits your listings, fee leakage, account health, and fulfillment footprint—delivering a clear action plan in 48 hours.</p>
 

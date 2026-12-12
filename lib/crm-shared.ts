@@ -140,7 +140,7 @@ export const popupSettingsSchema=z.object({
   successMessage:z.string().trim().min(4).max(400).default(popupSuccess),
   enabledFields:z.array(z.enum(popupFieldList)).min(3).default([...popupFieldList]),
   requiredFields:z.array(z.enum(popupFieldList)).default(requiredPopupFields),
-  displayPages:z.array(z.string().trim().min(1).max(120)).default(['/','/services','/products','/warehouses','/warehouse-booking','/about','/contact','/how-it-works','/faq','/blog','/marketplace-management','/growth-services','/fulfillment']),
+  displayPages:z.array(z.string().trim().min(1).max(120)).default(['/','/services','/products','/warehouses','/warehouse-booking','/quick-commerce','/reconciliation','/calculators','/track','/about','/contact','/how-it-works','/faq','/blog','/marketplace-management','/growth-services','/fulfillment']),
   adminNotificationEmail:z.string().trim().max(180).refine(v=>!v||z.email().safeParse(v).success,'Enter a valid admin notification email.').default(''),
   whatsappNotificationNumber:z.string().trim().max(24).default(''),
   followUpReminderDays:z.coerce.number().int().min(1).max(90).default(2),

@@ -97,7 +97,6 @@ export function MarketplaceGrader({title,config}:{title?:string;config?:GraderCu
   return <section className="sf-grader-section" aria-labelledby={headingId}>
     <div className="sf-section-head">
       <div>
-        <span className="kicker"><SlidersHorizontal size={13} aria-hidden="true"/> Marketplace Account Health Grader</span>
         <h2 id={headingId}>{title||'Benchmark your marketplace readiness & top 3 fixes'}</h2>
         <p className="sf-lead">Rate your current catalogue, dispatch SLA, return QC, ads, and warehouse placement to score operational readiness out of 100.</p>
       </div>

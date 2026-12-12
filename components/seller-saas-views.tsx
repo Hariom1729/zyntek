@@ -127,7 +127,7 @@ export function SellerTeamPanel() {
   return <section className="grid gap-4">
     <div className="panel" style={{padding:20,display:'grid',gap:14}}>
       <div className="record-title">
-        <div><span className="kicker">Multi-tenant access control</span><h2>Team &amp; Permissions {data?.workspace?`· ${data.workspace.name}`:''} <InfoTip tipKey="seller.workspaceRoles"/></h2></div>
+        <div><h2>Team &amp; Permissions {data?.workspace?`· ${data.workspace.name}`:''} <InfoTip tipKey="seller.workspaceRoles"/></h2></div>
       </div>
       {err&&<p className="notice">{err}</p>}
       <form className="grid-form" onSubmit={sendInvite} style={{display:'grid',gridTemplateColumns:'1fr 200px auto',gap:10,alignItems:'end'}}>
@@ -281,7 +281,7 @@ export function SellerReceiptsAndSelfServicePanel({
 
     <div className="panel" style={{padding:18,display:'grid',gap:12}}>
       <div className="record-title">
-        <div><span className="kicker">Self-Service</span><h3>Extend Storage &amp; Partial Pickups</h3></div>
+        <div><h3>Extend Storage &amp; Partial Pickups</h3></div>
       </div>
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(260px,1fr))',gap:14}}>
         <div className="panel" style={{padding:16,display:'grid',gap:10}}>
@@ -396,7 +396,7 @@ export function SellerCsvImporterPanel() {
 
   return <div className="panel" style={{padding:18,display:'grid',gap:12,marginTop:16}}>
     <div className="record-title">
-      <div><span className="kicker">Expected Inbound Catalogue</span><h3>CSV Inventory Importer <InfoTip tipKey="seller.expectedCsv"/></h3></div>
+      <div><h3>CSV Inventory Importer <InfoTip tipKey="seller.expectedCsv"/></h3></div>
       <div style={{display:'flex',gap:8}}>
         <a className="button secondary small" href="/api/saas/inventory/template"><Download size={14}/> Template CSV</a>
         <a className="button secondary small" href="/api/saas/inventory/export"><Download size={14}/> Export Onsite CSV</a>
@@ -506,7 +506,7 @@ export function SellerCurrentChargesPanel() {
     {err&&<p className="notice">{err}</p>}
     <div className="panel" style={{padding:18,display:'grid',gap:12}}>
       <div className="record-title">
-        <div><span className="kicker">Open Period · {charges.periodKey}</span><h2>Current Charges &amp; Statement</h2></div>
+        <div><small className="card-meta-inline tabular-nums">Period {charges.periodKey}</small><h2>Current Charges &amp; Statement</h2></div>
         <button type="button" className="button small" disabled={busy} onClick={()=>void generateStatement()}><ReceiptText size={14}/> Finalise Statement</button>
       </div>
       <div className="metric-cards">
@@ -624,7 +624,7 @@ export function SellerNotificationsAndIntegrationsPanel() {
 
   return <section className="grid gap-4">
     {prefs&&<div className="panel" style={{padding:20,display:'grid',gap:12}}>
-      <div className="record-title"><div><span className="kicker">Alerts</span><h2 className="inline-title"><Bell size={18}/> Notification Preferences</h2></div>
+      <div className="record-title"><div><h2 className="inline-title"><Bell size={18}/> Notification Preferences</h2></div>
         <button type="button" className="button small" disabled={busy} onClick={()=>void savePrefs()}>Save Preferences</button>
       </div>
       <div style={{display:'flex',gap:16,flexWrap:'wrap'}}>
@@ -655,7 +655,7 @@ export function SellerNotificationsAndIntegrationsPanel() {
     <details className="ops-more-details">
       <summary>Developer Integrations (Optional) <span>API Keys &amp; Outbound Webhooks for ERP sync</span></summary>
       <div style={{display:'grid',gap:12}}>
-        <div><span className="kicker">Developer Access</span><h3><KeyRound size={15}/> Workspace API Keys &amp; <Webhook size={15}/> Signed Webhooks <InfoTip tipKey="seller.webhooks"/></h3></div>
+        <div><h3><KeyRound size={15}/> Workspace API Keys &amp; <Webhook size={15}/> Signed Webhooks <InfoTip tipKey="seller.webhooks"/></h3></div>
         <form style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'start'}} onSubmit={createApiKey}>
           <label style={{flex:'1 1 240px'}}>API Key Label<input value={newKeyName} onChange={e=>setNewKeyName(e.target.value)} placeholder="ERP Sync Key" required/><FieldHint hintKey="apiKeyName"/></label>
           <button className="button small" type="submit" disabled={busy} style={{marginTop:22}}>Create API Key</button>

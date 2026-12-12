@@ -18,7 +18,6 @@ export function WorkflowComparison({rows}:{rows?:readonly WorkflowComparisonRow[
   return <section className="sf-workflow-compare" aria-labelledby={headingId}>
     <div className="sf-wc-head">
       <div>
-        <span className="kicker">Operating Model Comparison</span>
         <MaskedHeadline as="h2" id={headingId}>Managing stock yourself vs. running on ZYNTEK</MaskedHeadline>
         <p className="sf-lead">Compare fixed lease overhead and ad-hoc packing against bay-level fulfillment across five operational dimensions.</p>
       </div>
@@ -55,9 +54,9 @@ export function WorkflowComparison({rows}:{rows?:readonly WorkflowComparisonRow[
     <AnimatedCardGrid className="sf-wc-grid" disableParallax>
       {activeRows.map(row=>{
         const isZyntek=mode==='zyntek';
-        return <AnimatedCard key={row.dimension} disableParallax className={'sf-wc-card'+(isZyntek?' is-zyntek':' is-self')}>
+        return <AnimatedCard key={row.dimension} interactive={false} disableParallax className={'sf-wc-card'+(isZyntek?' is-zyntek':' is-self')}>
           <div className="sf-wc-card-top">
-            <span className="kicker">{row.dimension}</span>
+            <strong className="card-meta-inline">{row.dimension}</strong>
             <span className={'sf-wc-metric tabular-nums'+(isZyntek?' is-positive':'')}>
               {isZyntek?<CheckCircle2 size={13} aria-hidden="true"/>:<AlertCircle size={13} aria-hidden="true"/>}
               {isZyntek?row.zyntekMetric:row.selfMetric}

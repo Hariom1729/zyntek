@@ -308,7 +308,7 @@ export function SellerPortal({
 
     {section==='verification'&&<div className="portal-grid">
       <section className="panel form">
-        <span className="kicker kpi-label-inline">Onboarding Progress <InfoTip tipKey="seller.kycStatus"/></span>
+        <span className="kpi-label-inline" style={{fontWeight:700}}>Onboarding Progress <InfoTip tipKey="seller.kycStatus"/></span>
         <div className="order-timeline">
           <span className={'timeline-step '+(verificationStatus!=='UNVERIFIED'?'is-done':'')}>1. Submitted</span>
           <span className={'timeline-step '+(['PENDING_REVIEW','VERIFIED'].includes(verificationStatus)?'is-done':'')}>2. Waiting for Review</span>

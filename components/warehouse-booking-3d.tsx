@@ -240,12 +240,12 @@ function mountSoftware3DScene(opts:{
     camera.updateMatrixWorld();
 
     // Backdrop
-    ctx.fillStyle=dark?'#111318':'#e9eef6';
+    ctx.fillStyle=dark?'#111318':'#F2F0EA';
     ctx.fillRect(0,0,w,h);
 
     // Concrete slab + apron
     draw3DBox(0,-0.16,0,worldWidth,0.28,worldDepth,0,{
-      top:dark?'#1e232c':'#dce2ec',sideA:dark?'#14171d':'#bac4d4',sideB:dark?'#181c23':'#cbd5e1',
+      top:dark?'#1e232c':'#E5E3DD',sideA:dark?'#14171d':'#CFCBC2',sideB:dark?'#181c23':'#DCD9D0',
     },w,h);
 
     // Grid lines
@@ -267,7 +267,7 @@ function mountSoftware3DScene(opts:{
       const aw=Math.max(0.8,area.w*WORLD_SCALE),ad=Math.max(0.8,area.h*WORLD_SCALE);
       const rot=-(area.rotation*Math.PI)/180,cos=Math.cos(rot),sin=Math.sin(rot);
       const corners=[[ -aw/2,-ad/2],[aw/2,-ad/2],[aw/2,ad/2],[-aw/2,ad/2]].map(([lx,lz])=>proj(ax+lx*cos-lz*sin,0.02,az+lx*sin+lz*cos,w,h));
-      const padColor=area.kind==='aisle'?(dark?'rgba(45,52,64,0.85)':'rgba(226,232,240,0.92)'):area.kind==='loading'?'rgba(245,158,11,0.18)':area.kind==='emergency'?'rgba(239,68,68,0.16)':(dark?'rgba(99,102,241,0.14)':'rgba(99,102,241,0.11)');
+      const padColor=area.kind==='aisle'?(dark?'rgba(45,52,64,0.85)':'rgba(229,227,221,0.92)'):area.kind==='loading'?'rgba(245,158,11,0.18)':area.kind==='emergency'?'rgba(239,68,68,0.16)':(dark?'rgba(255,255,255,0.08)':'rgba(197,160,89,0.14)');
       drawQuad(corners,padColor,dark?'rgba(255,255,255,0.14)':'rgba(100,116,139,0.28)',1);
       if(area.kind==='loading'){
         draw3DBox(ax,1.2,az+ad*0.35,Math.min(aw*0.5,2.2),2.4,0.22,rot,{top:'#475569',sideA:'#334155',sideB:'#1e293b'},w,h);
@@ -291,7 +291,7 @@ function mountSoftware3DScene(opts:{
       const m=proj(loadingCenters[0].x,0.08,pinnedBox.cz,w,h);
       const e=proj(pinnedBox.cx,0.08,pinnedBox.cz,w,h);
       if(s&&m&&e){
-        ctx.save();ctx.setLineDash([7,5]);ctx.strokeStyle='#6366f1';ctx.lineWidth=2.5;
+        ctx.save();ctx.setLineDash([7,5]);ctx.strokeStyle='#C5A059';ctx.lineWidth=2.5;
         ctx.beginPath();ctx.moveTo(s.x,s.y);ctx.lineTo(m.x,m.y);ctx.lineTo(e.x,e.y);ctx.stroke();ctx.restore();
       }
     }
@@ -319,8 +319,8 @@ function mountSoftware3DScene(opts:{
       // Base indicator pad
       const hw=box.width/2,hd=box.depth/2,cos=Math.cos(box.rotationRad),sin=Math.sin(box.rotationRad);
       const padPts=[[-hw,-hd],[hw,-hd],[hw,hd],[-hw,hd]].map(([lx,lz])=>proj(box.cx+lx*cos-lz*sin,0.03,box.cz+lx*sin+lz*cos,w,h));
-      const floorTint=sel?'rgba(79,70,229,0.58)':st==='available'?'rgba(16,185,129,0.34)':st==='held'?'rgba(245,158,11,0.36)':st==='occupied'?'rgba(239,68,68,0.28)':'rgba(100,116,139,0.28)';
-      const edgeTint=isHover?'#ffffff':sel?'#818cf8':st==='available'?'#10b981':st==='held'?'#f59e0b':st==='occupied'?'#ef4444':'#64748b';
+      const floorTint=sel?'rgba(197,160,89,0.58)':st==='available'?'rgba(16,185,129,0.34)':st==='held'?'rgba(245,158,11,0.36)':st==='occupied'?'rgba(239,68,68,0.28)':'rgba(100,116,139,0.28)';
+      const edgeTint=isHover?'#ffffff':sel?'#C5A059':st==='available'?'#10b981':st==='held'?'#f59e0b':st==='occupied'?'#ef4444':'#64748b';
       drawQuad(padPts,dimmed?'rgba(100,116,139,0.08)':floorTint,edgeTint,isHover||sel?2.2:1.3);
 
       // Rack frame uprights & shelf tiers
@@ -376,7 +376,7 @@ function mountSoftware3DScene(opts:{
         const pinPt=proj(box.cx,box.height+0.65+Math.sin(now*0.0045)*0.1,box.cz,w,h);
         if(pinPt){
           ctx.beginPath();ctx.moveTo(pinPt.x,pinPt.y+9);ctx.lineTo(pinPt.x-7,pinPt.y-5);ctx.lineTo(pinPt.x+7,pinPt.y-5);ctx.closePath();
-          ctx.fillStyle='#6366f1';ctx.fill();ctx.strokeStyle='#ffffff';ctx.lineWidth=1.5;ctx.stroke();
+          ctx.fillStyle='#C5A059';ctx.fill();ctx.strokeStyle='#171717';ctx.lineWidth=1.5;ctx.stroke();
         }
       }
 
@@ -402,7 +402,7 @@ function mountSoftware3DScene(opts:{
       ctx.font='700 11px system-ui,sans-serif';
       const tw=ctx.measureText(short).width+16;
       ctx.fillStyle=dark?'rgba(14,14,14,0.88)':'rgba(255,255,255,0.92)';
-      ctx.strokeStyle=dark?'rgba(255,255,255,0.28)':'#4f46e5';ctx.lineWidth=1.2;
+      ctx.strokeStyle=dark?'rgba(255,255,255,0.28)':'#806022';ctx.lineWidth=1.2;
       ctx.beginPath();ctx.roundRect(p.x-tw/2,p.y-11,tw,22,8);ctx.fill();ctx.stroke();
       ctx.fillStyle=dark?'#ffffff':'#111827';ctx.textAlign='center';ctx.textBaseline='middle';
       ctx.fillText(short,p.x,p.y);
@@ -537,7 +537,7 @@ function mountSoftware3DScene(opts:{
 const WORLD_SCALE=0.04;
 const money=(rupees:number)=>inr(Math.round(rupees*100));
 
-function makeSignTexture(label:string,dark:boolean,accent='#4f46e5') {
+function makeSignTexture(label:string,dark:boolean,accent='#C5A059') {
   const canvas=document.createElement('canvas');
   canvas.width=512;
   canvas.height=112;
@@ -595,10 +595,22 @@ export function WarehouseBooking3D({
 
   const [hovered,setHovered]=useState<HoveredUnit|null>(null);
   const [inspectedCode,setInspectedCode]=useState<string>('');
+  const [calloutDismissed,setCalloutDismissed]=useState(false);
   const [vacantOnlyView,setVacantOnlyView]=useState(false);
   const [activeZone,setActiveZone]=useState<string>('overview');
   const [announcement,setAnnouncement]=useState('');
   const [darkTheme,setDarkTheme]=useState(false);
+
+  const openInspector=useCallback((code:string)=>{
+    setInspectedCode(code);
+    setCalloutDismissed(!code);
+  },[]);
+
+  const closeInspector=useCallback(()=>{
+    setInspectedCode('');
+    setCalloutDismissed(true);
+    onInspectRef.current?.('');
+  },[]);
 
   const statesRef=useRef(states);
   const occupancyRef=useRef(occupancy);
@@ -647,6 +659,7 @@ export function WarehouseBooking3D({
   const unitByCode=useMemo(()=>new Map(layout.units.map(unit=>[unit.code,unit])),[layout.units]);
 
   const activePinnedCode=useMemo(()=>{
+    if(mini||calloutDismissed)return '';
     if(focusedCode&&unitByCode.has(focusedCode))return focusedCode;
     if(inspectedCode&&unitByCode.has(inspectedCode))return inspectedCode;
     if(selectedCodes.length){
@@ -654,7 +667,7 @@ export function WarehouseBooking3D({
       if(unitByCode.has(last))return last;
     }
     return '';
-  },[focusedCode,inspectedCode,selectedCodes,unitByCode]);
+  },[mini,calloutDismissed,focusedCode,inspectedCode,selectedCodes,unitByCode]);
 
   const getUnitState=useCallback((unit:Position):UnitState=>{
     return states[unit.code]??(unit.state==='open'?'unavailable':unit.state);
@@ -707,7 +720,7 @@ export function WarehouseBooking3D({
       return mountSoftware3DScene({
         container,layout,title,mini,initialDark:isDarkInitially,
         statesRef,occupancyRef,selectedRef,visibleRef,vacantOnlyRef,lockedRef,
-        onSelectRef,onInspectRef,setHovered,setInspectedCode,setAnnouncement,sceneApiRef,
+        onSelectRef,onInspectRef,setHovered,setInspectedCode:openInspector,setAnnouncement,sceneApiRef,
       });
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
@@ -720,8 +733,8 @@ export function WarehouseBooking3D({
     container.innerHTML='';
     container.appendChild(renderer.domElement);
     const scene=new THREE.Scene();
-    scene.background=new THREE.Color(isDarkInitially?0x111318:0xe9eef6);
-    scene.fog=new THREE.FogExp2(isDarkInitially?0x111318:0xe9eef6,0.0085);
+    scene.background=new THREE.Color(isDarkInitially?0x111318:0xf2f0ea);
+    scene.fog=new THREE.FogExp2(isDarkInitially?0x111318:0xf2f0ea,0.0085);
 
     const worldWidth=Math.max(12,layout.width*WORLD_SCALE);
     const worldDepth=Math.max(10,layout.height*WORLD_SCALE);
@@ -774,7 +787,7 @@ export function WarehouseBooking3D({
     const pinConeGeo=trackGeo(new THREE.ConeGeometry(0.2,0.45,4));
     const stripeTex=trackTex(makeStripeTexture());
 
-    const concreteMat=trackMat(new THREE.MeshStandardMaterial({color:isDarkInitially?0x1b1f26:0xdce2ec,roughness:0.88,metalness:0.05}));
+    const concreteMat=trackMat(new THREE.MeshStandardMaterial({color:isDarkInitially?0x1b1f26:0xe5e3dd,roughness:0.88,metalness:0.05}));
     const apronMat=trackMat(new THREE.MeshStandardMaterial({color:isDarkInitially?0x14161b:0xcad2df,roughness:0.9,metalness:0.05}));
     const steelMat=trackMat(new THREE.MeshStandardMaterial({color:0x475569,roughness:0.42,metalness:0.65}));
     const beamMat=trackMat(new THREE.MeshStandardMaterial({color:0x64748b,roughness:0.48,metalness:0.5}));
@@ -872,7 +885,7 @@ export function WarehouseBooking3D({
       }
 
       if(area.kind==='entrance'||area.kind==='emergency'){
-        const frameColor=area.kind==='emergency'?0xef4444:0x4f46e5;
+        const frameColor=area.kind==='emergency'?0xef4444:0x262626;
         const portalMat=trackMat(new THREE.MeshStandardMaterial({color:frameColor,roughness:0.45,metalness:0.35}));
         const lintel=new THREE.Mesh(unitBoxGeo,portalMat);
         lintel.position.set(ax,2.25,az);
@@ -884,7 +897,7 @@ export function WarehouseBooking3D({
       if(area.kind==='zone'||area.kind==='loading')zoneCenters.set(shortLabel,new THREE.Vector3(ax,0,az));
 
       if(['zone','loading','entrance','emergency'].includes(area.kind)){
-        const accent=area.kind==='emergency'?'#dc2626':area.kind==='loading'?'#d97706':'#4f46e5';
+        const accent=area.kind==='emergency'?'#dc2626':area.kind==='loading'?'#d97706':'#C5A059';
         const tex=trackTex(makeSignTexture(shortLabel,isDarkInitially,accent));
         if(tex){
           const spriteMat=trackMat(new THREE.SpriteMaterial({map:tex,transparent:true,depthTest:false}));
@@ -1010,12 +1023,12 @@ export function WarehouseBooking3D({
 
       // Selected holographic beam + pin
       const selectedPin=new THREE.Group();
-      const beamMatLocal=trackMat(new THREE.MeshBasicMaterial({color:0x6366f1,transparent:true,opacity:0.22,depthWrite:false,side:THREE.DoubleSide}));
+      const beamMatLocal=trackMat(new THREE.MeshBasicMaterial({color:0xc5a059,transparent:true,opacity:0.22,depthWrite:false,side:THREE.DoubleSide}));
       const beam=new THREE.Mesh(beaconBeamGeo,beamMatLocal);
       beam.position.set(0,box.height*0.6,0);
       beam.scale.set(box.width*0.65,box.height*1.1,box.depth*0.65);
       selectedPin.add(beam);
-      const pinHeadMat=trackMat(new THREE.MeshStandardMaterial({color:0x6366f1,emissive:0x4f46e5,emissiveIntensity:0.5,roughness:0.25}));
+      const pinHeadMat=trackMat(new THREE.MeshStandardMaterial({color:0xc5a059,emissive:0x806022,emissiveIntensity:0.4,roughness:0.25}));
       const pin=new THREE.Mesh(pinConeGeo,pinHeadMat);
       pin.rotation.x=Math.PI;
       pin.position.set(0,box.height+0.7,0);
@@ -1047,7 +1060,7 @@ export function WarehouseBooking3D({
 
     // Dock-to-selected floor navigation guide line
     const routeGeo=trackGeo(new THREE.BufferGeometry());
-    const routeMat=trackMat(new THREE.LineDashedMaterial({color:0x4f46e5,dashSize:0.45,gapSize:0.25,transparent:true,opacity:0.9}));
+    const routeMat=trackMat(new THREE.LineDashedMaterial({color:0x806022,dashSize:0.45,gapSize:0.25,transparent:true,opacity:0.9}));
     const routeLine=new THREE.Line(routeGeo,routeMat);
     routeLine.visible=false;
     world.add(routeLine);
@@ -1108,12 +1121,12 @@ export function WarehouseBooking3D({
 
         if(isSelected){
           pinnedGroup=v;
-          v.floorMat.color.setHex(0x4f46e5);
+          v.floorMat.color.setHex(0xc5a059);
           v.floorMat.opacity=0.62;
-          v.frameMat.color.setHex(0x6366f1);
+          v.frameMat.color.setHex(0x806022);
           v.frameMat.opacity=1;
           v.beaconMesh.visible=true;
-          v.beaconMat.color.setHex(0x818cf8);
+          v.beaconMat.color.setHex(0xc5a059);
           v.selectedPin.visible=true;
         }else if(state==='available'){
           v.floorMat.color.setHex(0x10b981);
@@ -1211,7 +1224,7 @@ export function WarehouseBooking3D({
       if(moved>6)return; // dragged to orbit
       const hit=pick(event.clientX,event.clientY);
       if(!hit)return;
-      setInspectedCode(hit.code);
+      openInspector(hit.code);
       onInspectRef.current?.(hit.code);
       sceneApiRef.current?.focusUnit(hit.code);
       if(!lockedRef.current)onSelectRef.current?.(hit.code);
@@ -1264,9 +1277,9 @@ export function WarehouseBooking3D({
       },
       syncVisuals,
       updateTheme(dark:boolean){
-        scene.background=new THREE.Color(dark?0x111318:0xe9eef6);
-        if(scene.fog instanceof THREE.FogExp2)scene.fog.color.setHex(dark?0x111318:0xe9eef6);
-        concreteMat.color.setHex(dark?0x1b1f26:0xdce2ec);
+        scene.background=new THREE.Color(dark?0x111318:0xf2f0ea);
+        if(scene.fog instanceof THREE.FogExp2)scene.fog.color.setHex(dark?0x111318:0xf2f0ea);
+        concreteMat.color.setHex(dark?0x1b1f26:0xe5e3dd);
         apronMat.color.setHex(dark?0x14161b:0xcad2df);
         hoverMat.color.setHex(dark?0xffffff:0x111827);
         for(const item of signSprites){
@@ -1350,7 +1363,10 @@ export function WarehouseBooking3D({
   },[states,occupancy,selectedCodes,visibleCodes,vacantOnlyView]);
 
   useEffect(()=>{
-    if(focusedCode)sceneApiRef.current?.focusUnit(focusedCode);
+    if(focusedCode){
+      setCalloutDismissed(false);
+      sceneApiRef.current?.focusUnit(focusedCode);
+    }
   },[focusedCode]);
 
   const hoveredUnit=hovered?unitByCode.get(hovered.code):undefined;
@@ -1366,6 +1382,11 @@ export function WarehouseBooking3D({
   const pinnedSelectable=pinnedUnit?isUnitSelectable(pinnedUnit,pinnedState):false;
 
   const handleKeyDown=(event:React.KeyboardEvent<HTMLDivElement>)=>{
+    if(event.key==='Escape'&&activePinnedCode){
+      event.preventDefault();
+      closeInspector();
+      return;
+    }
     if(event.target!==event.currentTarget)return;
     if(event.key==='r'||event.key==='R'){
       event.preventDefault();
@@ -1426,8 +1447,8 @@ export function WarehouseBooking3D({
       </dl>
     </div>}
 
-    {/* Exact Storage Location Pin & Live Capacity Inspector Card */}
-    {pinnedUnit&&pinnedInv&&pinnedHierarchy&&<div className="warehouse-3d-callout">
+    {/* Exact Storage Location Pin & Live Capacity Inspector Card (hidden in mini preview; dismissible in full 3D view) */}
+    {!mini&&!calloutDismissed&&pinnedUnit&&pinnedInv&&pinnedHierarchy&&<div className="warehouse-3d-callout">
       <div className="warehouse-3d-callout-head">
         <div>
           <span className="kicker"><MapPin size={12}/> Exact storage location</span>
@@ -1437,8 +1458,8 @@ export function WarehouseBooking3D({
           <span className={'space-status state-'+(pinnedSelected?'selected':pinnedState)}>
             {pinnedSelected?<><Check size={11}/> Selected</>:pinnedState==='held'?<><Clock3 size={11}/> {statusLabel[pinnedState]}</>:pinnedState==='occupied'?<><Lock size={11}/> {statusLabel[pinnedState]}</>:pinnedState==='reserved'?<><ShieldAlert size={11}/> {statusLabel[pinnedState]}</>:statusLabel[pinnedState]}
           </span>
-          {!mini&&<button type="button" className="icon-btn warehouse-3d-close" aria-label="Close slot inspector"
-            onClick={()=>setInspectedCode('')}><X size={14}/></button>}
+          <button type="button" className="icon-btn warehouse-3d-close" aria-label="Close slot inspector"
+            onClick={closeInspector}><X size={15}/></button>
         </div>
       </div>
       <p className="warehouse-3d-path">{pinnedHierarchy.path}</p>
@@ -1458,7 +1479,11 @@ export function WarehouseBooking3D({
       {dates&&<p className="muted warehouse-3d-dates">{dates.start} to {dates.end}</p>}
       {!locked&&!mini&&<div className="warehouse-3d-callout-foot">
         <button type="button" className="button small" disabled={!pinnedSelectable}
-          onClick={()=>onSelectUnit?.(pinnedUnit.code)}>
+          onClick={()=>{
+            const removing=pinnedSelected;
+            onSelectUnit?.(pinnedUnit.code);
+            if(removing)closeInspector();
+          }}>
           {pinnedSelected?'Remove selection':pinnedSelectable?'Select this storage bay':statusLabel[pinnedState]}
         </button>
         <button type="button" className="button secondary small" onClick={()=>sceneApiRef.current?.focusUnit(pinnedUnit.code)}>

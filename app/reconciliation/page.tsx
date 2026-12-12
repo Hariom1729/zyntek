@@ -61,7 +61,6 @@ export default async function ReconciliationPage() {
           <span>/</span>
           <span>Account Reconciliation</span>
         </div>
-        <span className="kicker">Payout &amp; Claim Protection</span>
         <MaskedHeadline as="h1" immediate>Marketplace Account Reconciliation</MaskedHeadline>
         <p>Stop silent revenue leakage across Amazon, Flipkart, Meesho, Myntra, Ajio, and Shopify with weekly payment, return, weight-overcharge, damaged-claim, and GST reconciliation tied directly to ZYNTEK 3PL logs.</p>
       </div>

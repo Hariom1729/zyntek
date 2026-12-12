@@ -110,10 +110,10 @@ export function SpaceCalculator({
       </div>
 
       <div className="calc-metrics" role="region" aria-label="Calculated space requirements">
-        <div><span className="kicker">Net volume</span><strong>{result.totalVolumeM3.toFixed(2)} m³</strong><small>{result.totalVolumeFt3.toFixed(1)} cu ft</small></div>
-        <div><span className="kicker">Incl. {bufferPct}% aisle buffer</span><strong>{result.bufferedVolumeM3.toFixed(2)} m³</strong><small>{result.bufferedVolumeFt3.toFixed(1)} cu ft</small></div>
-        <div><span className="kicker">Required pallets</span><strong>{result.palletsRequired}</strong><small>~{result.estimatedSqFt} sq ft floor area</small></div>
-        <div><span className="kicker">Recommended bays</span><strong>{result.recommendedBays}</strong><small>{input.stackable?'Multi-tier stacking':'Floor-footprint priority'}</small></div>
+        <div><span className="calc-metric-label">Net volume</span><strong>{result.totalVolumeM3.toFixed(2)} m³</strong><small>{result.totalVolumeFt3.toFixed(1)} cu ft</small></div>
+        <div><span className="calc-metric-label">Incl. {bufferPct}% aisle buffer</span><strong>{result.bufferedVolumeM3.toFixed(2)} m³</strong><small>{result.bufferedVolumeFt3.toFixed(1)} cu ft</small></div>
+        <div><span className="calc-metric-label">Required pallets</span><strong>{result.palletsRequired}</strong><small>~{result.estimatedSqFt} sq ft floor area</small></div>
+        <div><span className="calc-metric-label">Recommended bays</span><strong>{result.recommendedBays}</strong><small>{input.stackable?'Multi-tier stacking':'Floor-footprint priority'}</small></div>
       </div>
 
       <div className="calc-actions">
@@ -129,7 +129,6 @@ export function SpaceCalculator({
       <div className="space-calc-title">
         <span className="service-icon"><Calculator size={18} aria-hidden="true"/></span>
         <div>
-          <span className="kicker">Smart Volumetric Planner</span>
           <h2>Calculate Space Needed</h2>
         </div>
       </div>

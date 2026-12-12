@@ -88,7 +88,6 @@ export function PalletPreviewer({
   return <section className="sf-pallet-section" aria-labelledby={headingId}>
     <div className="sf-section-head">
       <div>
-        <span className="kicker"><Box size={13} aria-hidden="true"/> Pallet Load Simulator</span>
         <h2 id={headingId}>{productTitle?`Pallet Fit & Stacking Preview · ${productTitle}`:'Interactive 3D Pallet & Carton Stacking Previewer'}</h2>
         <p className="sf-lead">Automatically compares 0° vs 90° carton orientation on a standard 1200 × 1000 mm warehouse pallet up to your configured stack height.</p>
       </div>

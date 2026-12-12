@@ -271,7 +271,6 @@ export function FacilityTour({
   return <section className="sf-tour-section" aria-labelledby={headingId}>
     <div className="sf-tour-header">
       <div>
-        <span className="kicker"><ClipboardCheck size={13} aria-hidden="true"/> Guided Facility Tour</span>
         <h2 id={headingId}>Inspect every fulfillment station &amp; schedule an on-site visit</h2>
         <p className="sf-lead">Step through how goods clear security, dock intake, high-bay slotting, pick-and-pack, and returns QC—or book an inline facility walk-through.</p>
       </div>
@@ -340,7 +339,6 @@ export function FacilityTour({
       </AnimatedCard>
 
       <AnimatedCard as="div" interactive={false} disableParallax className="panel sf-tour-scheduler-card">
-        <span className="kicker"><CalendarDays size={13} aria-hidden="true"/> Inline Walk-Through Scheduler</span>
         <h3>Book an on-site inspection</h3>
         <p className="muted">Pick your hub and a 1-hour slot. No popup—confirmed directly with our facility operations desk.</p>
 

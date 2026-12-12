@@ -3,7 +3,7 @@ import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {usePathname} from 'next/navigation';
 import Script from 'next/script';
 import {motion,useReducedMotion} from 'framer-motion';
-import {ArrowRight,Check,CheckCircle2,Layers3,Loader2,Mail,ShieldCheck,X,Zap} from 'lucide-react';
+import {ArrowRight,CheckCircle2,Layers3,Loader2,Mail,ShieldCheck,X} from 'lucide-react';
 import {crmServices,isPopupAllowedOnPath,isPopupExcludedPath,popupFieldsSchema,popupFieldLabels,type CrmActivityEvent,type PopupField,type PopupSettings} from '@/lib/crm-shared';
 import type {EnquiryChallenge} from '@/lib/crm-challenge';
 import {pushToast} from './toast-provider';
@@ -333,12 +333,8 @@ export function CustomerLeadPopup({signedIn,brand,logo,email,suppressed=false}:{
               {logo?<img src={logo} alt="" width={29} height={29}/>:<span><Layers3 size={17}/></span>}
               <strong>{brand}</strong>
             </div>
-            <p className="crm-popup-eyebrow">Quick callback request</p>
             <h2 id="crm-popup-title" tabIndex={-1}>Connect with {brand}</h2>
             <p>Share your name, phone number, and email so our team can reach out with tailored warehousing and fulfillment support.</p>
-            <ul className="crm-popup-benefits">
-              <li><Check size={13}/> Admin-only visibility</li><li><Zap size={13}/> Fast callback</li><li><ShieldCheck size={13}/> Private &amp; secure</li>
-            </ul>
           </header>
           <input className="crm-honeypot" type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true"
             value={values.website??''} onChange={event=>setValues(previous=>({...previous,website:event.target.value}))}/>

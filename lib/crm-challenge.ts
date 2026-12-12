@@ -19,7 +19,7 @@ function challengeConfig() {
 }
 
 function sign(value:string,answer:string) {
-  return createHmac('sha256',process.env.JOB_SECRET||localSecret).update(value+':'+answer).digest('hex');
+  return createHmac('sha256',process.env.JOB_SECRET||process.env.COOKIE_SECRET||localSecret).update(value+':'+answer).digest('hex');
 }
 
 export function enquiryChallenge(visitor:string):EnquiryChallenge {
