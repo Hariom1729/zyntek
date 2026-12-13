@@ -12,7 +12,6 @@ import {
   FileSpreadsheet,
   Globe2,
   PackageCheck,
-  Scale,
   ShieldCheck,
   ShoppingBag,
   Warehouse,
@@ -119,19 +118,10 @@ export function QuickCommerceHomeStrip() {
       <div className="qc-home-copy">
         <h2 id="qc-home-title">Launch &amp; Replenish 10-Minute Dark Stores Without Aging Penalties</h2>
         <p className="muted">Onboard cleanly onto Blinkit, Zepto, Swiggy Instamart, Flipkart Minutes, Amazon Now, and JioMart—backed by ZYNTEK mother-warehouse pallet bays and live margin calculators.</p>
-        <div className="qc-home-pill-row">
-          <Link href="/calculators/blinkit" className="mkt-calc-chip"><Calculator size={13}/> Blinkit Calculator</Link>
-          <Link href="/calculators/zepto" className="mkt-calc-chip"><Calculator size={13}/> Zepto Calculator</Link>
-          <Link href="/calculators/swiggy-instamart" className="mkt-calc-chip"><Calculator size={13}/> Instamart Calculator</Link>
-          <Link href="/reconciliation" className="mkt-calc-chip"><Scale size={13}/> Account Reconciliation</Link>
-        </div>
       </div>
       <div className="qc-home-cta-col">
         <Link href="/quick-commerce" className="button">
           Explore Quick Commerce Hub <ArrowRight size={16}/>
-        </Link>
-        <Link href="/warehouse-booking" className="button secondary">
-          <Warehouse size={15}/> Book Mother-Hub Bays
         </Link>
       </div>
     </AnimatedCard>

@@ -41,35 +41,3 @@ export function SiteScroll() {
     }}><ArrowUp size={19}/></button>}
   </>;
 }
-
-export function SectionNavigation({sections}:{sections:readonly (readonly [string,string])[]}) {
-  const nav=useRef<HTMLElement>(null);
-  const [active,setActive]=useState('');
-
-  useEffect(()=>{
-    const targets=sections.map(([id])=>[id,document.getElementById(id)] as const);
-    let frame=0;
-    const update=()=>{
-      frame=0;
-      const threshold=(nav.current?.getBoundingClientRect().bottom??120)+30;
-      let next='';
-      for(const [id,target] of targets) {
-        if(target&&target.getBoundingClientRect().top<=threshold)next=id;
-      }
-      setActive(next);
-    };
-    const schedule=()=>{if(!frame)frame=requestAnimationFrame(update);};
-    update();
-    window.addEventListener('scroll',schedule,{passive:true});
-    window.addEventListener('resize',schedule);
-    return ()=>{
-      cancelAnimationFrame(frame);
-      window.removeEventListener('scroll',schedule);
-      window.removeEventListener('resize',schedule);
-    };
-  },[sections]);
-
-  return <nav className="section-navigation" ref={nav} aria-label="On this page">
-    <div className="shell">{sections.map(([id,label])=><a href={'#'+id} aria-current={active===id?'location':undefined} key={id}>{label}</a>)}</div>
-  </nav>;
-}

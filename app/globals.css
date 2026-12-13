@@ -122,7 +122,6 @@
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23525252' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 
   --z-content-control: 10;
-  --z-section-nav: 15;
   --z-sticky-action: 18;
   --z-header: 20;
   --z-menu: 25;
@@ -586,7 +585,7 @@ td small{display:block;color:var(--muted)}
   .desktop-nav a{padding:4px 5px}
 }
 @media(max-width:1199px){
-  .service-grid,.steps,.benefits,.metric-cards,.skeleton-kpi-row,.skeleton-grid,.warehouse-directory,.sf-impact-grid,.billing-cards-grid:not(.is-single),.calc-platform-grid,.calc-formula-grid,.mkt-impact-strip,.mkt-channel-grid,.mkt-pillar-grid,.qc-platform-grid,.recon-pillar-grid,.growth-grid,.trust-pillars-grid,.techstack-cap-grid{
+  .service-grid,.steps,.benefits,.metric-cards,.skeleton-kpi-row,.skeleton-grid,.warehouse-directory,.sf-impact-grid,.billing-cards-grid,.calc-platform-grid,.calc-formula-grid,.mkt-impact-strip,.mkt-channel-grid,.mkt-pillar-grid,.qc-platform-grid,.recon-pillar-grid,.growth-grid,.trust-pillars-grid,.techstack-cap-grid{
     grid-template-columns:repeat(2,minmax(0,1fr));gap:16px
   }
 }
@@ -776,17 +775,10 @@ body:has(.assistant-panel) .crm-trigger{visibility:hidden}
 .reading-progress>div{height:100%;background:var(--layer-blue);transform:scaleX(0);transform-origin:left}
 .site-back-top{position:fixed;z-index:var(--z-sticky-action);bottom:calc(17px + env(safe-area-inset-bottom));left:17px;display:grid;place-items:center;width:40px;height:40px;border:1px solid var(--layer-edge);border-radius:50%;background:var(--layer-surface-raised);color:var(--layer-indigo);box-shadow:var(--elevation-2);transition:background-color 180ms ease,border-color 180ms ease}
 .site-back-top:hover{background:var(--layer-tint)}
-.section-navigation{position:sticky;top:calc(var(--header-height) + 1px);z-index:var(--z-section-nav);border-block:1px solid var(--layer-edge);background:var(--layer-surface);box-shadow:var(--elevation-1);transition:background-color 180ms ease,border-color 180ms ease}
-.section-navigation>.shell{display:flex;justify-content:center;gap:clamp(12px,3vw,36px);align-items:center;min-height:44px;overflow-x:auto;scrollbar-width:thin}
-.section-navigation a{display:block;flex:none;padding:10px 1px 8px;border-bottom:2px solid transparent;font-size:.79rem;font-weight:680;white-space:nowrap;color:var(--layer-muted);transition:color 160ms ease,border-color 160ms ease}
-.section-navigation a:is(:hover,[aria-current=location]){border-bottom-color:var(--layer-indigo);color:var(--layer-link)}
-.section-navigation~section[id]{scroll-margin-top:calc(var(--header-height) + 55px)}
 .testimonial-rail .rail-track>article{padding:20px}
 .crm-metric-cards strong>span{font-size:inherit;color:inherit}
 .steps article>div{display:grid;gap:13px}
 @media(max-width:540px){
-  .section-navigation>.shell{width:100%;justify-content:safe center;gap:15px;padding-inline:14px}
-  .section-navigation a{font-size:.73rem}
   body:has(.consent) .site-back-top{visibility:hidden}
 }
 .space-map-card .floor-viewport{animation:warehouse-map-in .32s ease-out both}
@@ -999,8 +991,7 @@ input:is([type="number"],[type="date"],[type="time"]){font-variant-numeric:tabul
 .billing-seg-btn .glide-pill{background:var(--color-accent);border-color:var(--color-accent)}
 .billing-seg-btn.is-active .glide-label{color:var(--color-on-accent)}
 .billing-cards-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;font-variant-numeric:tabular-nums;align-items:stretch}
-@media(min-width:1200px){.billing-cards-grid:not(.is-single):not(:has(> :nth-child(4))){grid-template-columns:repeat(3,minmax(0,1fr))}}
-.billing-cards-grid.is-single{grid-template-columns:1fr}
+@media(min-width:1200px){.billing-cards-grid:not(:has(> :nth-child(4))){grid-template-columns:repeat(3,minmax(0,1fr))}}
 .billing-rate-card{
   display:grid;gap:8px;padding:14px;border-radius:var(--card-radius);border:1px solid var(--layer-edge);background:var(--layer-canvas)
 }
@@ -1325,7 +1316,6 @@ input:is([type="number"],[type="date"],[type="time"]){font-variant-numeric:tabul
 .sf-bundle-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 
 /* Phase 4: Quick View Drawer & Floating Comparator */
-.sf-card-actions-split{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%}
 .sf-product-quick-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:4px 0 6px}
 .sf-quick-view-btn,.sf-compare-toggle{
   display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:var(--button-radius);font-size:.74rem;font-weight:650;
@@ -2938,7 +2928,6 @@ input:is([type="number"],[type="date"],[type="time"]){font-variant-numeric:tabul
 .qc-home-copy{max-width:680px;display:grid;gap:10px}
 .qc-home-copy h2{margin:0;font-size:clamp(1.3rem,2.3vw,1.7rem);line-height:1.2}
 .qc-home-copy p{margin:0}
-.qc-home-pill-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px}
 .qc-home-cta-col{display:flex;flex-direction:column;gap:10px;min-width:220px}
 
 .mkt-pillar-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:stretch}
@@ -3203,7 +3192,7 @@ input:is([type="number"],[type="date"],[type="time"]){font-variant-numeric:tabul
   .mega-footer-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @media(max-width:1199px){
-  .service-grid,.steps,.benefits,.warehouse-directory,.sf-impact-grid,.billing-cards-grid:not(.is-single),.calc-platform-grid,.calc-formula-grid,.mkt-impact-strip,.mkt-channel-grid,.mkt-pillar-grid,.qc-platform-grid,.recon-pillar-grid,.growth-grid,.trust-pillars-grid,.techstack-cap-grid,.sf-cross-sell-grid{
+  .service-grid,.steps,.benefits,.warehouse-directory,.sf-impact-grid,.billing-cards-grid,.calc-platform-grid,.calc-formula-grid,.mkt-impact-strip,.mkt-channel-grid,.mkt-pillar-grid,.qc-platform-grid,.recon-pillar-grid,.growth-grid,.trust-pillars-grid,.techstack-cap-grid,.sf-cross-sell-grid{
     grid-template-columns:repeat(2,minmax(0,1fr));gap:16px
   }
 }

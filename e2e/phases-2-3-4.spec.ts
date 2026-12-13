@@ -1,5 +1,5 @@
 import {expect,test} from '@playwright/test';
-import {attachStrictErrorListeners,gotoReady} from './helpers';
+import {assertZeroHorizontalOverflow,attachStrictErrorListeners,gotoReady} from './helpers';
 import {blindIndex} from '../lib/crypto';
 import {db} from '../lib/db';
 
@@ -162,7 +162,7 @@ test.describe('Phases 1–4 Complete Storefront, Free Audit, Mega-Footer & Light
     tracker.assertNoErrors('free audit submission & split FAQ modal');
   });
 
-  test('CustomerLeadPopup opens automatically for visitors and closes cleanly, sticky section sub-menu is never hidden by header, and footer brand scrolls to top',async({page})=>{
+  test('CustomerLeadPopup opens automatically for visitors and closes cleanly, sticky header & anchor scroll-margin prevent overlap without section sub-menu, and footer brand scrolls to top',async({page})=>{
     const tracker=attachStrictErrorListeners(page);
     await gotoReady(page,'/');
 
@@ -172,19 +172,47 @@ test.describe('Phases 1–4 Complete Storefront, Free Audit, Mega-Footer & Light
     await leadDialog.locator('.crm-popup-close').click();
     await expect(page.locator('dialog.crm-popup-card[open]')).toHaveCount(0);
 
-    // Sticky sub-menu bar sits cleanly below the header with zero overlap when scrolled
-    await page.evaluate(()=>window.scrollTo(0,950));
-    const subNavMetrics=await page.evaluate(()=>{
+    // Sticky section sub-menu is removed on /
+    await expect(page.locator('.section-navigation, .section-nav')).toHaveCount(0);
+
+    // Sticky site header stays pinned at top on scroll
+    await page.evaluate(()=>window.scrollTo({top:950,behavior:'instant'}));
+    const headerOnScroll=await page.evaluate(()=>{
       const header=document.querySelector('header.site-header');
-      const subNav=document.querySelector('.section-navigation,.section-nav');
-      if(!header||!subNav)return null;
-      const h=header.getBoundingClientRect();
-      const s=subNav.getBoundingClientRect();
-      return {headerBottom:Math.round(h.bottom),subNavTop:Math.round(s.top),subNavHeight:Math.round(s.height)};
+      if(!header)return null;
+      const r=header.getBoundingClientRect();
+      return {top:Math.round(r.top),bottom:Math.round(r.bottom),height:Math.round(r.height)};
     });
-    if(subNavMetrics) {
-      expect(subNavMetrics.subNavTop).toBeGreaterThanOrEqual(subNavMetrics.headerBottom-2);
-      expect(subNavMetrics.subNavHeight).toBeGreaterThan(20);
+    expect(headerOnScroll).not.toBeNull();
+    expect(Math.abs(headerOnScroll!.top)).toBeLessThanOrEqual(1);
+    expect(headerOnScroll!.height).toBeGreaterThanOrEqual(48);
+
+    // Anchor-navigating to #services and #storage respects scroll-margin-top: 100px with zero header overlap
+    for(const sectionId of ['services','storage'] as const) {
+      const scrollMarginTop=await page.locator(`#${sectionId}`).evaluate(el=>getComputedStyle(el).scrollMarginTop);
+      expect(scrollMarginTop,`#${sectionId} scroll-margin-top`).toBe('100px');
+
+      await page.evaluate(id=>{window.location.hash=`#${id}`;},sectionId);
+      await expect.poll(async()=>{
+        return page.evaluate(id=>{
+          const header=document.querySelector('header.site-header');
+          const section=document.getElementById(id);
+          const heading=section?.querySelector('h2');
+          if(!header||!section||!heading)return null;
+          const h=header.getBoundingClientRect();
+          const s=section.getBoundingClientRect();
+          const t=heading.getBoundingClientRect();
+          return {
+            headerPinned:Math.abs(h.top)<=1,
+            sectionAligned:Math.abs(s.top-100)<=8,
+            headingBelowHeader:t.top>=h.bottom&&t.top<window.innerHeight,
+          };
+        },sectionId);
+      },{timeout:5000,message:`Anchor navigation to #${sectionId} must land cleanly below sticky header`}).toEqual({
+        headerPinned:true,
+        sectionAligned:true,
+        headingBelowHeader:true,
+      });
     }
 
     // Clicking the ZYNTEK logo in the footer scrolls cleanly back to the top of the page
@@ -195,6 +223,124 @@ test.describe('Phases 1–4 Complete Storefront, Free Audit, Mega-Footer & Light
     await footerBrand.click();
     await page.waitForFunction(()=>window.scrollY<20,{timeout:4000});
 
-    tracker.assertNoErrors('removed lead popup and sticky sub-nav visibility');
+    tracker.assertNoErrors('lead popup, sticky header anchor scroll-margin, and footer brand scroll-to-top');
+  });
+
+  test('homepage/services cleanup removes clutter, preserves /products compare tray, and maintains 4-column desktop CTA alignment',async({page})=>{
+    const tracker=attachStrictErrorListeners(page);
+    await page.addInitScript(()=>{
+      try {
+        localStorage.setItem('zyntekPopupSubmitted','1');
+        localStorage.removeItem('zyntekStorefrontCompare');
+      } catch {}
+    });
+
+    const assertFourColRowCtaAlignment=async(
+      gridSelector:string,
+      cardSelector:string,
+      ctaSelector:string,
+      label:string,
+    )=>{
+      const grid=page.locator(gridSelector).first();
+      await grid.scrollIntoViewIfNeeded();
+
+      await expect.poll(async()=>{
+        return page.evaluate(({gridSel,cardSel,ctaSel})=>{
+          const container=document.querySelector(gridSel);
+          if(!container)return {ready:false,reason:'missing-grid'};
+          const cols=getComputedStyle(container).gridTemplateColumns.trim().split(/\s+/).length;
+          const cards=Array.from(container.querySelectorAll(cardSel)).slice(0,4);
+          if(cards.length<4)return {ready:false,reason:`only-${cards.length}-cards`,cols};
+          const settled=cards.every(card=>{
+            const style=getComputedStyle(card);
+            if(Number.parseFloat(style.opacity)<0.99)return false;
+            if(style.transform==='none')return true;
+            const m=new DOMMatrix(style.transform);
+            return Math.abs(m.m41)<=0.5&&Math.abs(m.m42)<=0.5&&Math.abs(m.m11-1)<=0.01&&Math.abs(m.m22-1)<=0.01;
+          });
+          if(!settled)return {ready:false,reason:'animating',cols};
+          const ctaRects=cards.map(c=>c.querySelector(ctaSel)?.getBoundingClientRect()??null);
+          if(ctaRects.some(r=>!r||r.height<=0))return {ready:false,reason:'missing-cta',cols};
+          return {ready:true,cols};
+        },{gridSel:gridSelector,cardSel:cardSelector,ctaSel:ctaSelector});
+      },{timeout:5000,message:`Cards settled in 4-column row on ${label}`}).toEqual({ready:true,cols:4});
+
+      const metrics=await page.evaluate(({gridSel,cardSel,ctaSel})=>{
+        const container=document.querySelector(gridSel)!;
+        const cards=Array.from(container.querySelectorAll(cardSel)).slice(0,4);
+        const cardRects=cards.map(c=>c.getBoundingClientRect());
+        const ctaRects=cards.map(c=>c.querySelector(ctaSel)!.getBoundingClientRect());
+        const tops=cardRects.map(r=>r.top);
+        const cardBottoms=cardRects.map(r=>r.bottom);
+        const ctaBottoms=ctaRects.map(r=>r.bottom);
+        return {
+          topSpread:Math.max(...tops)-Math.min(...tops),
+          cardBottomSpread:Math.max(...cardBottoms)-Math.min(...cardBottoms),
+          ctaBottomSpread:Math.max(...ctaBottoms)-Math.min(...ctaBottoms),
+        };
+      },{gridSel:gridSelector,cardSel:cardSelector,ctaSel:ctaSelector});
+
+      expect(metrics.topSpread,`Row-1 card tops misaligned on ${label}`).toBeLessThanOrEqual(2);
+      expect(metrics.cardBottomSpread,`Row-1 card bottoms misaligned on ${label}`).toBeLessThanOrEqual(2);
+      expect(metrics.ctaBottomSpread,`Row-1 card CTA bottoms misaligned on ${label}`).toBeLessThanOrEqual(2);
+    };
+
+    const isDesktop=(page.viewportSize()?.width??0)>=1200;
+
+    // 1. Homepage (/) removals & single billing showcase + single Quick Commerce CTA
+    await gotoReady(page,'/');
+    await expect(page.locator('button.sf-compare-toggle')).toHaveCount(0);
+    await expect(page.locator('.section-navigation, .section-nav')).toHaveCount(0);
+    await expect(page.locator('.qc-home-pill-row')).toHaveCount(0);
+
+    await expect(page.locator('.billing-cycle-showcase')).toHaveCount(1);
+    await expect(page.locator('#services .billing-cycle-showcase')).toHaveCount(1);
+    await expect(page.locator('#storage .billing-cycle-showcase')).toHaveCount(0);
+
+    const qcStrip=page.locator('section[aria-labelledby="qc-home-title"]');
+    await expect(qcStrip).toBeVisible();
+    await expect(qcStrip.locator('a, button')).toHaveCount(1);
+    await expect(qcStrip.getByRole('link',{name:/Explore Quick Commerce Hub/i})).toBeVisible();
+    await expect(qcStrip.getByText(/Book Mother-Hub Bays/i)).toHaveCount(0);
+
+    if(isDesktop) {
+      await assertFourColRowCtaAlignment('#services .featured-service-grid','.service-card','.card-actions','/ #services');
+      await assertFourColRowCtaAlignment('#products .service-grid','.product-card','.product-card-actions','/ #products');
+    }
+    await assertZeroHorizontalOverflow(page,'/');
+
+    // 2. /services removes compare toggles & preserves 4-column desktop CTA alignment
+    await gotoReady(page,'/services');
+    await expect(page.locator('button.sf-compare-toggle')).toHaveCount(0);
+    if(isDesktop) {
+      await assertFourColRowCtaAlignment('.service-grid','.service-card','.card-actions','/services');
+    }
+    await assertZeroHorizontalOverflow(page,'/services');
+
+    // 3. /products preserves Compare toggles and floating CompareTrayHost dock
+    await gotoReady(page,'/products');
+    const compareToggles=page.locator('button.sf-compare-toggle');
+    expect(await compareToggles.count()).toBeGreaterThan(0);
+
+    const compareDock=page.locator('aside.sf-compare-dock[aria-label="Selected comparison tray"]');
+    await expect(compareDock).toHaveCount(0);
+
+    const firstToggle=compareToggles.first();
+    await firstToggle.scrollIntoViewIfNeeded();
+    await firstToggle.click();
+
+    await expect(firstToggle).toHaveAttribute('aria-pressed','true');
+    await expect(firstToggle).toHaveClass(/is-active/);
+    await expect(firstToggle).toContainText('Compared');
+    await expect(compareDock).toBeVisible({timeout:8000});
+    await expect(compareDock.locator('.sf-compare-chip')).toHaveCount(1);
+    await expect(compareDock.getByRole('button',{name:/Compare Now \(1\/3\)/i})).toBeVisible();
+    await assertZeroHorizontalOverflow(page,'/products with compare tray');
+
+    await compareDock.getByRole('button',{name:/^Clear$/i}).click();
+    await expect(compareDock).toHaveCount(0);
+    await expect(firstToggle).toHaveAttribute('aria-pressed','false');
+
+    tracker.assertNoErrors('storefront removals, /products compare tray, and desktop CTA alignment');
   });
 });

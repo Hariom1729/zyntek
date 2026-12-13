@@ -27,7 +27,7 @@ import {portalHeaderInfo} from '@/lib/portal-shared';
 import {BrandLink,CartAdd,ContactForm,Consent,MobileNav,NavLink,StickyHeader,StorageJump} from './interactive';
 import {ExploreAuthLink,HeaderAuthControls} from './header-auth';
 import {ServicesCarousel} from './services-carousel';
-import {SectionNavigation,SiteScroll} from './site-scroll';
+import {SiteScroll} from './site-scroll';
 import {ThemeToggle} from './theme-toggle';
 import {LocaleOverridesProvider,LocaleToggle,NavLabel,T} from './locale-context';
 import {CommandPalette} from './command-palette';
@@ -149,9 +149,9 @@ export function PublicFrame({site,signedIn,userRole,assistant,children,checkoutP
       layoutPreview:process.env.ZYNTEK_VOICE_LAYOUT_PREVIEW==='1'&&/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(process.env.APP_URL??'')}}/><CustomerLeadPopup signedIn={signedIn} brand={String(site.brand||'ZYNTEK')} logo={site.logo?String(site.logo):undefined} email={site.email?String(site.email):undefined} suppressed={!!(checkoutPage||blockEnquiry)}/><ProductQuickViewHost/><CompareTrayHost/><Consent/></LocaleOverridesProvider>;
 }
 const serviceIcons=[Store,TrendingUp,Warehouse,Zap];
-export function ServiceCard({item,image,eager=false,compareItem,disableTilt=false,immediate=false}:{item:{
+export function ServiceCard({item,image,eager=false,disableTilt=false,immediate=false}:{item:{
   title:string;description:string;href:string;anchor?:string;icon?:number;category?:string;booking?:string;
-};image?:Visual;eager?:boolean;compareItem?:StorefrontCompareItem;scrollDepth?:boolean;disableParallax?:boolean;disableTilt?:boolean;immediate?:boolean}) {
+};image?:Visual;eager?:boolean;scrollDepth?:boolean;disableParallax?:boolean;disableTilt?:boolean;immediate?:boolean}) {
   const Icon=serviceIcons[item.icon??0]??Store;
   return <SpotlightCard className="service-card image-card" id={item.anchor} tilt={!disableTilt}>
     <Link href={item.href} className="service-image" aria-label={'Explore '+item.title}>
@@ -168,9 +168,8 @@ export function ServiceCard({item,image,eager=false,compareItem,disableTilt=fals
       {item.category&&<small className="card-meta-inline">{item.category}</small>}
       <h3><Link href={item.href}>{item.title}</Link></h3>
       <p className="service-card-desc">{item.description}</p>
-      <div className="card-actions sf-card-actions-split">
+      <div className="card-actions">
         <Link className="text-link animated-link cta-learn-more" href={item.href}><span>Learn more</span> <ArrowUpRight size={16}/></Link>
-        {compareItem&&<CompareToggleButton item={compareItem}/>}
       </div>
     </div>
   </SpotlightCard>;
@@ -178,23 +177,7 @@ export function ServiceCard({item,image,eager=false,compareItem,disableTilt=fals
 export function CatalogueServiceCard({item,eager=false,disableTilt=false}:{item:Row;eager?:boolean;disableParallax?:boolean;disableTilt?:boolean}) {
   const group=groups.findIndex(group=>group.key===item.group);
   const category=['Marketplace operations','Growth services','Fulfillment and warehouse'][group]||'Service package';
-  const ratePrice=item.priceType!=='quote'&&item.price!=null?Number(item.price):null;
-  const priceLabel=item.priceType==='quote'?'Request a quote':`${item.priceType==='starting'?'From ':''}${amountINR((ratePrice??0)*100)}`;
-  const compareItem:StorefrontCompareItem={
-    id:item.key,
-    kind:'service',
-    title:item.title,
-    href:'/services/'+item.key,
-    category,
-    priceLabel,
-    unitPriceInr:ratePrice,
-    availabilityLabel:item.group==='fulfillment'?'Pan-India Hub Ops':'Dedicated Team Onboarding',
-    imageSrc:item.thumbnail?.src??visuals.fulfillment.src,
-    imageAlt:item.thumbnail?.alt??item.title,
-    specs:item.description,
-    highlights:Array.isArray(item.benefits)?item.benefits.slice(0,3):(Array.isArray(item.process)?item.process.slice(0,3):[]),
-  };
-  return <ServiceCard image={item.thumbnail} eager={eager} disableTilt={disableTilt} compareItem={compareItem} item={{
+  return <ServiceCard image={item.thumbnail} eager={eager} disableTilt={disableTilt} item={{
     title:item.title,description:item.description,href:'/services/'+item.key,
     icon:Math.max(group,0),category,
   }}/>;
@@ -217,7 +200,7 @@ export function Steps({steps}:{steps:string[]}) {
   const icons=[ClipboardCheck,Store,Warehouse,TrendingUp];
   return <AnimatedCardGrid className="steps" disableParallax>{steps.map((step,i)=>{const Icon=icons[i%icons.length];return <AnimatedCard key={i} disableParallax><AnimatedCardBadge className="service-icon"><Icon size={22}/></AnimatedCardBadge><h3>{step}</h3></AnimatedCard>;})}</AnimatedCardGrid>;
 }
-export function ProductCard({item,disableTilt=false}:{item:Row;disableParallax?:boolean;disableTilt?:boolean}) {
+export function ProductCard({item,disableTilt=false,showCompare=true}:{item:Row;disableParallax?:boolean;disableTilt?:boolean;showCompare?:boolean}) {
   const available=item.variants?.some((variant:Row)=>variant.stock>0)||item.stock>0;
   const directCart=item.checkout&&item.priceType!=='quote'&&item.stock>0&&!item.variants?.length;
   const href='/products/'+item.key;
@@ -262,7 +245,7 @@ export function ProductCard({item,disableTilt=false}:{item:Row;disableParallax?:
       <p className={'stock-indicator'+(available?' is-in-stock':'')}><i aria-hidden="true"/>{available?'In stock':'Availability on request'}</p>
       <div className="sf-product-quick-row">
         <ProductQuickViewTrigger item={quickEntry}/>
-        <CompareToggleButton item={quickEntry}/>
+        {showCompare&&<CompareToggleButton item={quickEntry}/>}
       </div>
       <div className="actions product-card-actions">{directCart?<><CartAdd product={item.key}/><Link className="card-detail-arrow" href={href} aria-label={'Product details for '+item.title}><ArrowUpRight size={17}/></Link></>:<Link className="button secondary small animated-link" href={href}>{item.priceType==='quote'?'Request quote':'View product'}<ArrowRight size={15}/></Link>}</div>
     </div>
@@ -321,7 +304,6 @@ export function Home({
   return <>
     <AnimatedHero headline={site.headline} description={site.description} primary={site.primaryCTA} secondary={site.secondaryCTA} slides={heroSlides}/>
     {!!site.statistics?.length&&<section className="shell section"><SpotlightCardGroup className="steps">{site.statistics.slice(0,4).map((stat:Row)=><SpotlightCard key={stat.label} tilt={false}><strong className="stat">{/^\d+$/.test(stat.value)?<RollingNumber value={Number(stat.value)}/>:<RollingNumber value={String(stat.value)}/>}</strong><p>{stat.label}</p></SpotlightCard>)}</SpotlightCardGroup></section>}
-    <SectionNavigation sections={[['services','Services'],['inside-zyntek','Inside ZYNTEK'],['storage','Warehouse'],...(featured.length?[['products','Products'] as const]:[]),['how-it-works','How it works'],['questions','FAQs']]}/>
     <section className="shell section service-editorial" id="services">
       <RevealSection className="section-head services-head">
         <div className="section-head-copy">
@@ -378,19 +360,12 @@ export function Home({
           <StorageJump facilities={warehouses.map(({key,title,mapped})=>({key,title,mapped}))} today={indiaDate()}/>
         </div>
       </ScrollScaleFrame>
-      <div className="shell" style={{marginTop:22}}>
-        <BillingCycleShowcase
-          context="storage"
-          cycles={(site.siteConfig as SiteConfig|undefined)?.commerce?.billingCycles}
-          plans={(site.siteConfig as SiteConfig|undefined)?.commerce?.billingShowcasePlans}
-        />
-      </div>
       <div className="shell" style={{marginTop:36}}><LazyHubNetworkMap facilities={warehouses.map(({key,title,mapped,address,openingHours})=>({key,title,mapped,address,openingHours}))} compact customHubs={cmsModules?.network_cases_workflow?.hubs}/></div>
     </section>
     {site.showPlatforms!==false&&<PlatformMarquee platforms={site.platforms}/>}
     <QuickCommerceHomeStrip/>
     <div className="shell section"><MarketplaceNetworkGrid catalog={cmsModules?.marketplace_catalog}/></div>
-    {!!featured.length&&<section className="shell section" id="products"><RevealSection className="section-head"><div><MaskedHeadline as="h2"><T k="home.productsHeading"/></MaskedHeadline></div><ExploreAuthLink className="button secondary small" href="/products" heading="Verify to browse ZYNTEK products"><T k="home.browseProducts"/> <ArrowUpRight size={16}/></ExploreAuthLink></RevealSection><SpotlightCardGroup className="service-grid">{featured.map(item=><ProductCard key={item.key} item={item}/>)}</SpotlightCardGroup></section>}
+    {!!featured.length&&<section className="shell section" id="products"><RevealSection className="section-head"><div><MaskedHeadline as="h2"><T k="home.productsHeading"/></MaskedHeadline></div><ExploreAuthLink className="button secondary small" href="/products" heading="Verify to browse ZYNTEK products"><T k="home.browseProducts"/> <ArrowUpRight size={16}/></ExploreAuthLink></RevealSection><SpotlightCardGroup className="service-grid">{featured.map(item=><ProductCard key={item.key} item={item} showCompare={false}/>)}</SpotlightCardGroup></section>}
     <LazyFulfillmentWalkthrough steps={cmsModules?.home_media_walkthrough?.walkthroughSteps}/>
     <GrowthFrameworkSection steps={(site.siteConfig as SiteConfig|undefined)?.storefront?.growthSteps}/>
     <OpsTechStackSection tabs={cmsModules?.tech_stack_leadership?.techStackTabs}/>
