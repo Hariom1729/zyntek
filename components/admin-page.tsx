@@ -6,6 +6,7 @@ import {analytics} from '@/lib/admin';
 import {db,get,list,type Row} from '@/lib/db';
 import {amountINR,currentRate} from '@/lib/commerce';
 import {getControlCenterData} from '@/lib/control-center';
+import {isMediaAsset,mediaVisual} from '@/lib/media';
 import {getOverview} from '@/lib/overview';
 import {listDockAppointments} from '@/lib/logistics';
 import {getAdminVerificationsData,listSegmentedUsers} from '@/lib/portals';
@@ -102,6 +103,15 @@ export async function Dashboard({current,area,query,brand}:{current:PortalIdenti
       db.storageAllocation.findMany({where:{kind:{in:['maintenance','reserved']}}}),
       listDockAppointments(),
     ]):null;
+    const adminMediaOptions=kind==='product'&&editor?(await list('media'))
+      .filter(asset=>!asset.archived&&isMediaAsset(asset))
+      .map(asset=>({
+        key:asset.key,
+        title:String(asset.title??'Image'),
+        alt:String(asset.alt??asset.title??'Image'),
+        src:mediaVisual(asset,true).src,
+        folder:String(asset.folder??''),
+      })):[];
     content=<>
       {query.saved&&<p className="form-success" role="status">Changes saved.</p>}
       <div className="actions admin-actions">{create&&<Link className="button" href={'/admin/'+area+'?mode=new'}>Create {kind}</Link>}
@@ -138,7 +148,7 @@ export async function Dashboard({current,area,query,brand}:{current:PortalIdenti
         {row.gallery?.[0]&&<img src={row.gallery[0]} alt={row.title}/>}{row.category&&<small className="card-meta-inline">{row.category}</small>}
         <h2>{row.title}</h2><p>{row.description}</p><p>{row.priceType==='quote'?'Request a quote':amountINR(Number(currentRate(row))*100)}</p>
         <p>SKU {row.sku} · Stock {row.stock}</p><Link className="button secondary" href={'/admin/products?record='+row.key}>Edit product</Link></article>}
-      {editor&&query.mode!=='preview'&&<AdminEditor key={query.mode??row?.key??area} kind={kind} row={query.mode==='copy'&&row?{...row,key:undefined,published:false,title:row.title+' copy'}:row??undefined} area={area} facilities={facilities}/>}
+      {editor&&query.mode!=='preview'&&<AdminEditor key={query.mode??row?.key??area} kind={kind} row={query.mode==='copy'&&row?{...row,key:undefined,published:false,title:row.title+' copy'}:row??undefined} area={area} facilities={facilities} mediaOptions={adminMediaOptions}/>}
       {row&&editor&&query.mode!=='preview'&&query.mode!=='copy'&&['product','service','warehouse'].includes(kind)&&await allowed(current.role,'media')&&<RecordGallery row={row}/>}
       {row&&create&&query.mode!=='copy'&&<Archive kind={kind} reference={row.key} area={area}/>}
       {!singleton&&!row&&query.mode!=='new'&&<AdminRows rows={rows} area={area} kind={kind} archivable={create} query={query}/>}

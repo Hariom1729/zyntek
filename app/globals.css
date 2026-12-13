@@ -3257,3 +3257,53 @@ input:is([type="number"],[type="date"],[type="time"]){font-variant-numeric:tabul
 [data-theme="dark"] .site-announcement-cta {
   color: #FFFFFF;
 }
+
+/* Product Image Picker (System upload, Drag & Drop, Clipboard, Google) */
+.pip-box{display:grid;gap:10px;padding:12px;border-radius:var(--card-radius);border:1px solid var(--layer-edge);background:var(--layer-canvas)}
+.pip-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.pip-title-col{display:grid;gap:2px}
+.pip-title-col strong{font-size:.86rem}
+.pip-title-col small{font-size:.75rem}
+.pip-tabs{display:inline-flex;gap:4px;padding:3px;border-radius:var(--button-radius);border:1px solid var(--layer-edge);background:var(--layer-surface-raised);flex-wrap:wrap}
+.pip-tab{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border:0;border-radius:calc(var(--button-radius) - 1px);background:transparent;color:var(--layer-muted);font-size:.76rem;font-weight:600;cursor:pointer}
+.pip-tab.is-active{background:var(--color-accent);color:var(--color-on-accent)}
+.pip-dropzone{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:8px;padding:18px 14px;border-radius:var(--card-radius);border:1.5px dashed var(--layer-edge);background:var(--layer-surface-raised);transition:border-color .15s ease,background-color .15s ease}
+.pip-dropzone.is-dragging{border-color:var(--color-accent);background:var(--color-accent-soft)}
+.pip-dropzone.is-disabled{opacity:.6;pointer-events:none}
+.pip-drop-copy{display:grid;gap:3px}
+.pip-drop-copy strong{font-size:.84rem}
+.pip-drop-copy span{font-size:.74rem;color:var(--layer-muted)}
+.pip-file-btn{cursor:pointer}
+.pip-google-panel,.pip-library-panel{display:grid;gap:10px}
+.pip-google-bar,.pip-url-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pip-google-bar input,.pip-url-input-wrap{flex:1 1 220px;min-width:0}
+.pip-url-input-wrap{display:flex;align-items:center;gap:6px;padding:0 10px;border:1px solid var(--layer-edge);border-radius:var(--button-radius);background:var(--layer-surface-raised)}
+.pip-url-input-wrap input{border:0 !important;background:transparent !important;padding:7px 0 !important;width:100%;min-width:0}
+.pip-google-grid,.pip-library-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;max-height:220px;overflow-y:auto;padding-right:2px}
+.pip-google-tile,.pip-lib-tile{position:relative;display:grid;gap:4px;padding:4px;border-radius:var(--card-radius);border:1px solid var(--layer-edge);background:var(--layer-surface-raised);cursor:pointer;text-align:left;overflow:hidden}
+.pip-google-tile img,.pip-lib-tile img{width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:2px;background:var(--layer-tint)}
+.pip-google-cap,.pip-lib-title{font-size:.7rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--layer-muted)}
+.pip-lib-tile.is-selected{border-color:var(--color-accent);box-shadow:0 0 0 1px var(--color-accent)}
+.pip-lib-check{position:absolute;top:6px;right:6px;width:18px;height:18px;border-radius:999px;display:grid;place-items:center;background:var(--color-accent);color:var(--color-on-accent)}
+.pip-lib-search{display:flex;align-items:center;gap:6px;padding:0 10px;border:1px solid var(--layer-edge);border-radius:var(--button-radius);background:var(--layer-surface-raised)}
+.pip-lib-search input{border:0 !important;background:transparent !important;padding:7px 0 !important;width:100%}
+.pip-hint{margin:0;font-size:.75rem;line-height:1.45}
+.pip-status{font-size:.78rem;padding:6px 10px;border-radius:var(--card-radius);font-weight:500}
+.pip-status.is-ok{background:var(--layer-success-bg);color:var(--layer-success-ink)}
+.pip-status.is-error{background:var(--layer-error-bg);color:var(--layer-error-ink)}
+.pip-gallery{display:flex;gap:8px;flex-wrap:wrap;padding-top:4px;border-top:1px solid var(--layer-divider)}
+.pip-thumb-card{position:relative;width:88px;border-radius:var(--card-radius);border:1px solid var(--layer-edge);background:var(--layer-surface-raised);overflow:hidden;display:grid}
+.pip-thumb-card.is-cover{border-color:var(--color-accent)}
+.pip-thumb-card img{width:88px;height:62px;object-fit:cover;display:block}
+.pip-cover-badge{position:absolute;top:4px;left:4px;padding:1px 5px;border-radius:2px;font-size:.64rem;font-weight:700;background:var(--color-accent);color:var(--color-on-accent)}
+.pip-thumb-actions{display:flex;align-items:center;justify-content:center;gap:2px;padding:3px;border-top:1px solid var(--layer-divider)}
+.pip-act-btn{width:20px;height:20px;display:grid;place-items:center;border:0;border-radius:2px;background:transparent;color:var(--layer-text);cursor:pointer;padding:0}
+.pip-act-btn:hover{background:var(--layer-tint)}
+.pip-act-btn.is-danger:hover{background:var(--layer-error-bg);color:var(--layer-error-ink)}
+.pip-spin{animation:pipSpin 1s linear infinite}
+@keyframes pipSpin{to{transform:rotate(360deg)}}
+@media(max-width:640px){.pip-google-grid,.pip-library-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+[data-theme="dark"] .pip-box,.ops-dark .pip-box{background:#0F0F0F;border-color:#292929}
+[data-theme="dark"] .pip-tabs,.ops-dark .pip-tabs,[data-theme="dark"] .pip-dropzone,.ops-dark .pip-dropzone,[data-theme="dark"] .pip-url-input-wrap,.ops-dark .pip-url-input-wrap,[data-theme="dark"] .pip-lib-search,.ops-dark .pip-lib-search,[data-theme="dark"] .pip-google-tile,.ops-dark .pip-google-tile,[data-theme="dark"] .pip-lib-tile,.ops-dark .pip-lib-tile,[data-theme="dark"] .pip-thumb-card,.ops-dark .pip-thumb-card{background:#181818;border-color:#292929;color:#FFFFFF}
+[data-theme="dark"] .pip-tab.is-active,.ops-dark .pip-tab.is-active,[data-theme="dark"] .pip-lib-check,.ops-dark .pip-lib-check,[data-theme="dark"] .pip-cover-badge,.ops-dark .pip-cover-badge{background:#FFFFFF;color:#000000}
+[data-theme="dark"] .pip-dropzone.is-dragging,.ops-dark .pip-dropzone.is-dragging,[data-theme="dark"] .pip-lib-tile.is-selected,.ops-dark .pip-lib-tile.is-selected,[data-theme="dark"] .pip-thumb-card.is-cover,.ops-dark .pip-thumb-card.is-cover{border-color:#FFFFFF}

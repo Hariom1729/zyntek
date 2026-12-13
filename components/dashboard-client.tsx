@@ -4,6 +4,7 @@ import {editable,fieldLabel,options} from '@/lib/admin-config';
 import {assistantName} from '@/lib/assistant-language';
 import {post,Status,useJob,money} from './interactive';
 import {FieldHint,InfoTip} from './dashboard-clarity';
+import {ProductImagePicker,type PickerMediaItem} from './product-image-picker';
 type Data=Record<string,any>;
 const stringLists=new Set(['benefits','process','gallery','tags','platforms','steps','suggestions','knowledge','keywords','blockedDates','permissions']);
 const longFields=new Set(['description','fullDescription','body','about','answer','quote','arrival','terms','restrictions','notes','reply','welcome','requirements','audience','specifications','shippingInfo','returnInfo']);
@@ -28,8 +29,22 @@ function parseCsv(text:string):string[][] {
   if(row.length||value) rows.push([...row,value.replace(/\r$/,'')]);
   return rows;
 }
-export function AdminEditor({kind,row,area,facilities=[]}:{kind:string;row?:Data;area:string;facilities?:Data[]}) {
+function extractMediaKeys(row?:Data):string[] {
+  if(!row)return [];
+  const keys:string[]=[];
+  const add=(v:unknown)=>{if(typeof v==='string'&&v.trim()&&!keys.includes(v.trim()))keys.push(v.trim());};
+  add(row.imageMedia);
+  add(row.thumbnailMedia);
+  if(Array.isArray(row.media))row.media.forEach(add);
+  else add(row.media);
+  return keys;
+}
+
+export function AdminEditor({kind,row,area,facilities=[],mediaOptions=[]}:{kind:string;row?:Data;area:string;facilities?:Data[];mediaOptions?:PickerMediaItem[]}) {
   const job=useJob(),defaults=editable[kind],singleton=['settings','chatbot'].includes(kind),[id,setId]=useState(row?.key??(kind==='settings'?'website':kind==='chatbot'?'settings':''));
+  const [productMediaKeys,setProductMediaKeys]=useState<string[]>(()=>extractMediaKeys(row));
+  const [productTitleVal,setProductTitleVal]=useState<string>(String(row?.title??''));
+  const [mediaPool,setMediaPool]=useState<PickerMediaItem[]>(mediaOptions);
   if(!defaults)return null;
   const fieldEntries=Object.entries(defaults);
   return <form className="panel form editor" onSubmit={event=>{
@@ -46,10 +61,27 @@ export function AdminEditor({kind,row,area,facilities=[]}:{kind:string;row?:Data
         if(Array.isArray(defaultValue))return [[field,stringLists.has(field)?value.split('\n').map(line=>line.trim()).filter(Boolean):JSON.parse(value||'[]')]];
         return [[field,value]];
       }));
+      if(kind==='product'){
+        data.media=productMediaKeys;
+        data.imageMedia=productMediaKeys[0]??'';
+        data.thumbnailMedia=productMediaKeys[0]??'';
+      }
       const key=id.trim()||String(data.title??'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
       await post('admin/'+kind,{key,data});location.assign('/admin/'+area+'?saved=1');
     });
   }}><h3>{row?'Edit '+(row.title??row.key):'Create record'} <InfoTip tipKey="admin.cc.liveEdit"/></h3>
+    {kind==='product'&&<div style={{marginBottom:14}}>
+      <ProductImagePicker
+        mode="admin"
+        label="Product Images"
+        productTitle={productTitleVal}
+        mediaKeys={productMediaKeys}
+        availableMedia={mediaPool}
+        maxImages={8}
+        onChange={setProductMediaKeys}
+        onAssetAdded={asset=>setMediaPool(prev=>[asset,...prev.filter(x=>x.key!==asset.key)])}
+      />
+    </div>}
     {!singleton&&<label>{kind==='coupon'?'Coupon code':kind==='seo'?'Page path':'Record key / URL slug'}<input value={id} onChange={e=>setId(e.target.value)} readOnly={!!row} required={['coupon','seo','role'].includes(kind)}/>
       <FieldHint
         what={kind==='coupon'?'Uppercase promo code customers enter at checkout.':kind==='seo'?'Exact public URL path starting with /.':'URL-friendly identifier used in page links.'}
@@ -73,6 +105,7 @@ export function AdminEditor({kind,row,area,facilities=[]}:{kind:string;row?:Data
           Array.isArray(defaultValue)?<textarea rows={Math.min(8,Math.max(3,initial.length+1))} name={field} defaultValue={stringLists.has(field)?initial.join('\n'):JSON.stringify(initial,null,2)} aria-description={stringLists.has(field)?'One entry per line':'JSON list'}/>:
           longFields.has(field)?<textarea rows={4} name={field} defaultValue={initial}/>:
           <input name={field} defaultValue={initial??''} type={typeof defaultValue==='number'||defaultValue===null?'number':field==='time'?'time':['expires','date'].includes(field)?'date':'text'}
+            onChange={kind==='product'&&field==='title'?e=>setProductTitleVal(e.target.value):undefined}
             step={typeof defaultValue==='number'||defaultValue===null?'any':undefined} min={typeof defaultValue==='number'||defaultValue===null?0:undefined} required={field==='title'}/>}
       </label>;
     })}</div><div className="actions"><button className="button" disabled={job.busy}>{job.busy?'Saving…':'Save changes'}</button><a className="button secondary" href={'/admin/'+area}>Cancel</a></div><Status job={job}/>

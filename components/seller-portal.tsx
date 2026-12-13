@@ -37,6 +37,8 @@ import {
   SellerReceiptsAndSelfServicePanel,
   SellerTeamPanel,
 } from './seller-saas-views';
+import {SellerProductsManager} from './seller-products';
+import type {PickerMediaItem} from './product-image-picker';
 
 type MappedSellerBooking={
   key:string;
@@ -88,6 +90,8 @@ export type SellerHubData={
     ledger:Array<{key:string;warehouse:string;sku:string;direction:string;channel?:string;source?:string;quantity:number;orderId?:string;reference?:string;occurredAt?:string}>;
   };
   payments:SellerPaymentRow[];
+  products?:Record<string,any>[];
+  sellerMedia?:PickerMediaItem[];
 };
 
 export function SellerPortal({
@@ -363,6 +367,12 @@ export function SellerPortal({
         </section>
       </div>
     </div>}
+
+    {section==='products'&&<SellerProductsManager
+      initialProducts={initial.products??[]}
+      initialMedia={initial.sellerMedia??[]}
+      verified={isVerified}
+    />}
 
     {section==='warehouses'&&<div className="portal-grid">
       {!initial.bookings.length?<section className="panel" style={{padding:20}}>

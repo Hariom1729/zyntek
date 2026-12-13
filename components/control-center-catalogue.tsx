@@ -6,6 +6,7 @@ import type {ControlCenterData,MediaOption} from '@/lib/control-center';
 import {rupees} from '@/lib/space-shared';
 import {AdminDrawer} from './admin-drawer';
 import {post,Status,useJob} from './interactive';
+import {ProductImagePicker} from './product-image-picker';
 import {pushToast} from './toast-provider';
 import {InfoTip} from './dashboard-clarity';
 
@@ -15,33 +16,24 @@ function slugify(value:string) {
   return value.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 }
 
-function MediaPickerField({
-  label,
-  value,
-  media,
-  disabled,
-  onChange,
-}:{
-  label:string;
-  value:string;
-  media:MediaOption[];
-  disabled?:boolean;
-  onChange:(key:string)=>void;
-}) {
-  const chosen=media.find(m=>m.key===value);
-  return <div className="cc-media-field">
-    <label>
-      <span>{label}</span>
-      <select value={value} disabled={disabled} onChange={e=>onChange(e.target.value)}>
-        <option value="">Default category visual</option>
-        {media.map(m=><option key={m.key} value={m.key}>{m.title} ({m.key.slice(0,8)})</option>)}
-      </select>
-    </label>
-    {chosen&&<div className="cc-media-preview">
-      <img src={chosen.src} alt={chosen.alt||chosen.title}/>
-      <div><strong>{chosen.title}</strong><small>{chosen.key}</small></div>
-    </div>}
-  </div>;
+function resolveSingleMediaKey(row:AnyRow):string {
+  if(typeof row.imageMedia==='string'&&row.imageMedia.trim())return row.imageMedia.trim();
+  if(typeof row.thumbnailMedia==='string'&&row.thumbnailMedia.trim())return row.thumbnailMedia.trim();
+  if(Array.isArray(row.media))return typeof row.media[0]==='string'?row.media[0].trim():'';
+  if(typeof row.media==='string')return row.media.trim();
+  return '';
+}
+
+function resolveOrderedMediaKeys(row:AnyRow):string[] {
+  const keys:string[]=[];
+  const add=(v:unknown)=>{
+    if(typeof v==='string'&&v.trim()&&!keys.includes(v.trim()))keys.push(v.trim());
+  };
+  add(row.imageMedia);
+  add(row.thumbnailMedia);
+  if(Array.isArray(row.media))row.media.forEach(add);
+  else add(row.media);
+  return keys;
 }
 
 export function ServicesManager({
@@ -60,6 +52,7 @@ export function ServicesManager({
   onMutated:()=>void;
 }) {
   const [rows,setRows]=useState<AnyRow[]>(initialServices);
+  const [mediaPool,setMediaPool]=useState<MediaOption[]>(media);
   const [drafts,setDrafts]=useState<Record<string,AnyRow>>({});
   const [search,setSearch]=useState('');
   const [groupFilter,setGroupFilter]=useState('');
@@ -162,7 +155,7 @@ export function ServicesManager({
       sort:Number(row.sort??0),
       seoTitle:row.seoTitle??'',
       seoDescription:row.seoDescription??'',
-      imageMedia:row.imageMedia??row.media??'',
+      imageMedia:resolveSingleMediaKey(row),
     };
     setDrawerForm(data);
     setDrawerBaseline(JSON.stringify(data));
@@ -391,8 +384,17 @@ export function ServicesManager({
           <textarea rows={3} disabled={!canEdit} value={(drawerForm.process??[]).join('\n')}
             onChange={e=>setDrawerForm({...drawerForm,process:e.target.value.split('\n').map(s=>s.trim()).filter(Boolean)})}/>
         </label>
-        <MediaPickerField label="Cover Media Asset" value={drawerForm.imageMedia??''} media={media} disabled={!canEdit}
-          onChange={v=>setDrawerForm({...drawerForm,imageMedia:v})}/>
+        <ProductImagePicker
+          mode="admin"
+          label="Cover Media Asset"
+          productTitle={drawerForm.title}
+          mediaKeys={drawerForm.imageMedia?[drawerForm.imageMedia]:[]}
+          availableMedia={mediaPool}
+          maxImages={1}
+          disabled={!canEdit}
+          onChange={nextKeys=>setDrawerForm({...drawerForm,imageMedia:nextKeys[0]??''})}
+          onAssetAdded={asset=>setMediaPool(prev=>[{...asset,alt:asset.alt??asset.title},...prev.filter(m=>m.key!==asset.key)])}
+        />
         <div className="split">
           <label>SEO Title<input disabled={!canEdit} value={drawerForm.seoTitle} onChange={e=>setDrawerForm({...drawerForm,seoTitle:e.target.value})}/></label>
           <label>SEO Description<input disabled={!canEdit} value={drawerForm.seoDescription} onChange={e=>setDrawerForm({...drawerForm,seoDescription:e.target.value})}/></label>
@@ -418,6 +420,7 @@ export function ProductsManager({
   onMutated:()=>void;
 }) {
   const [rows,setRows]=useState<AnyRow[]>(initialProducts);
+  const [mediaPool,setMediaPool]=useState<MediaOption[]>(media);
   const [drafts,setDrafts]=useState<Record<string,AnyRow>>({});
   const [search,setSearch]=useState('');
   const [catFilter,setCatFilter]=useState('');
@@ -504,6 +507,7 @@ export function ProductsManager({
       seoTitle:'',
       seoDescription:'',
       imageMedia:'',
+      media:[],
       variants:[],
     };
     setDrawerForm(blank);
@@ -532,7 +536,8 @@ export function ProductsManager({
       returnInfo:row.returnInfo??'',
       seoTitle:row.seoTitle??'',
       seoDescription:row.seoDescription??'',
-      imageMedia:row.imageMedia??row.media??'',
+      imageMedia:resolveSingleMediaKey(row),
+      media:resolveOrderedMediaKeys(row),
       variants:Array.isArray(row.variants)?row.variants.map((v:AnyRow)=>({...v})):[],
     };
     setDrawerForm(data);
@@ -568,7 +573,9 @@ export function ProductsManager({
       returnInfo:String(drawerForm.returnInfo??'').trim(),
       seoTitle:String(drawerForm.seoTitle??'').trim(),
       seoDescription:String(drawerForm.seoDescription??'').trim(),
-      imageMedia:String(drawerForm.imageMedia??'').trim(),
+      media:resolveOrderedMediaKeys({...drawerForm,imageMedia:Array.isArray(drawerForm.media)&&drawerForm.media.length?drawerForm.media[0]:drawerForm.imageMedia}),
+      imageMedia:String((Array.isArray(drawerForm.media)&&drawerForm.media.length?drawerForm.media[0]:drawerForm.imageMedia)??'').trim(),
+      thumbnailMedia:String((Array.isArray(drawerForm.media)&&drawerForm.media.length?drawerForm.media[0]:drawerForm.imageMedia)??'').trim(),
       variants:(drawerForm.variants??[]).filter((v:AnyRow)=>v.key&&v.title&&v.sku).map((v:AnyRow)=>({
         key:slugify(String(v.key)),
         title:String(v.title),
@@ -759,8 +766,17 @@ export function ProductsManager({
         </div>
         <label>Description<textarea rows={3} disabled={!canEdit} value={drawerForm.description} onChange={e=>setDrawerForm({...drawerForm,description:e.target.value})}/></label>
         <label>Specifications<textarea rows={2} disabled={!canEdit} value={drawerForm.specifications} onChange={e=>setDrawerForm({...drawerForm,specifications:e.target.value})}/></label>
-        <MediaPickerField label="Primary Product Media" value={drawerForm.imageMedia??''} media={media} disabled={!canEdit}
-          onChange={v=>setDrawerForm({...drawerForm,imageMedia:v})}/>
+        <ProductImagePicker
+          mode="admin"
+          label="Product Images"
+          productTitle={drawerForm.title}
+          mediaKeys={Array.isArray(drawerForm.media)?drawerForm.media:(drawerForm.imageMedia?[drawerForm.imageMedia]:[])}
+          availableMedia={mediaPool}
+          maxImages={8}
+          disabled={!canEdit}
+          onChange={nextKeys=>setDrawerForm({...drawerForm,media:nextKeys,imageMedia:nextKeys[0]??''})}
+          onAssetAdded={asset=>setMediaPool(prev=>[{...asset,alt:asset.alt??asset.title},...prev.filter(m=>m.key!==asset.key)])}
+        />
 
         <div className="cc-subpanel">
           <div className="cc-subpanel-head">

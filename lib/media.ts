@@ -25,17 +25,18 @@ type Meta=z.infer<typeof mediaMetadata>;
 function backend() {
   const {S3_BUCKET,S3_ACCESS_KEY_ID,S3_SECRET_ACCESS_KEY,S3_ENDPOINT,S3_REGION}=process.env;
   if(S3_BUCKET&&S3_ACCESS_KEY_ID&&S3_SECRET_ACCESS_KEY) return {
+    mode:'s3' as const,
     bucket:S3_BUCKET,client:new S3Client({region:S3_REGION||'auto',endpoint:S3_ENDPOINT,forcePathStyle:!!S3_ENDPOINT,
       credentials:{accessKeyId:S3_ACCESS_KEY_ID,secretAccessKey:S3_SECRET_ACCESS_KEY}}),
   };
   const isLocal=process.env.NODE_ENV!=='production'||/^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(process.env.APP_URL??'');
-  if(!isLocal) throw new Problem('Configure S3-compatible storage to upload images.',503);
-  return null;
+  if(isLocal) return {mode:'fs' as const};
+  return {mode:'db' as const};
 }
 async function object(verb:'get'|'put'|'delete',name:string,value?:Buffer,type?:string):Promise<Buffer|null> {
   if(!/^[a-z0-9-]+\.(?:original|desktop|mobile)$/.test(name)) throw new Problem('Invalid image version.',404);
   const target=backend();
-  if(target) {
+  if(target.mode==='s3') {
     const Key='managed-media/'+name,Bucket=target.bucket;
     if(verb==='put') await target.client.send(new PutObjectCommand({Bucket,Key,Body:value,ContentType:type}));
     if(verb==='delete') await target.client.send(new DeleteObjectCommand({Bucket,Key}));
@@ -43,11 +44,26 @@ async function object(verb:'get'|'put'|'delete',name:string,value?:Buffer,type?:
       const result=await target.client.send(new GetObjectCommand({Bucket,Key}));
       return result.Body?Buffer.from(await result.Body.transformToByteArray()):null;
     }
-  } else {
+  } else if(target.mode==='fs') {
     const folder=saveFolder(),path=join(folder,name);
     if(verb==='put'){await mkdir(folder,{recursive:true,mode:0o700});await writeFile(path,value!,{mode:0o600});}
     if(verb==='delete')await unlink(path).catch(error=>{if(error.code!=='ENOENT')throw error;});
     if(verb==='get')return readFile(path);
+  } else {
+    if(verb==='put') {
+      const payload={contentType:type??'application/octet-stream',base64:value!.toString('base64')};
+      await db.entry.upsert({
+        where:{kind_key:{kind:'media-blob',key:name}},
+        update:{data:payload},
+        create:{kind:'media-blob',key:name,data:payload},
+      });
+    } else if(verb==='delete') {
+      await db.entry.deleteMany({where:{kind:'media-blob',key:name}});
+    } else if(verb==='get') {
+      const row=await db.entry.findUnique({where:{kind_key:{kind:'media-blob',key:name}},select:{data:true}});
+      const b64=row?.data&&typeof row.data==='object'&&!Array.isArray(row.data)?(row.data as {base64?:unknown}).base64:undefined;
+      return typeof b64==='string'?Buffer.from(b64,'base64'):null;
+    }
   }
   return null;
 }
@@ -170,6 +186,100 @@ export async function writeMedia(request:Request,key?:string,warehouseActor?:Awa
   if(output&&previous)await removeRevision(previous.revision);
   return entry;
 }
+
+export async function createManagedMediaFromBuffer({
+  actor,
+  buffer,
+  mime,
+  title,
+  alt,
+  source='',
+  folder='Products',
+  tags=[],
+  published=true,
+}:{
+  actor:{id:string;email:string};
+  buffer:Buffer;
+  mime?:string;
+  title:string;
+  alt?:string;
+  source?:string;
+  folder?:string;
+  tags?:string[];
+  published?:boolean;
+}) {
+  const cleanTitle=title.trim().slice(0,150)||'Product image';
+  const cleanAlt=(alt??'').trim().slice(0,250)||cleanTitle;
+  const meta=mediaMetadata.parse({
+    title:cleanTitle,
+    alt:cleanAlt,
+    caption:'',
+    source,
+    folder:folder.trim().slice(0,80)||'Products',
+    tags:tags.map(t=>t.trim()).filter(Boolean).slice(0,20),
+    published,
+  });
+  const optimized=await encode(buffer,meta,mime);
+  const revision=randomUUID();
+  try {
+    await object('put',storageKey(revision,'original'),buffer,'application/octet-stream');
+    await Promise.all(Object.entries(optimized).map(([variant,value])=>object('put',storageKey(revision,variant as Variant),value.data,'image/webp')));
+  } catch(error) {await removeRevision(revision);throw error;}
+  const id=randomUUID();
+  const payload={
+    ...meta,
+    revision,
+    originalBytes:buffer.length,
+    desktopBytes:optimized.desktop.data.length,
+    mobileBytes:optimized.mobile.data.length,
+    width:optimized.desktop.info.width,
+    height:optimized.desktop.info.height,
+  };
+  let entry;
+  try {
+    entry=await transaction(async client=>{
+      const result=await save(client,'media',id,payload,actor.id);
+      await save(client,'audit',ref('ZA'),{actor:actor.email,action:'upload',target:'media',reference:id});
+      return result;
+    });
+  } catch(error) {await removeRevision(revision);throw error;}
+  const visual=mediaVisual(entry,false);
+  return {
+    key:id,
+    title:String(entry.title??cleanTitle),
+    alt:String(entry.alt??cleanAlt),
+    source:String(entry.source??''),
+    folder:String(entry.folder??'Products'),
+    published:Boolean(entry.published),
+    width:Number(entry.width??optimized.desktop.info.width),
+    height:Number(entry.height??optimized.desktop.info.height),
+    revision:String(entry.revision??revision),
+    visual,
+    src:visual.src,
+    mobile:visual.mobile,
+  };
+}
+
+export async function uploadProductMedia(request:Request,actor:{id:string;email:string}) {
+  const fields=await mediaForm(request);
+  const file=fields.get('file');
+  if(!(file instanceof File)||!file.size)throw new Problem('Choose an image file to upload.',400);
+  if(file.size>DEFAULT_MAX_UPLOAD_BYTES)throw new Problem('Images must be 10 MB or smaller.',413);
+  const baseName=file.name.replace(/\.[a-z0-9]{1,8}$/i,'').replace(/[-_]+/g,' ').trim();
+  const rawTitle=String(fields.get('title')??'').trim()||baseName||'Product image';
+  const rawAlt=String(fields.get('alt')??'').trim()||rawTitle;
+  const rawFolder=String(fields.get('folder')??'').trim()||'Products';
+  const buffer=Buffer.from(await file.arrayBuffer());
+  return createManagedMediaFromBuffer({
+    actor,
+    buffer,
+    mime:file.type||undefined,
+    title:rawTitle,
+    alt:rawAlt,
+    folder:rawFolder,
+    published:true,
+  });
+}
 const galleryKinds=['product','service','warehouse'];
 const thumbnailKinds=['product','service'];
 function mediaKeys(value:unknown):string[] {
@@ -246,7 +356,8 @@ export async function serveMedia(key:string,variant:string,preview:boolean) {
   if(!asset||asset.archived||!isMediaAsset(asset))throw new Problem('Image not found.',404);
   if(!asset.published||preview) {
     const current=await user();
-    if(!current||!await allowed(current.role,'media')&&!(asset.floorWarehouse&&await allowed(current.role,'warehouse')))throw new Problem('Image not found.',404);
+    const isOwner=!!current&&!!asset.ownerId&&asset.ownerId===current.id;
+    if(!current||(!isOwner&&!await allowed(current.role,'media')&&!(asset.floorWarehouse&&await allowed(current.role,'warehouse'))))throw new Problem('Image not found.',404);
   }
   const file=await Promise.resolve(
     variant==='source'?assetSource(asset):

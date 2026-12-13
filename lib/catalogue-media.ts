@@ -78,7 +78,9 @@ export function cataloguePhotos(row:Row,assets:Map<string,Visual>):Visual[] {
     structuredByUrl.set(url,{alt,label});
     structured.push({src:url,alt,caption:label});
   }
-  const keys=Array.isArray(row.media)?row.media:row.media?[row.media]:[];
+  const rawKeys=Array.isArray(row.media)?row.media:row.media?[row.media]:[];
+  const explicitImage=typeof row.imageMedia==='string'&&row.imageMedia.trim()?row.imageMedia.trim():'';
+  const keys=explicitImage?[explicitImage,...rawKeys.filter((k:string)=>k!==explicitImage)]:rawKeys;
   const managed=keys.flatMap((key:string)=>{
     const asset=assets.get(key);
     if(!asset)return [];
@@ -93,7 +95,8 @@ export function cataloguePhotos(row:Row,assets:Map<string,Visual>):Visual[] {
 
 export function decorateCatalogue(row:Row,assets:Map<string,Visual>):Row {
   const images=cataloguePhotos(row,assets);
-  const thumbnail=resolvedVisual(assets,row.thumbnailMedia);
+  const primaryMediaKey=typeof row.imageMedia==='string'&&row.imageMedia.trim()?row.imageMedia.trim():row.thumbnailMedia;
+  const thumbnail=resolvedVisual(assets,primaryMediaKey);
   return {...row,visuals:images,visual:images[0],thumbnail:thumbnail?{...thumbnail,fallback:images[0]}:images[0]};
 }
 
@@ -109,7 +112,7 @@ export function dedupeServiceVisuals(items:Row[],assets:Map<string,Visual>,usedS
 
   // Pass 1: lock custom CMS images, explicit unique fallbackMedia, and unique direct keyword matches first
   items.forEach((item,idx)=>{
-    const hasCustom=!!item.thumbnailMedia||(Array.isArray(item.media)?item.media.length>0:!!item.media);
+    const hasCustom=(typeof item.imageMedia==='string'&&!!item.imageMedia.trim())||!!item.thumbnailMedia||(Array.isArray(item.media)?item.media.length>0:!!item.media);
     if(hasCustom) {
       resolved[idx]=item.thumbnail;
       if(item.thumbnail?.src) used.add(item.thumbnail.src);

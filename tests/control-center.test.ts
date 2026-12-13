@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
 import {test} from 'node:test';
-import {buildAuditDiff} from '../lib/admin';
+import {buildAuditDiff,schemas} from '../lib/admin';
 import {db,get} from '../lib/db';
-import {calculateWarehousePreview,emptyLayout,newPosition,type Layout} from '../lib/space-shared';
+import {PRODUCT_GALLERY_MEDIA,PRODUCT_MEDIA_KEYS} from '../lib/media-manifest';
+import {EXTENDED_CATALOG_PRODUCTS} from '../lib/product-catalog-seed';
+import {services} from '../lib/seed-data';
+import {calculateWarehousePreview,emptyLayout,newPosition,standardAddons,type Layout} from '../lib/space-shared';
 
 const origin=process.env.TEST_APP_URL??'http://localhost:3000';
 const tag='cc-'+randomBytes(4).toString('hex');
@@ -55,14 +58,76 @@ test('buildAuditDiff and calculateWarehousePreview produce accurate diffs and to
   assert.equal(preview.depositAmount,1099.17);
 });
 
+test('schemas accept media arrays, nullable optional prices, empty dates/redirects, and mapped warehouses without units',()=>{
+  for(const raw of EXTENDED_CATALOG_PRODUCTS){
+    const {photoTheme:_t,packBadge:_b,dimensionSpec:_d,...rest}=raw;
+    const gallery=PRODUCT_GALLERY_MEDIA[raw.key]??[];
+    const hydrated={
+      ...rest,
+      thumbnailMedia:PRODUCT_MEDIA_KEYS[raw.key],
+      media:gallery.map(g=>g.mediaKey),
+      images:gallery.map(({url,alt,label})=>({url,alt,label})),
+      scheduledAt:'',
+      scheduledPrice:null,
+      variants:(rest as {variants?:Record<string,unknown>[]}).variants?.map(v=>({...v,imageMedia:''})),
+    };
+    assert.equal(schemas.product.safeParse(hydrated).success,true,`product schema failed for ${raw.key}`);
+  }
+
+  for(const svc of services){
+    assert.equal(
+      schemas.service.safeParse({...svc,media:[svc.fallbackMedia],price:(svc as {price?:number|null}).price??null}).success,
+      true,
+      `service schema failed for ${svc.key}`,
+    );
+  }
+
+  assert.equal(
+    schemas.warehouse.safeParse({
+      title:'Mapped Warehouse Hub',
+      description:'Mapped facility without legacy units array',
+      open:true,
+      published:true,
+      address:'Plot 14, Kokar Industrial Area',
+      terms:'Standard SLA terms',
+      restrictions:'Non-hazardous packaged inventory only',
+      arrival:'Gate 1 with QR pass',
+      tax:18,
+      handling:null,
+      inboundRate:null,
+      skuRate:null,
+      depositPercent:30,
+      galleryMedia:['unique-warehouse-ranchi-hub'],
+      media:['unique-warehouse-ranchi-hub'],
+      addons:[...standardAddons],
+    }).success,
+    true,
+  );
+
+  for(const [kind,sample] of [
+    ['blog',{title:'Blog title',body:'Body copy',media:['stock-growth']}],
+    ['testimonial',{title:'Jane Doe',company:'Acme D2C',rating:5,quote:'Great fulfillment.',media:['stock-growth']}],
+    ['category',{title:'Fulfillment',media:['stock-fulfillment']}],
+    ['faq',{title:'How long does onboarding take?',answer:'48 hours.',media:['stock-support']}],
+    ['legal',{title:'Privacy Policy',body:'Terms body.',media:['stock-compliance']}],
+    ['seo',{seoTitle:'SEO Title',seoDescription:'Meta desc',redirect:'',media:['stock-growth']}],
+    ['coupon',{type:'percent',value:10,minimum:0,applies:'all',expires:'',published:true}],
+    ['coupon',{type:'fixed',value:500,expires:null,published:false}],
+  ] as const){
+    assert.equal(schemas[kind].safeParse(sample).success,true,`schema failed for ${kind}`);
+  }
+});
+
 test('Control Center patch mutations, warehouse unit overrides, RBAC and audit diffs work end-to-end',async()=>{
   const admin=await createAccount('admin','super-admin');
   const contentMgr=await createAccount('content','content-manager');
   const support=await createAccount('support','support-agent');
 
   const productKey=`${tag}-prod`;
+  const productMediaKey=`${tag}-prod-media`;
   const serviceKey=`${tag}-svc`;
   const warehouseKey=`${tag}-wh`;
+  const mappedWarehouseKey=`${tag}-wh-mapped`;
 
   try {
     // 1. Create product & service
@@ -85,18 +150,81 @@ test('Control Center patch mutations, warehouse unit overrides, RBAC and audit d
     },admin.cookie);
     assert.equal(prodCreate.status,200,await prodCreate.clone().text());
 
+    // Product with seeded-style media array + thumbnailMedia + images (regression for 422 "expected string, received array")
+    const seededGallery=[{url:'/stock/brand.webp',alt:'Carton view',label:'Front'}];
+    const prodWithMediaArr=await api('admin/product',{
+      key:productMediaKey,
+      data:{
+        title:'Seeded Style Carton Pack',
+        sku:`SKU-${tag}-M`,
+        category:'Packaging Supplies',
+        priceType:'fixed',
+        price:1499,
+        salePrice:null,
+        stock:50,
+        checkout:true,
+        quotes:true,
+        published:true,
+        description:'Seeded-style product with gallery media array',
+        thumbnailMedia:'unique-product-cartons-main',
+        media:['unique-product-cartons-main','unique-product-cartons-side'],
+        images:seededGallery,
+      },
+    },admin.cookie);
+    assert.equal(prodWithMediaArr.status,200,await prodWithMediaArr.clone().text());
+
+    const mediaArrPatch=await api('admin/product',{key:productMediaKey,patch:true,data:{price:1999,stock:120}},admin.cookie);
+    assert.equal(mediaArrPatch.status,200,await mediaArrPatch.clone().text());
+    const patchedMediaProd=await get('product',productMediaKey);
+    assert.equal(patchedMediaProd?.price,1999);
+    assert.equal(patchedMediaProd?.stock,120);
+    assert.deepEqual(patchedMediaProd?.media,['unique-product-cartons-main','unique-product-cartons-side']);
+    assert.equal(patchedMediaProd?.thumbnailMedia,'unique-product-cartons-main');
+
     const svcCreate=await api('admin/service',{
       key:serviceKey,
       data:{
         title:'Control Center Listing Service',
         group:'marketplace-management',
         description:'Catalog setup and optimization',
-        priceType:'starting',
-        price:2999,
+        priceType:'quote',
+        price:null,
+        media:['unique-service-amazon'],
         published:true,
       },
     },admin.cookie);
     assert.equal(svcCreate.status,200,await svcCreate.clone().text());
+
+    const svcMediaPatch=await api('admin/service',{key:serviceKey,patch:true,data:{priceType:'starting',price:4999}},admin.cookie);
+    assert.equal(svcMediaPatch.status,200,await svcMediaPatch.clone().text());
+    const patchedMediaSvc=await get('service',serviceKey);
+    assert.equal(patchedMediaSvc?.price,4999);
+    assert.deepEqual(patchedMediaSvc?.media,['unique-service-amazon']);
+
+    // Mapped warehouse without legacy units array + galleryMedia array
+    const mappedWhCreate=await api('admin/warehouse',{
+      key:mappedWarehouseKey,
+      data:{
+        title:'Mapped Regression Hub',
+        address:'Ranchi Hub Sector 2',
+        description:'Mapped facility without units array',
+        open:true,
+        published:true,
+        terms:'Standard terms',
+        restrictions:'Non-hazardous only',
+        arrival:'Dock 1 with QR pass',
+        tax:18,
+        handling:200,
+        depositPercent:30,
+        galleryMedia:['unique-warehouse-ranchi-hub'],
+      },
+    },admin.cookie);
+    assert.equal(mappedWhCreate.status,200,await mappedWhCreate.clone().text());
+    const mappedWhPatch=await api('admin/warehouse',{key:mappedWarehouseKey,patch:true,data:{handling:350}},admin.cookie);
+    assert.equal(mappedWhPatch.status,200,await mappedWhPatch.clone().text());
+    const patchedMappedWh=await get('warehouse',mappedWarehouseKey);
+    assert.equal(patchedMappedWh?.handling,350);
+    assert.deepEqual(patchedMappedWh?.galleryMedia,['unique-warehouse-ranchi-hub']);
 
     // 2. Patch product inline (preserves description & variants) + reject salePrice > price
     const badPatch=await api('admin/product',{key:productKey,patch:true,data:{salePrice:7500}},admin.cookie);
@@ -162,10 +290,10 @@ test('Control Center patch mutations, warehouse unit overrides, RBAC and audit d
     const contentSvc=await api('admin/service',{key:serviceKey,patch:true,data:{price:3499}},contentMgr.cookie);
     assert.equal(contentSvc.status,200,await contentSvc.clone().text());
   } finally {
-    await db.storagePosition.deleteMany({where:{warehouse:warehouseKey}});
-    await db.warehouseLayoutVersion.deleteMany({where:{warehouse:warehouseKey}});
-    await db.warehouseLayout.deleteMany({where:{warehouse:warehouseKey}});
-    await db.entry.deleteMany({where:{kind:{in:['product','service','warehouse']},key:{in:[productKey,serviceKey,warehouseKey]}}});
+    await db.storagePosition.deleteMany({where:{warehouse:{in:[warehouseKey,mappedWarehouseKey]}}});
+    await db.warehouseLayoutVersion.deleteMany({where:{warehouse:{in:[warehouseKey,mappedWarehouseKey]}}});
+    await db.warehouseLayout.deleteMany({where:{warehouse:{in:[warehouseKey,mappedWarehouseKey]}}});
+    await db.entry.deleteMany({where:{kind:{in:['product','service','warehouse']},key:{in:[productKey,productMediaKey,serviceKey,warehouseKey,mappedWarehouseKey]}}});
     if(admin.email)await db.entry.deleteMany({where:{kind:'audit',data:{path:['actor'],equals:admin.email}}});
     if(contentMgr.email)await db.entry.deleteMany({where:{kind:'audit',data:{path:['actor'],equals:contentMgr.email}}});
     const emails=[admin.email,contentMgr.email,support.email].filter((e):e is string=>Boolean(e));

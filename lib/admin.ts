@@ -14,32 +14,51 @@ const percent=z.number().min(0).max(100);
 const count=z.number().int().min(0).max(10000000);
 const flag=z.boolean();
 const image=z.string().max(1500).refine(value=>!value||(/^\/(?!\/)/.test(value)||/^https:\/\//.test(value)),'Use a local path or HTTPS image URL.');
-const mediaId=z.string().regex(/^[a-z0-9_-]{0,100}$/i).optional();
+const mediaKey=z.string().regex(/^[a-z0-9_-]{0,100}$/i);
+const mediaId=mediaKey.nullable().optional();
+const mediaField=z.union([mediaKey,z.array(mediaKey).max(30)]).nullable().optional();
+const optionalDate=z.union([z.literal(''),z.iso.date()]).nullable().optional().transform(v=>v||undefined);
+const optionalDateTime=z.union([z.literal(''),z.iso.datetime()]).nullable().optional().transform(v=>v||undefined);
+const optionalRedirect=z.union([z.literal(''),z.string().regex(/^\/(?!\/)[^\s]*$/)]).nullable().optional().transform(v=>v||undefined);
 const linkPath=z.string().max(300).refine(value=>!value||(/^\/(?!\/)/.test(value)||/^https:\/\//.test(value)),'Use a local path or HTTPS URL.');
-const optionalFields=z.object({title,description:text,sort:count,published:flag,featured:flag,seoTitle:short,seoDescription:text,gallery:z.array(image).max(30),imageMedia:mediaId,media:mediaId}).partial();
+const optionalFields=z.object({
+  title,
+  description:text,
+  sort:count,
+  published:flag,
+  featured:flag,
+  seoTitle:short,
+  seoDescription:text,
+  gallery:z.array(image).max(30),
+  imageMedia:mediaId,
+  thumbnailMedia:mediaId,
+  fallbackMedia:mediaId,
+  galleryMedia:z.array(mediaKey).max(30).nullable().optional(),
+  media:mediaField,
+}).partial();
 const slot=z.object({title:short.optional(),facility:key,date:z.iso.date(),time:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),capacity:count.min(1),published:flag.optional()});
 export const schemas:Record<string,z.ZodType<RecordData>>={
   service:optionalFields.extend({title,description:text,group:z.enum(['marketplace-management','growth-services','fulfillment']),fullDescription:text.optional(),
-    audience:text.optional(),requirements:text.optional(),price:money.optional(),checkout:flag.optional(),tax:percent.nullable().optional(),priceType:z.enum(['quote','fixed','starting']),cta:short.optional(),
+    audience:text.optional(),requirements:text.optional(),price:money.nullable().optional(),checkout:flag.optional(),tax:percent.nullable().optional(),priceType:z.enum(['quote','fixed','starting']),cta:short.optional(),
     benefits:z.array(text).optional(),process:z.array(text).optional(),faqs:z.array(z.object({title,answer:text})).optional()}),
-  product:optionalFields.extend({title,description:text,category:short.optional(),sku:short,stock:count,price:money.optional(),salePrice:money.nullable().optional(),
-    scheduledPrice:money.optional(),scheduledAt:z.iso.datetime().optional(),tax:percent.nullable().optional(),shipping:money.nullable().optional(),minimum:count.min(1).optional(),
+  product:optionalFields.extend({title,description:text,category:short.optional(),sku:short,stock:count,price:money.nullable().optional(),salePrice:money.nullable().optional(),
+    scheduledPrice:money.nullable().optional(),scheduledAt:optionalDateTime,tax:percent.nullable().optional(),shipping:money.nullable().optional(),minimum:count.min(1).optional(),
     checkout:flag,quotes:flag,priceType:z.enum(['quote','fixed']),tags:z.array(short).optional(),specifications:text.optional(),benefits:z.array(text).optional(),shippingInfo:text.optional(),returnInfo:text.optional(),
     images:z.array(z.object({url:image,alt:short.optional(),label:short.optional()})).max(20).optional(),
-    variants:z.array(z.object({key,title,sku:short,stock:count,price:money.optional(),imageMedia:z.string().regex(/^[a-z0-9-]{8,100}$/i).optional()})).max(50).optional()}).superRefine((p,ctx)=>{
+    variants:z.array(z.object({key,title,sku:short,stock:count,price:money.nullable().optional(),imageMedia:mediaId})).max(50).optional()}).superRefine((p,ctx)=>{
       if(p.priceType==='fixed'&&p.price==null) ctx.addIssue({code:'custom',message:'Enter a regular price.',path:['price']});
       if(p.salePrice!=null&&p.price!=null&&p.salePrice>p.price) ctx.addIssue({code:'custom',message:'Sale price must be below the regular price.',path:['salePrice']});
       if(p.variants&&new Set(p.variants.map(v=>v.key)).size!==p.variants.length) ctx.addIssue({code:'custom',message:'Variant keys must be unique.',path:['variants']});
     }),
   warehouse:optionalFields.extend({assistantMetrics:z.array(z.enum(['usable','occupied','empty','percentage','reserved','held','blocked'])).max(7).optional(),title,address:text,contact:short.optional(),open:flag,openingHours:short.optional(),terms:text,restrictions:text,arrival:text,
-    tax:percent.nullable().optional(),handling:money.optional(),inboundRate:money.optional(),skuRate:money.optional(),depositPercent:percent.min(1).nullable().optional(),
+    tax:percent.nullable().optional(),handling:money.nullable().optional(),inboundRate:money.nullable().optional(),skuRate:money.nullable().optional(),depositPercent:percent.min(1).nullable().optional(),
     dailyArrivals:count.optional(),blackouts:z.array(z.iso.date()).optional(),blockedDates:z.array(z.iso.date()).optional(),
     cutoffHours:count.optional(),minDays:count.min(1).max(365).optional(),maxDays:count.min(1).max(365).optional(),
-    units:z.array(z.object({key,title,capacity:count,minimum:count.min(1).optional(),rate:money,period:z.enum(['day','month']).optional()})).min(1).max(30),
+    units:z.array(z.object({key,title,capacity:count,minimum:count.min(1).optional(),rate:money,period:z.enum(['day','month']).optional()})).max(30).optional(),
     addons:z.array(z.object({key,title,price:money})).max(20).optional()}).superRefine((w,ctx)=>{
       if(w.open&&(!w.address||!w.arrival||!w.terms)) ctx.addIssue({code:'custom',message:'An open warehouse needs a receiving address, arrival instructions and terms.',path:['address']});
       if((w.minDays??1)>(w.maxDays??365)) ctx.addIssue({code:'custom',message:'Maximum duration must exceed minimum duration.',path:['maxDays']});
-      if(new Set(w.units.map(u=>u.key)).size!==w.units.length) ctx.addIssue({code:'custom',message:'Storage unit keys must be unique.',path:['units']});
+      if(w.units&&new Set(w.units.map(u=>u.key)).size!==w.units.length) ctx.addIssue({code:'custom',message:'Storage unit keys must be unique.',path:['units']});
     }),
   slot,
   settings:z.object({brand:title,logo:image,phone:short,email:z.email(),address:short,whatsapp:z.string().regex(/^\d{8,16}$/),whatsappEnabled:flag.optional(),gst:short,hero:image,heroAlt:title,headline:title,description:text,
@@ -53,10 +72,10 @@ export const schemas:Record<string,z.ZodType<RecordData>>={
   blog:optionalFields.extend({title,body:text,contentType:z.enum(['article','case-study']).optional()}),
   legal:optionalFields.extend({title,body:text}),
   coupon:z.object({type:z.enum(['fixed','percent']),value:money,minimum:money.optional(),applies:z.enum(['all','order','booking']).optional(),
-    expires:z.iso.date().optional(),usageLimit:count.optional(),usedCount:count.optional(),published:flag}).refine(v=>v.type!=='percent'||v.value<=100,'Percentage discount must be 100 or lower.'),
+    expires:optionalDate,usageLimit:count.optional(),usedCount:count.optional(),published:flag}).refine(v=>v.type!=='percent'||v.value<=100,'Percentage discount must be 100 or lower.'),
   chatbot:z.object({name:title,welcome:text,avatar:image.optional(),tone:short.optional(),suggestions:z.array(short),voice:flag,voiceName:short.optional(),
     knowledge:z.array(text),retentionDays:count.max(365),hours:short.optional(),handoff:short.optional()}),
-  seo:optionalFields.extend({keywords:z.array(short).optional(),socialImage:image.optional(),noindex:flag.optional(),redirect:z.string().regex(/^\/(?!\/)[^\s]*$/).optional()}),
+  seo:optionalFields.extend({keywords:z.array(short).optional(),socialImage:image.optional(),noindex:flag.optional(),redirect:optionalRedirect}),
   role:z.object({permissions:z.array(z.enum(['warehouse','slot','booking','order','customer','analytics','lead','coupon','service','product','category','faq','testimonial','blog','legal','media','settings','seo','ticket','chatbot','payment','audit','notification']))}),
   lead:z.object({status:z.enum(['new','contacted','qualified','won','closed']),notes:text.optional()}),
   ticket:z.object({status:z.enum(['open','in-progress','closed']),reply:text.optional()}),

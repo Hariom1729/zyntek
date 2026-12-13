@@ -1,12 +1,15 @@
 import {randomUUID} from 'node:crypto';
 import type {SellerProfile} from '@prisma/client';
 import {z} from 'zod';
+import {schemas} from './admin';
 import {Problem} from './auth';
-import {active,db,get,list,save,transaction,type Row} from './db';
+import {ref as commerceRef} from './commerce';
+import {active,db,get,list,save,transaction,type RecordData,type Row} from './db';
 import {isCloudProduction} from './env';
 import {buildBookingGatePass} from './gate-pass';
 import {listAsns,listDispatchRequests,listDockAppointments} from './logistics';
 import {getLogisticsOverview} from './marketplace-sync';
+import {isMediaAsset,mediaVisual} from './media';
 import {
   listUserBookingsNormalized,
   listUserOrdersNormalized,
@@ -16,6 +19,7 @@ import {
   writeAuditLog,
 } from './normalized-commerce';
 import {notifySellerKycReviewed} from './notifications';
+import {revalidateStorefront} from './revalidate';
 import {
   crmCustomerLookupWhere,
   decryptCrmCustomer,
@@ -427,7 +431,7 @@ export async function getSellerHubData(userId:string,activeWorkspaceId?:string|n
     const firstMem=await db.workspaceMember.findFirst({where:{userId,status:'ACTIVE'},orderBy:{createdAt:'asc'},select:{workspaceId:true}});
     targetWorkspaceId=firstMem?.workspaceId??null;
   }
-  const [sellerProfile,overview,asns,dispatches,docks,allBookings,payments]=await Promise.all([
+  const [sellerProfile,overview,asns,dispatches,docks,allBookings,payments,sellerCatalog]=await Promise.all([
     db.sellerProfile.findUnique({where:{userId}}),
     getLogisticsOverview({ownerId:userId}),
     listAsns({ownerId:userId}),
@@ -435,6 +439,7 @@ export async function getSellerHubData(userId:string,activeWorkspaceId?:string|n
     listDockAppointments({ownerId:userId}),
     list('booking'),
     listUserPaymentsNormalized(userId),
+    listSellerProducts(userId),
   ]);
   const bookings=allBookings.filter(b=>
     b.reconciliationRequired!==true&&
@@ -511,6 +516,8 @@ export async function getSellerHubData(userId:string,activeWorkspaceId?:string|n
     bookings:mappedBookings,
     logistics:{...overview,asns,dispatches,docks},
     payments:enrichedPayments,
+    products:sellerCatalog.products,
+    sellerMedia:sellerCatalog.media,
   };
 }
 
@@ -728,4 +735,141 @@ export async function listSegmentedUsers() {
       ordersCount:orderCount.get(u.id)??0,
     };
   });
+}
+
+function slugifyProductKey(value:string) {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,80);
+}
+
+export async function listSellerProducts(userId:string) {
+  const [rawProducts,rawMedia,profile]=await Promise.all([
+    list('product',db,userId),
+    list('media',db,userId),
+    db.sellerProfile.findUnique({where:{userId},select:{verificationStatus:true}}),
+  ]);
+  const media=rawMedia
+    .filter(asset=>!asset.archived&&isMediaAsset(asset))
+    .map(asset=>{
+      const visual=mediaVisual(asset,false);
+      return {
+        key:asset.key,
+        title:String(asset.title??'Product image'),
+        alt:String(asset.alt??asset.title??'Product image'),
+        src:visual.src,
+        folder:String(asset.folder??'Products'),
+      };
+    });
+  return {
+    products:rawProducts.filter(p=>!p.archived),
+    media,
+    verified:profile?.verificationStatus==='VERIFIED',
+  };
+}
+
+export async function saveSellerProduct(
+  actor:{id:string;email:string;role:string},
+  rawInput:unknown,
+) {
+  const body=rawInput&&typeof rawInput==='object'&&!Array.isArray(rawInput)?(rawInput as Record<string,unknown>):null;
+  if(!body)throw new Problem('Invalid product payload.');
+
+  const profile=await db.sellerProfile.findUnique({where:{userId:actor.id},select:{verificationStatus:true}});
+  const verified=isAdminRole(actor.role)||profile?.verificationStatus==='VERIFIED';
+
+  const rawKey=typeof body.key==='string'?body.key.trim():'';
+  if(rawKey&&!/^[a-zA-Z0-9_-]{1,120}$/.test(rawKey))throw new Problem('Invalid product key.',400);
+
+  if(body.archive===true) {
+    if(!rawKey)throw new Problem('Product key is required to archive.',400);
+    const archived=await transaction(async client=>{
+      const existing=await get('product',rawKey,client);
+      if(!existing||existing.archived)throw new Problem('Product not found.',404);
+      if(existing.ownerId!==actor.id&&!isAdminRole(actor.role))throw new Problem('You do not have permission to modify this product.',403);
+      const next=await save(client,'product',rawKey,{...existing,archived:true,published:false},existing.ownerId);
+      await save(client,'audit',commerceRef('ZA'),{actor:actor.email,action:'archive',target:'product',reference:rawKey,summary:`Seller archived product ${rawKey}`});
+      await writeAuditLog(client,{
+        actorUserId:actor.id,
+        actorEmail:actor.email,
+        actorRole:actor.role,
+        action:'SELLER_PRODUCT_ARCHIVED',
+        entityType:'product',
+        entityId:rawKey,
+        beforeJson:{published:existing.published},
+        afterJson:{archived:true,published:false},
+      });
+      return next;
+    });
+    revalidateStorefront('product',rawKey);
+    return {ok:true,product:archived,verified};
+  }
+
+  const rawData=body.data&&typeof body.data==='object'&&!Array.isArray(body.data)?(body.data as RecordData):null;
+  if(!rawData)throw new Problem('Invalid product data.');
+
+  let targetKey=rawKey;
+  const cleaned=schemas.product.parse(rawData);
+
+  const saved=await transaction(async client=>{
+    if(targetKey) {
+      const existing=await get('product',targetKey,client);
+      if(existing) {
+        if(existing.ownerId!==actor.id&&!isAdminRole(actor.role)) {
+          throw new Problem('You do not have permission to modify this product.',403);
+        }
+      }
+    } else {
+      const baseSlug=slugifyProductKey(String(cleaned.title??'seller-product'))||'seller-product';
+      const candidate=`seller-${baseSlug}`.slice(0,95);
+      const conflict=await get('product',candidate,client);
+      targetKey=conflict?`${candidate.slice(0,82)}-${randomUUID().slice(0,6)}`:candidate;
+    }
+
+    const mediaRefs=new Set<string>();
+    const collectKey=(val:unknown)=>{if(typeof val==='string'&&val.trim())mediaRefs.add(val.trim());};
+    collectKey(cleaned.imageMedia);
+    collectKey(cleaned.thumbnailMedia);
+    if(Array.isArray(cleaned.media))cleaned.media.forEach(collectKey);
+    else collectKey(cleaned.media);
+    if(Array.isArray(cleaned.variants))cleaned.variants.forEach((v:RecordData)=>collectKey(v.imageMedia));
+
+    for(const mediaKey of mediaRefs) {
+      const asset=await get('media',mediaKey,client);
+      if(!asset||asset.archived||!isMediaAsset(asset)) {
+        throw new Problem('One of the selected images is unavailable.',404);
+      }
+      if(asset.ownerId!==actor.id&&!isAdminRole(actor.role)) {
+        throw new Problem('You can only attach images uploaded to your account.',403);
+      }
+    }
+
+    const before=await get('product',targetKey,client);
+    const mergedPayload:RecordData={
+      ...(before??{}),
+      ...cleaned,
+      published:verified?Boolean(cleaned.published):false,
+      sellerListing:true,
+    };
+    const result=await save(client,'product',targetKey,mergedPayload,before?.ownerId??actor.id);
+    await save(client,'audit',commerceRef('ZA'),{
+      actor:actor.email,
+      action:before?'update':'create',
+      target:'product',
+      reference:targetKey,
+      summary:`Seller ${before?'updated':'created'} product ${String(result.title??targetKey)}`,
+    });
+    await writeAuditLog(client,{
+      actorUserId:actor.id,
+      actorEmail:actor.email,
+      actorRole:actor.role,
+      action:before?'SELLER_PRODUCT_UPDATED':'SELLER_PRODUCT_CREATED',
+      entityType:'product',
+      entityId:targetKey,
+      beforeJson:before??undefined,
+      afterJson:result,
+    });
+    return result;
+  });
+
+  revalidateStorefront('product',targetKey);
+  return {ok:true,product:saved,verified,key:targetKey};
 }

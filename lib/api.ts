@@ -14,7 +14,8 @@ import {failMappedPayment,nudgeSpaceHolds,remindEndingWarehouseBookings} from '.
 import {generateChecklistPdf} from './checklist-pdf';
 import {lookupPublicTracking,verifyPublicTrackReceiptToken} from './public-track';
 import {receiptPdf} from './receipt-pdf';
-import {archiveMedia,assignMedia,serveMedia,updateMediaGallery,uploadWarehouseFloorPlan,writeMedia} from './media';
+import {archiveMedia,assignMedia,serveMedia,updateMediaGallery,uploadProductMedia,uploadWarehouseFloorPlan,writeMedia} from './media';
+import {importMediaFromUrl,searchGoogleImages} from './media-import';
 import {z} from 'zod';
 import {createHash,randomUUID} from 'node:crypto';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
@@ -60,7 +61,7 @@ import {isAdminRole} from './portal-shared';
 import {DEFAULT_MAX_UPLOAD_BYTES,validateUploadedFileBytes} from './upload-security';
 import {allowed,currentSessionTokenHash,passwordPolicySchema,permit,Problem,requireAdminSession,requireCustomerSession,requireSellerSession,requireUser,sessionName,signIn,signOut,throttle,user,equal} from './auth';
 import {bookDockAppointment,createAsn,createDispatchRequest} from './logistics';
-import {applyForSellerAccount,createCustomerTicket,getAdminVerificationsData,getCustomerPortalData,getSellerHubData,listSegmentedUsers,reconcilePendingRecord,replyCustomerTicket,reviewSellerKyc,submitSellerKyc,verifyCustomerContact} from './portals';
+import {applyForSellerAccount,createCustomerTicket,getAdminVerificationsData,getCustomerPortalData,getSellerHubData,listSegmentedUsers,listSellerProducts,reconcilePendingRecord,replyCustomerTicket,reviewSellerKyc,saveSellerProduct,submitSellerKyc,verifyCustomerContact} from './portals';
 import {applyRefundUpdate,assertSignature,bookingInput,cartInput,checkoutPayload,confirmPayment,openCheckout,paymentMode,quoteBooking,quoteCart,quoteToken,reconcilePayment,ref,refundPayment,verifyCheckout} from './commerce';
 import {getPublicSiteConfig,getSiteConfig,saveSiteConfig} from './site-config';
 import {getAllCmsModulesAdmin,getCmsModuleAdmin,resetCmsModule,saveCmsModule} from './cms-modules';
@@ -89,6 +90,13 @@ const enquiryCookieOptions={
   path:'/',
   maxAge:60*60*24*400,
 };
+async function requireMediaUploader() {
+  const current=await requireUser();
+  if(current.role==='seller'||await allowed(current.role,'media')||await allowed(current.role,'product')) {
+    return current;
+  }
+  throw new Problem('You do not have permission to upload or search product images.',403);
+}
 async function enquiryVisitor() {
   const jar=await cookies();
   const stored=jar.get(enquiryCookie)?.value;
@@ -590,8 +598,15 @@ async function handleInner(req:Request,path:string[],requestId:string):Promise<R
         const tokenHash=await currentSessionTokenHash();
         return response(await listUserSessions(current.id,tokenHash));
       }
+      if(action==='media'&&item==='google-search') {
+        const actor=await requireMediaUploader();
+        await throttle('media-gsearch:'+actor.id,30,600);
+        const searchParams=new URL(req.url).searchParams;
+        return response(await searchGoogleImages(searchParams.get('q')??'',Number(searchParams.get('start')??1)));
+      }
       if(action==='seller') {
         const {user:sellerUser}=await requireSellerSession();
+        if(item==='products')return response(await listSellerProducts(sellerUser.id));
         const hub=await getSellerHubData(sellerUser.id);
         if(!item||item==='overview')return response(hub);
         if(item==='warehouses')return response({sellerProfile:hub.sellerProfile,bookings:hub.bookings,kpis:hub.kpis});
@@ -814,6 +829,11 @@ async function handleInner(req:Request,path:string[],requestId:string):Promise<R
         return res;
       }
       throw new Problem('Not found.',404);
+    }
+    if(action==='media'&&item==='upload') {
+      const actor=await requireMediaUploader();
+      await throttle('media-upload:'+clientAddress(req)+':'+actor.id,25,600);
+      return response(await uploadProductMedia(req,actor),201);
     }
     if(action==='media-library'&&item!=='assign'&&item!=='archive'&&item!=='gallery') {
       await throttle('media:'+clientAddress(req),25,600);
@@ -1058,6 +1078,11 @@ async function handleInner(req:Request,path:string[],requestId:string):Promise<R
       const previous=await get('profile',current.id);
       return response(await save(db,'profile',current.id,{...profile,avatarMedia:previous?.avatarMedia},current.id));
     }
+    if(action==='media'&&item==='import-url') {
+      const actor=await requireMediaUploader();
+      await throttle('media-import:'+clientAddress(req)+':'+actor.id,20,600);
+      return response(await importMediaFromUrl(actor,input),201);
+    }
     if(action==='media-library'&&item==='gallery')return response(await updateMediaGallery(input));
     if(action==='media-library'&&item==='archive'&&key) return response(await archiveMedia(key));
     if(action==='media-library'&&item==='assign'&&key) {
@@ -1096,6 +1121,10 @@ async function handleInner(req:Request,path:string[],requestId:string):Promise<R
       throw new Problem('Unknown customer action.',404);
     }
     if(action==='seller') {
+      if(item==='products'){
+        const {user:sellerUser}=await requireSellerSession();
+        return response(await saveSellerProduct(sellerUser,input));
+      }
       if(item==='kyc'){
         const {user:sellerUser}=await requireSellerSession();
         return response(await submitSellerKyc(sellerUser,input));

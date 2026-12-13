@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useState,type ReactNode} from 'react';
 import Link from 'next/link';
-import {ArrowUpRight,BadgeCheck,Bell,Boxes,Command,FileCheck2,LayoutGrid,Menu,PanelLeftClose,ReceiptText,ShieldAlert,ShieldCheck,Truck,Users,Warehouse,X} from 'lucide-react';
+import {ArrowUpRight,BadgeCheck,Bell,Boxes,Command,FileCheck2,LayoutGrid,Menu,Package,PanelLeftClose,ReceiptText,ShieldAlert,ShieldCheck,Truck,Users,Warehouse,X} from 'lucide-react';
 import {isAdminRole,SELLER_STATUS_LABEL,type SellerProfileDto} from '@/lib/portal-shared';
 import {SignOut} from './interactive';
 import {ThemeToggle,useThemeMode} from './theme-toggle';
@@ -11,6 +11,7 @@ import {HelpModeToggle,InfoTip,PageGuideCard,SectionHeader} from './dashboard-cl
 const sellerNav=[
   ['','Home',LayoutGrid],
   ['verification','Business Verification',FileCheck2],
+  ['products','My Products',Package],
   ['warehouses','My Storage Bays',Warehouse],
   ['inventory','Stored Stock',Boxes],
   ['inbound','Send Goods',Truck],
