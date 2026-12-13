@@ -38,6 +38,7 @@ import {
   SellerTeamPanel,
 } from './seller-saas-views';
 import {SellerProductsManager} from './seller-products';
+import {SellerPayoutsPanel} from './seller-payouts';
 import type {PickerMediaItem} from './product-image-picker';
 
 type MappedSellerBooking={
@@ -471,6 +472,7 @@ export function SellerPortal({
     </div>}
 
     {section==='billing'&&<div className="portal-grid">
+      <SellerPayoutsPanel/>
       <SellerCurrentChargesPanel/>
       <section className="panel">
         <h3>Billing, Razorpay Payments &amp; B2B GST Invoices ({initial.payments.length}) <InfoTip tipKey="seller.gstSac"/></h3>

@@ -5,6 +5,8 @@ import {join} from 'node:path';
 import {test} from 'node:test';
 import sharp from 'sharp';
 import {db,get} from '../lib/db';
+import {createSessionRecord,sessionName} from '../lib/auth';
+import {hashPassword} from '../lib/crypto';
 import {assertSafeRemoteImageUrl,unwrapGoogleImageUrl} from '../lib/media-import';
 
 const origin=process.env.TEST_APP_URL??'http://localhost:3000';
@@ -12,20 +14,26 @@ const tag='media-test-'+randomBytes(4).toString('hex');
 
 async function registerUser(name:string,opts:{accountType?:'customer'|'seller';role?:string}={}) {
   const email=`${tag}-${name}`.toLowerCase()+'@example.invalid';
-  const password=`Pass!${randomBytes(12).toString('hex')}`;
-  const res=await fetch(origin+'/api/register',{
-    method:'POST',
-    headers:{'content-type':'application/json',origin},
-    body:JSON.stringify({name,email,password,accountType:opts.accountType??'customer'}),
+  const role=opts.role??(opts.accountType==='seller'?'seller':'customer');
+  const row=await db.user.create({
+    data:{
+      email,
+      name,
+      role,
+      passwordHash:await hashPassword(`Pass!${randomBytes(12).toString('hex')}`),
+    },
   });
-  assert.equal(res.status,200,await res.clone().text());
-  const cookie=(res.headers.get('set-cookie')||'').split(';')[0];
-  assert.ok(cookie);
-  let row=await db.user.findUniqueOrThrow({where:{email}});
-  if(opts.role&&row.role!==opts.role) {
-    row=await db.user.update({where:{id:row.id},data:{role:opts.role}});
+  if(opts.accountType==='seller') {
+    await db.sellerProfile.create({
+      data:{
+        userId:row.id,
+        businessName:`${name} Business`,
+        verificationStatus:'UNVERIFIED',
+      },
+    });
   }
-  return {user:row,email,cookie};
+  const sess=await createSessionRecord({id:row.id,role:row.role});
+  return {user:row,email,cookie:`${sessionName}=${sess.token}`};
 }
 
 test('unwrapGoogleImageUrl extracts imgurl from Google imgres links and rejects unsafe schemes',()=>{
@@ -260,5 +268,6 @@ test('Admin and Seller product image upload, WebP serving, Google search, SSRF b
       }
       await db.user.deleteMany({where:{email:{in:createdUserEmails}}});
     }
+    await db.rateLimit.deleteMany({where:{key:{startsWith:'register:ip:'}}});
   }
 });

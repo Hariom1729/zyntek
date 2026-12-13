@@ -19,6 +19,7 @@ export type ControlCenterPermissions={
   legal:boolean;
   media:boolean;
   audit:boolean;
+  payment:boolean;
 };
 
 export type WarehouseControlFacility={
@@ -75,7 +76,7 @@ export type AuditRow={
   createdAt:string;
 };
 
-const scopes=['service','category','product','warehouse','settings','coupon','faq','testimonial','legal','media','audit'] as const;
+const scopes=['service','category','product','warehouse','settings','coupon','faq','testimonial','legal','media','audit','payment'] as const;
 
 export async function getControlCenterData(role:string) {
   const [

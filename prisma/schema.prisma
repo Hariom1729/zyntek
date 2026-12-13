@@ -27,28 +27,38 @@ model User {
   paymentTransactions PaymentTransaction[]
   auditLogs           AuditLog[]
   authTokens          AuthToken[]
+  sellerPayoutLedgers SellerPayoutLedger[]
+  sellerPayoutBatches SellerPayoutBatch[]
 }
 
 model SellerProfile {
-  id                 String    @id @default(uuid())
-  userId             String    @unique
-  businessName       String
-  gstin              String?
-  gstinHash          String?
-  pan                String?
-  panHash            String?
-  businessType       String    @default("Proprietorship")
-  registeredAddress  String?
-  marketplaces       Json      @default("[]")
-  warehouseCity      String?
-  verificationStatus String    @default("UNVERIFIED")
-  verificationNotes  String?
-  verifiedByUserId   String?
-  verifiedAt         DateTime?
-  documents          Json      @default("[]")
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @updatedAt
-  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id                    String    @id @default(uuid())
+  userId                String    @unique
+  businessName          String
+  gstin                 String?
+  gstinHash             String?
+  pan                   String?
+  panHash               String?
+  businessType          String    @default("Proprietorship")
+  registeredAddress     String?
+  marketplaces          Json      @default("[]")
+  warehouseCity         String?
+  verificationStatus    String    @default("UNVERIFIED")
+  verificationNotes     String?
+  verifiedByUserId      String?
+  verifiedAt            DateTime?
+  documents             Json      @default("[]")
+  bankAccountHolder     String?
+  bankAccountNumber     String?
+  bankAccountLast4      String?
+  bankIfsc              String?
+  bankName              String?
+  razorpayAccountId     String?
+  commissionOverrideBps Int?
+  payoutsEnabled        Boolean   @default(false)
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([verificationStatus, updatedAt])
   @@index([gstinHash])
@@ -790,12 +800,14 @@ model Order {
   effectiveGstRateBps Int?
   invoiceSnapshotJson Json?
   pricingLockedAt     DateTime?
+  deliveredAt         DateTime?
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
   user                User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
   crmCustomer         CrmCustomer?         @relation(fields: [crmCustomerId], references: [id], onDelete: SetNull)
   items               OrderItem[]
   payments            PaymentTransaction[]
+  payoutLedgerEntries SellerPayoutLedger[]
 
   @@index([userId, createdAt])
   @@index([status, createdAt])
@@ -805,19 +817,27 @@ model Order {
 }
 
 model OrderItem {
-  id             String  @id @default(uuid())
-  orderId        String
-  productSlug    String
-  sku            String?
-  title          String
-  variantLabel   String?
-  quantity       Int
-  unitPricePaise Int
-  gstRateBps     Int     @default(0)
-  lineTotalPaise Int
-  order          Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  id                  String               @id @default(uuid())
+  orderId             String
+  productSlug         String
+  sku                 String?
+  title               String
+  variantLabel        String?
+  quantity            Int
+  unitPricePaise      Int
+  gstRateBps          Int                  @default(0)
+  lineTotalPaise      Int
+  sellerUserId        String?
+  commissionRateBps   Int                  @default(0)
+  commissionPaise     Int                  @default(0)
+  commissionGstPaise  Int                  @default(0)
+  tcsPaise            Int                  @default(0)
+  sellerNetPaise      Int                  @default(0)
+  order               Order                @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  payoutLedgerEntries SellerPayoutLedger[]
 
   @@index([orderId])
+  @@index([sellerUserId])
 }
 
 model WarehouseBooking {
@@ -940,4 +960,71 @@ model AuthToken {
   @@index([userId, purpose, consumedAt])
   @@index([purpose, target, consumedAt])
   @@index([expiresAt])
+}
+
+model SellerPayoutBatch {
+  id                 String               @id @default(uuid())
+  batchNumber        String               @unique
+  idempotencyKey     String               @unique
+  sellerUserId       String
+  status             String               @default("PROCESSING")
+  payoutRail         String               @default("MANUAL_UTR")
+  grossPaise         Int
+  commissionPaise    Int
+  commissionGstPaise Int
+  tcsPaise           Int
+  adjustmentsPaise   Int                  @default(0)
+  netPayoutPaise     Int
+  utrNumber          String?
+  razorpayTransferId String?
+  notes              String?
+  initiatedByUserId  String?
+  settledAt          DateTime?
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  seller             User                 @relation(fields: [sellerUserId], references: [id], onDelete: Restrict)
+  entries            SellerPayoutLedger[]
+
+  @@index([sellerUserId, createdAt])
+  @@index([status, createdAt])
+}
+
+model SellerPayoutLedger {
+  id                     String             @id @default(uuid())
+  idempotencyKey         String             @unique
+  entryType              String             @default("ORDER_CREDIT")
+  sellerUserId           String
+  orderId                String?
+  orderItemId            String?
+  orderNumber            String?
+  batchId                String?
+  grossPaise             Int
+  commissionRateBps      Int                @default(0)
+  commissionPaise        Int                @default(0)
+  commissionGstPaise     Int                @default(0)
+  tcsPaise               Int                @default(0)
+  netPaise               Int
+  status                 String             @default("PENDING_HOLD")
+  holdDays               Int                @default(7)
+  eligibleAt             DateTime?
+  settledAt              DateTime?
+  reversedAt             DateTime?
+  reversalReason         String?
+  payoutRail             String             @default("MANUAL_UTR")
+  utrNumber              String?
+  razorpayTransferId     String?            @unique
+  razorpayHoldReleasedAt DateTime?
+  metadataJson           Json?
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+  seller                 User               @relation(fields: [sellerUserId], references: [id], onDelete: Restrict)
+  order                  Order?             @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  orderItem              OrderItem?         @relation(fields: [orderItemId], references: [id], onDelete: SetNull)
+  batch                  SellerPayoutBatch? @relation(fields: [batchId], references: [id], onDelete: SetNull)
+
+  @@index([sellerUserId, status, eligibleAt])
+  @@index([orderId])
+  @@index([orderItemId])
+  @@index([batchId])
+  @@index([status, eligibleAt])
 }

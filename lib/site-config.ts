@@ -66,6 +66,13 @@ export async function saveSiteConfig(
           },
         },
         storefront:{...before.storefront,...(patch.storefront??{})},
+        marketplace:{
+          ...before.marketplace,
+          ...(patch.marketplace??{}),
+          categoryCommissionOverrides:patch.marketplace?.categoryCommissionOverrides
+            ?patch.marketplace.categoryCommissionOverrides
+            :before.marketplace.categoryCommissionOverrides,
+        },
       },existingWebsiteRow)
       :mergeSiteConfig(patch,existingWebsiteRow);
 
@@ -102,6 +109,9 @@ export async function saveSiteConfig(
     if(before.commerce.freeShippingThresholdInr!==validated.commerce.freeShippingThresholdInr)summaryParts.push(`Free shipping >= ₹${validated.commerce.freeShippingThresholdInr}`);
     if(before.commerce.defaultDepositPercent!==validated.commerce.defaultDepositPercent)summaryParts.push(`Deposit ${before.commerce.defaultDepositPercent}% -> ${validated.commerce.defaultDepositPercent}%`);
     if(before.storefront.announcementEnabled!==validated.storefront.announcementEnabled||before.storefront.announcementText!==validated.storefront.announcementText)summaryParts.push('Announcement bar updated');
+    if(before.marketplace.defaultCommissionPct!==validated.marketplace.defaultCommissionPct)summaryParts.push(`Marketplace commission ${before.marketplace.defaultCommissionPct}% -> ${validated.marketplace.defaultCommissionPct}%`);
+    if(before.marketplace.returnHoldDays!==validated.marketplace.returnHoldDays)summaryParts.push(`Return hold ${before.marketplace.returnHoldDays}d -> ${validated.marketplace.returnHoldDays}d`);
+    if(before.marketplace.payoutRailMode!==validated.marketplace.payoutRailMode)summaryParts.push(`Payout rail ${before.marketplace.payoutRailMode} -> ${validated.marketplace.payoutRailMode}`);
     const summary=summaryParts.length?summaryParts.slice(0,4).join(' · '):'Updated global site_config settings';
 
     await save(client,'audit',auditRef(),{

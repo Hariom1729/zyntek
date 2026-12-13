@@ -62,6 +62,9 @@ export function encryptSellerProfileFields(
     gstin?: string | null;
     pan?: string | null;
     registeredAddress?: string | null;
+    bankAccountNumber?: string | null;
+    bankIfsc?: string | null;
+    razorpayAccountId?: string | null;
   },
 ): {
   gstin?: string | null;
@@ -69,6 +72,10 @@ export function encryptSellerProfileFields(
   pan?: string | null;
   panHash?: string | null;
   registeredAddress?: string | null;
+  bankAccountNumber?: string | null;
+  bankAccountLast4?: string | null;
+  bankIfsc?: string | null;
+  razorpayAccountId?: string | null;
 } {
   const out: {
     gstin?: string | null;
@@ -76,6 +83,10 @@ export function encryptSellerProfileFields(
     pan?: string | null;
     panHash?: string | null;
     registeredAddress?: string | null;
+    bankAccountNumber?: string | null;
+    bankAccountLast4?: string | null;
+    bankIfsc?: string | null;
+    razorpayAccountId?: string | null;
   } = {};
 
   if ('gstin' in input) {
@@ -98,11 +109,42 @@ export function encryptSellerProfileFields(
       ? encryptField(clean, { aad: aad('SellerProfile', 'registeredAddress', profileId) })
       : null;
   }
+  if ('bankAccountNumber' in input) {
+    const clean = cleanOptional(input.bankAccountNumber);
+    const plain = clean && isEncrypted(clean)
+      ? decryptField(clean, { aad: aad('SellerProfile', 'bankAccountNumber', profileId) })
+      : clean;
+    out.bankAccountNumber = plain
+      ? encryptField(plain, { aad: aad('SellerProfile', 'bankAccountNumber', profileId) })
+      : null;
+    out.bankAccountLast4 = plain ? plain.slice(-4) : null;
+  }
+  if ('bankIfsc' in input) {
+    const clean = cleanOptional(input.bankIfsc);
+    const upper = clean ? (isEncrypted(clean) ? clean : clean.toUpperCase()) : null;
+    out.bankIfsc = upper
+      ? encryptField(upper, { aad: aad('SellerProfile', 'bankIfsc', profileId) })
+      : null;
+  }
+  if ('razorpayAccountId' in input) {
+    const clean = cleanOptional(input.razorpayAccountId);
+    out.razorpayAccountId = clean
+      ? encryptField(clean, { aad: aad('SellerProfile', 'razorpayAccountId', profileId) })
+      : null;
+  }
   return out;
 }
 
 export function decryptSellerProfile<
-  T extends { id: string; gstin: string | null; pan: string | null; registeredAddress: string | null },
+  T extends {
+    id: string;
+    gstin: string | null;
+    pan: string | null;
+    registeredAddress: string | null;
+    bankAccountNumber?: string | null;
+    bankIfsc?: string | null;
+    razorpayAccountId?: string | null;
+  },
 >(row: T): T {
   return {
     ...row,
@@ -111,6 +153,27 @@ export function decryptSellerProfile<
     registeredAddress: decryptField(row.registeredAddress, {
       aad: aad('SellerProfile', 'registeredAddress', row.id),
     }),
+    ...(row.bankAccountNumber !== undefined
+      ? {
+          bankAccountNumber: decryptField(row.bankAccountNumber, {
+            aad: aad('SellerProfile', 'bankAccountNumber', row.id),
+          }),
+        }
+      : {}),
+    ...(row.bankIfsc !== undefined
+      ? {
+          bankIfsc: decryptField(row.bankIfsc, {
+            aad: aad('SellerProfile', 'bankIfsc', row.id),
+          }),
+        }
+      : {}),
+    ...(row.razorpayAccountId !== undefined
+      ? {
+          razorpayAccountId: decryptField(row.razorpayAccountId, {
+            aad: aad('SellerProfile', 'razorpayAccountId', row.id),
+          }),
+        }
+      : {}),
   };
 }
 

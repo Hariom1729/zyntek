@@ -131,7 +131,7 @@ export async function runEncryptionBackfill(options = {}) {
     },
   );
 
-  // 2. SellerProfile (gstin, pan, registeredAddress + gstinHash, panHash)
+  // 2. SellerProfile (gstin, pan, registeredAddress, bankAccountNumber, bankIfsc, razorpayAccountId + hashes)
   await processCursor(
     'SellerProfile',
     (cursorId, take) =>
@@ -146,6 +146,10 @@ export async function runEncryptionBackfill(options = {}) {
           pan: true,
           panHash: true,
           registeredAddress: true,
+          bankAccountNumber: true,
+          bankAccountLast4: true,
+          bankIfsc: true,
+          razorpayAccountId: true,
         },
       }),
     async (row) => {
@@ -176,6 +180,34 @@ export async function runEncryptionBackfill(options = {}) {
         const aad = `SellerProfile:registeredAddress:${row.id}`;
         const plain = decryptField(row.registeredAddress, { aad });
         data.registeredAddress = encryptField(plain, { aad, forceReencrypt: rotate });
+      }
+      if (row.bankAccountNumber && row.bankAccountNumber.trim()) {
+        const aad = `SellerProfile:bankAccountNumber:${row.id}`;
+        const plain = decryptField(row.bankAccountNumber, { aad });
+        if (plain && plain.trim()) {
+          const clean = plain.trim();
+          const last4 = clean.slice(-4);
+          if (needsEncrypt(row.bankAccountNumber)) {
+            data.bankAccountNumber = encryptField(clean, { aad, forceReencrypt: rotate });
+          }
+          if (row.bankAccountLast4 !== last4) {
+            data.bankAccountLast4 = last4;
+          }
+        }
+      }
+      if (needsEncrypt(row.bankIfsc)) {
+        const aad = `SellerProfile:bankIfsc:${row.id}`;
+        const plain = decryptField(row.bankIfsc, { aad });
+        if (plain && plain.trim()) {
+          data.bankIfsc = encryptField(plain.trim().toUpperCase(), { aad, forceReencrypt: rotate });
+        }
+      }
+      if (needsEncrypt(row.razorpayAccountId)) {
+        const aad = `SellerProfile:razorpayAccountId:${row.id}`;
+        const plain = decryptField(row.razorpayAccountId, { aad });
+        if (plain && plain.trim()) {
+          data.razorpayAccountId = encryptField(plain.trim(), { aad, forceReencrypt: rotate });
+        }
       }
       if (Object.keys(data).length === 0) return false;
       if (!dryRun) {

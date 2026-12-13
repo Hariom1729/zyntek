@@ -1,6 +1,7 @@
 import { db, get, list } from './db';
 import { captureException } from './error-tracking';
 import { logger } from './logger';
+import { releaseDueEscrowHolds } from './marketplace-payouts';
 import { retryFailedNotificationLogs, sendTransactionalNotification } from './notifications';
 import { buildBookingExpiryReminderTemplate, normalizeIndianPhone } from './notification-templates';
 import { indiaDate, iso } from './space-shared';
@@ -39,6 +40,12 @@ export interface MaintenanceJobsReport {
       rateLimitsDeleted: number;
       authTokensDeleted?: number;
       conversationsDeleted: number;
+    } | null;
+    escrowRelease: {
+      checked: number;
+      promoted: number;
+      routeHoldsReleased: number;
+      errors: Array<{ ledgerId: string; error: string }>;
     } | null;
   };
   errors: Array<{ job: string; error: string }>;
@@ -181,6 +188,10 @@ export async function runSessionAndRateLimitPruner() {
   };
 }
 
+export async function runEscrowEligibilityRelease() {
+  return releaseDueEscrowHolds();
+}
+
 export async function runAllMaintenanceJobs(options?: {
   forceRetry?: boolean;
 }): Promise<MaintenanceJobsReport> {
@@ -198,13 +209,14 @@ export async function runAllMaintenanceJobs(options?: {
     }
   };
 
-  const [expiredHolds, renewalReminders, notificationRetries, sessionPruner] = [
+  const [expiredHolds, renewalReminders, notificationRetries, sessionPruner, escrowRelease] = [
     await runSafe('expiredHoldSweeper', runExpiredHoldSweeper),
     await runSafe('bookingRenewalReminders', runBookingRenewalReminders),
     await runSafe('notificationRetryWorker', () =>
       runNotificationRetryWorker({ force: options?.forceRetry }),
     ),
     await runSafe('sessionAndRateLimitPruner', runSessionAndRateLimitPruner),
+    await runSafe('escrowEligibilityRelease', runEscrowEligibilityRelease),
   ];
 
   const finishedAt = new Date();
@@ -218,6 +230,7 @@ export async function runAllMaintenanceJobs(options?: {
       renewalReminders,
       notificationRetries,
       sessionPruner,
+      escrowRelease,
     },
     errors,
   };
@@ -229,6 +242,7 @@ export async function runAllMaintenanceJobs(options?: {
     renewalReminders,
     notificationRetries,
     sessionPruner,
+    escrowRelease,
     errorCount: errors.length,
   });
 

@@ -1,5 +1,5 @@
 const SENSITIVE_KEY_PATTERN =
-  /pass(word)?|secret|token|authorization|cookie|signature|apikey|api_key|private_?key|access_?key|credential|dsn|otp|pepper|reset_?url|mandate_?ref|^(?:pin|cvv|pan|session|session_?id|session_?token|set-cookie)$/i;
+  /pass(word)?|secret|token|authorization|cookie|signature|apikey|api_key|private_?key|access_?key|credential|dsn|otp|pepper|reset_?url|mandate_?ref|bank_?account(_?number)?|account_?number|bank_?ifsc|razorpay_?account_?id|routing_?number|^(?:pin|cvv|pan|ifsc|session|session_?id|session_?token|set-cookie)$/i;
 
 function sanitizeString(input: string): string {
   let out = input.replace(/\bBearer\s+[A-Za-z0-9\-._~+/]+=*/gi, 'Bearer [REDACTED]');

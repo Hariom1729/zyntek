@@ -127,17 +127,23 @@ export function verifyLocalSandboxPayment(orderId:string,paymentId:string,signat
   return verifyRazorpayHmac(`${orderId}|${paymentId}`,signature,LOCAL_SANDBOX_SECRET);
 }
 
-export async function razorpayApiRequest(path:string,body?:Record<string,unknown>,headers?:Record<string,string>) {
+export async function razorpayApiRequest(
+  path:string,
+  body?:Record<string,unknown>,
+  headers?:Record<string,string>,
+  method?:'GET'|'POST'|'PATCH',
+) {
   const {keyId,ready}=getRazorpayConfig();
   if(!ready)throw new Problem('Online payment is awaiting Razorpay configuration.',503);
+  const httpMethod=method??(body?'POST':'GET');
   const response=await fetch('https://api.razorpay.com/v1/'+path,{
-    method:body?'POST':'GET',
+    method:httpMethod,
     headers:{
       Authorization:'Basic '+Buffer.from(keyId+':'+(process.env.RAZORPAY_KEY_SECRET??'').trim()).toString('base64'),
       'Content-Type':'application/json',
       ...headers,
     },
-    body:body?JSON.stringify(body):undefined,
+    body:body&&httpMethod!=='GET'?JSON.stringify(body):undefined,
     cache:'no-store',
     signal:AbortSignal.timeout(12000),
   });
@@ -147,6 +153,107 @@ export async function razorpayApiRequest(path:string,body?:Record<string,unknown
     throw new Problem(desc?`Razorpay error: ${desc}`:'Razorpay could not complete this request. Please try again or contact support.',502);
   }
   return response.json();
+}
+
+export type RazorpayRouteTransport=(
+  method:'POST'|'PATCH',
+  path:string,
+  body:Record<string,unknown>,
+  headers?:Record<string,string>,
+)=>Promise<Record<string,unknown>>;
+
+let testRouteTransport:RazorpayRouteTransport|null=null;
+
+export function setRouteAdapterForTests(transport:RazorpayRouteTransport|null) {
+  testRouteTransport=transport;
+}
+
+export function isRazorpayRouteLiveEnabled():boolean {
+  if(testRouteTransport)return true;
+  const cfg=getRazorpayConfig();
+  if(!cfg.ready)return false;
+  return cfg.mode==='live'||process.env.RAZORPAY_ROUTE_ALLOW_TEST==='1';
+}
+
+async function routeRequest(
+  method:'POST'|'PATCH',
+  path:string,
+  body:Record<string,unknown>,
+  headers?:Record<string,string>,
+):Promise<Record<string,unknown>> {
+  if(testRouteTransport)return testRouteTransport(method,path,body,headers);
+  if(!isRazorpayRouteLiveEnabled()) {
+    throw new Problem('Razorpay Route is unavailable in the current environment; using Manual Ledger.',409);
+  }
+  return razorpayApiRequest(path,body,headers,method);
+}
+
+export async function createRouteTransfer(params:{
+  paymentId:string;
+  linkedAccountId:string;
+  amountPaise:number;
+  currency?:'INR';
+  onHold?:boolean;
+  onHoldUntilEpoch?:number;
+  notes?:Record<string,string>;
+  idempotencyKey?:string;
+}):Promise<{id:string;status:string;onHold:boolean}> {
+  const safeAmount=Math.max(100,Math.round(params.amountPaise));
+  const transferPayload:Record<string,unknown>={
+    account:params.linkedAccountId,
+    amount:safeAmount,
+    currency:params.currency??'INR',
+    on_hold:params.onHold!==false,
+    ...(params.onHold!==false&&params.onHoldUntilEpoch?{on_hold_until:params.onHoldUntilEpoch}:{}),
+    ...(params.notes?{notes:params.notes}:{}),
+  };
+  const headers=params.idempotencyKey?{'X-Razorpay-Idempotency':params.idempotencyKey}:undefined;
+  const res=await routeRequest(
+    'POST',
+    `payments/${encodeURIComponent(params.paymentId)}/transfers`,
+    {transfers:[transferPayload]},
+    headers,
+  );
+  const first=Array.isArray(res.items)?(res.items[0] as Record<string,unknown>|undefined):res;
+  const transferId=String(first?.id??res.id??'');
+  if(!transferId)throw new Problem('Razorpay Route did not return a transfer ID.',502);
+  return {
+    id:transferId,
+    status:String(first?.status??'created'),
+    onHold:Boolean(first?.on_hold??params.onHold!==false),
+  };
+}
+
+export async function releaseRouteTransferHold(params:{transferId:string}):Promise<{id:string;onHold:boolean}> {
+  const res=await routeRequest(
+    'PATCH',
+    `transfers/${encodeURIComponent(params.transferId)}`,
+    {on_hold:false},
+  );
+  return {
+    id:String(res.id??params.transferId),
+    onHold:Boolean(res.on_hold??false),
+  };
+}
+
+export async function reverseRouteTransfer(params:{
+  transferId:string;
+  amountPaise?:number;
+  notes?:Record<string,string>;
+}):Promise<{id:string;amount:number}> {
+  const body:Record<string,unknown>={
+    ...(params.amountPaise!=null?{amount:Math.max(100,Math.round(params.amountPaise))}:{}),
+    ...(params.notes?{notes:params.notes}:{}),
+  };
+  const res=await routeRequest(
+    'POST',
+    `transfers/${encodeURIComponent(params.transferId)}/reversals`,
+    body,
+  );
+  return {
+    id:String(res.id??''),
+    amount:Number(res.amount??params.amountPaise??0),
+  };
 }
 
 export async function createRazorpayOrderApi(params:{

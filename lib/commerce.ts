@@ -1,5 +1,12 @@
 import {acceptMappedCapture,failMappedPayment,onMappedRefund,ownedSpaceHold,prepareSpacePayment} from './warehouse-spaces';
 import {buildFrozenInvoiceSnapshot} from './invoice-snapshot';
+import {
+  attemptRouteTransfersForOrder,
+  computeOrderItemSplitsForCapture,
+  createSellerPayoutLedgersForOrder,
+  reverseOrderSellerPayouts,
+  triggerRouteReversalsSafe,
+} from './marketplace-payouts';
 import {notifyBookingConfirmed,notifyOrderConfirmed} from './notifications';
 import {syncOrderRecord,syncPaymentTransactionRecord,syncWarehouseBookingRecord,writeAuditLog} from './normalized-commerce';
 import {assertRazorpayHmac,createRazorpayOrderApi,getRazorpayConfig,razorpayApiRequest,signLocalSandboxPayment,verifyLocalSandboxPayment} from './razorpay-server';
@@ -154,7 +161,7 @@ export async function quoteCart(client:Store,input:CartInput,exclude?:string) {
     const unitPrice=paise(variant?.price??currentRate(product));
     const taxRate=resolveEffectiveGstPct(product.tax,'product',siteConfig);
     const shipping=resolveItemShippingPaise(product.shipping,false,siteConfig);
-    return {...item,title:product.title,sku:variant?.sku??product.sku,unitPrice,amount:unitPrice*item.quantity,shipping,tax:taxRate};
+    return {...item,title:product.title,sku:variant?.sku??product.sku,unitPrice,amount:unitPrice*item.quantity,shipping,tax:taxRate,sellerUserId:product.ownerId??null,category:product.category??null};
   });
   const subtotal=items.reduce((sum,item)=>sum+item.amount,0);
   const discount=await couponDiscount(client,input.coupon,subtotal,'order');
@@ -432,7 +439,7 @@ export async function verifyCheckout(owner:string,order:string,payment:string,si
 export async function confirmPayment(payment:RecordData,eventId?:string) {
   const outcome=await transaction(async client=>{
     const previous=await get('payment',payment.id,client);
-    if(previous) return {entry:previous,notify:null as null|{kind:string;record:Row;status:string}};
+    if(previous) return {entry:previous,notify:null as null|{kind:string;record:Row;status:string},routeOrderId:null as string|null,routeSiteConfig:null as Awaited<ReturnType<typeof getSiteConfig>>|null};
     const link=await get('provider-order',payment.order_id,client);
     if(!link) throw new Problem('Payment order not found.',404);
     const {reference}=link,kind=link.dataKind??link.targetKind??link.type??(reference.startsWith('ZB-')?'booking':'order');
@@ -479,8 +486,20 @@ export async function confirmPayment(payment:RecordData,eventId?:string) {
       siteConfig,
       sellerWebsite:seller,
     });
-    if(kind==='order')await syncOrderRecord(client,latestRecord,invoice);
-    else await syncWarehouseBookingRecord(client,latestRecord,invoice);
+    let routeOrderId:string|null=null;
+    if(kind==='order') {
+      if(status==='paid') {
+        latestRecord=await computeOrderItemSplitsForCapture(client,latestRecord,siteConfig);
+        await save(client,'order',reference,{...latestRecord},record.ownerId);
+      }
+      const syncedOrder=await syncOrderRecord(client,latestRecord,invoice);
+      if(status==='paid') {
+        await createSellerPayoutLedgersForOrder(client,syncedOrder.id,reference,siteConfig);
+        routeOrderId=syncedOrder.id;
+      }
+    } else {
+      await syncWarehouseBookingRecord(client,latestRecord,invoice);
+    }
     const entry=await save(client,'payment',payment.id,{reference,receipt,eventId,workspaceId:record.workspaceId,razorpayPaymentId:payment.id,razorpayOrderId:payment.order_id,method:payment.method??'razorpay',amount:payment.amount,status:'captured',currency:'INR',paidAt:at,
       invoice,refunded:0},record.ownerId);
     const isWebhookEvent=Boolean(eventId&&!eventId.startsWith('verify:'));
@@ -511,8 +530,11 @@ export async function confirmPayment(payment:RecordData,eventId?:string) {
     await save(client,'notification',receipt,{reference,title:status==='resolution'?'Payment needs review':'Payment confirmed',message:note||'Your confirmation and receipt are available in your account.',phone:record.whatsappConsent?record.phone:undefined,status:'pending'},record.ownerId);
     if(record.ownerId)void trackUserEventServer(record.ownerId,'payment_completed',{reference,amount:payment.amount,receipt,razorpayPaymentId:payment.id});
     if(kind==='booking')revalidateStorefront('warehouse',record.facility);
-    return {entry,notify:{kind,record:latestRecord,status}};
+    return {entry,notify:{kind,record:latestRecord,status},routeOrderId,routeSiteConfig:siteConfig};
   });
+  if(outcome.routeOrderId&&outcome.routeSiteConfig) {
+    void attemptRouteTransfersForOrder(outcome.routeOrderId,String(payment.id),outcome.routeSiteConfig);
+  }
   if(outcome.notify?.kind==='booking'&&outcome.notify.status==='confirmed') {
     void notifyBookingConfirmed(outcome.notify.record,payment);
   } else if(outcome.notify?.kind==='order'&&outcome.notify.status==='paid') {
@@ -521,7 +543,7 @@ export async function confirmPayment(payment:RecordData,eventId?:string) {
   return outcome.entry;
 }
 export async function applyRefundUpdate(remote:RecordData) {
-  return transaction(async client=>{
+  const outcome=await transaction(async client=>{
     const payment=await get('payment',remote.payment_id,client);
     if(!payment) throw new Problem('Payment not found.',404);
     const previous=await get('refund',remote.id,client);
@@ -532,6 +554,17 @@ export async function applyRefundUpdate(remote:RecordData) {
     if(intent?.payment===payment.key) await save(client,'refund-intent',requestKey,{...intent,status:state},payment.ownerId);
     const refunded=previous?.status==='processed'||state!=='processed'?payment.refunded:payment.refunded+remote.amount;
     if(refunded===payment.amount&&payment.refunded!==refunded)await onMappedRefund(client,payment);
+    let routeTransferIdsToReverse:string[]=[];
+    if(state==='processed'&&previous?.status!=='processed'&&String(payment.reference??'').startsWith('ZO-')) {
+      const rev=await reverseOrderSellerPayouts(client,{
+        orderNumber:String(payment.reference),
+        refundId:String(remote.id),
+        refundAmountPaise:Number(remote.amount||0),
+        orderTotalPaise:Number(payment.amount||0),
+        reason:`Refund processed (${String(remote.id)})`,
+      });
+      routeTransferIdsToReverse=rev.routeTransferIdsToReverse;
+    }
     await syncPaymentTransactionRecord(client,{
       idempotencyKey:`pay:${payment.key}`,
       type:String(payment.reference??'').startsWith('ZB-')?'WAREHOUSE_BOOKING':'PRODUCT_ORDER',
@@ -545,8 +578,13 @@ export async function applyRefundUpdate(remote:RecordData) {
       refundedPaise:Number(refunded??0),
       status:refunded===payment.amount?'REFUNDED':'CAPTURED',
     });
-    return save(client,'payment',payment.key,{...payment,refunded,status:refunded===payment.amount?'refunded':refunded?'partially refunded':'captured'},payment.ownerId);
+    const entry=await save(client,'payment',payment.key,{...payment,refunded,status:refunded===payment.amount?'refunded':refunded?'partially refunded':'captured'},payment.ownerId);
+    return {entry,routeTransferIdsToReverse};
   });
+  if(outcome.routeTransferIdsToReverse.length) {
+    void triggerRouteReversalsSafe(outcome.routeTransferIdsToReverse);
+  }
+  return outcome.entry;
 }
 export async function refundPayment(id:string,amount:number) {
   const intent=await transaction(async client=>{

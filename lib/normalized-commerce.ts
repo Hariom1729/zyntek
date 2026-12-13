@@ -233,9 +233,32 @@ export async function syncOrderRecord(client: Store, row: Row, invoiceSnapshot?:
           unitPricePaise,
           gstRateBps: Math.round(Number(item.tax ?? 0) * 100),
           lineTotalPaise,
+          sellerUserId: item.sellerUserId ? String(item.sellerUserId) : null,
+          commissionRateBps: toInt(item.commissionRateBps),
+          commissionPaise: toInt(item.commissionPaise),
+          commissionGstPaise: toInt(item.commissionGstPaise),
+          tcsPaise: toInt(item.tcsPaise),
+          sellerNetPaise: toInt(item.sellerNetPaise),
         };
       }),
     });
+  }
+  if (status === 'DELIVERED') {
+    const effectiveDelivered = (await client.order.findUnique({ where: { id: order.id }, select: { deliveredAt: true } }))?.deliveredAt;
+    const deliveredStamp = effectiveDelivered ?? safeDate(row.updatedAt);
+    if (!effectiveDelivered) {
+      await client.order.update({ where: { id: order.id }, data: { deliveredAt: deliveredStamp } });
+    }
+    const pendingRows = await client.sellerPayoutLedger.findMany({
+      where: { orderId: order.id, entryType: 'ORDER_CREDIT', status: 'PENDING_HOLD', eligibleAt: null },
+      select: { id: true, holdDays: true },
+    });
+    for (const pr of pendingRows) {
+      await client.sellerPayoutLedger.update({
+        where: { id: pr.id },
+        data: { eligibleAt: new Date(deliveredStamp.getTime() + Math.max(0, pr.holdDays) * 86_400_000) },
+      });
+    }
   }
   return order;
 }

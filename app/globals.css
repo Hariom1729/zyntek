@@ -3307,3 +3307,10 @@ input:is([type="number"],[type="date"],[type="time"]){font-variant-numeric:tabul
 [data-theme="dark"] .pip-tabs,.ops-dark .pip-tabs,[data-theme="dark"] .pip-dropzone,.ops-dark .pip-dropzone,[data-theme="dark"] .pip-url-input-wrap,.ops-dark .pip-url-input-wrap,[data-theme="dark"] .pip-lib-search,.ops-dark .pip-lib-search,[data-theme="dark"] .pip-google-tile,.ops-dark .pip-google-tile,[data-theme="dark"] .pip-lib-tile,.ops-dark .pip-lib-tile,[data-theme="dark"] .pip-thumb-card,.ops-dark .pip-thumb-card{background:#181818;border-color:#292929;color:#FFFFFF}
 [data-theme="dark"] .pip-tab.is-active,.ops-dark .pip-tab.is-active,[data-theme="dark"] .pip-lib-check,.ops-dark .pip-lib-check,[data-theme="dark"] .pip-cover-badge,.ops-dark .pip-cover-badge{background:#FFFFFF;color:#000000}
 [data-theme="dark"] .pip-dropzone.is-dragging,.ops-dark .pip-dropzone.is-dragging,[data-theme="dark"] .pip-lib-tile.is-selected,.ops-dark .pip-lib-tile.is-selected,[data-theme="dark"] .pip-thumb-card.is-cover,.ops-dark .pip-thumb-card.is-cover{border-color:#FFFFFF}
+
+/* Seller Payout Bank Summary Grid */
+.cc-bank-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:12px;border-radius:var(--card-radius);border:1px solid var(--layer-edge);background:var(--layer-canvas)}
+.cc-bank-summary>div{display:grid;gap:2px}
+@media(max-width:900px){.cc-bank-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.cc-bank-summary{grid-template-columns:1fr}}
+[data-theme="dark"] .cc-bank-summary,.ops-dark .cc-bank-summary{background:#0F0F0F;border-color:#292929}

@@ -95,6 +95,16 @@ export const trustPillarSchema=z.object({
   detail:longText,
 });
 
+export const marketplaceConfigSchema=z.object({
+  defaultCommissionPct:percent.default(10),
+  commissionGstPct:percent.default(18),
+  tcsEnabled:z.boolean().default(true),
+  tcsPct:z.number().min(0).max(5).default(0.5),
+  returnHoldDays:z.number().int().min(0).max(60).default(7),
+  payoutRailMode:z.enum(['MANUAL_LEDGER','RAZORPAY_ROUTE']).default('MANUAL_LEDGER'),
+  categoryCommissionOverrides:z.record(z.string(),percent).default({}),
+});
+
 export const siteConfigSchema=z.object({
   version:z.number().int().min(1).default(1),
   tax:z.object({
@@ -149,6 +159,15 @@ export const siteConfigSchema=z.object({
     authorityStats:z.array(authorityStatSchema).max(6).default([]),
     growthSteps:z.array(growthStepSchema).max(6).default([]),
     trustPillars:z.array(trustPillarSchema).max(12).default([]),
+  }),
+  marketplace:marketplaceConfigSchema.default({
+    defaultCommissionPct:10,
+    commissionGstPct:18,
+    tcsEnabled:true,
+    tcsPct:0.5,
+    returnHoldDays:7,
+    payoutRailMode:'MANUAL_LEDGER',
+    categoryCommissionOverrides:{},
   }),
 });
 
@@ -392,6 +411,15 @@ export const DEFAULT_SITE_CONFIG:SiteConfig={
       },
     ],
   },
+  marketplace:{
+    defaultCommissionPct:10,
+    commissionGstPct:18,
+    tcsEnabled:true,
+    tcsPct:0.5,
+    returnHoldDays:7,
+    payoutRailMode:'MANUAL_LEDGER',
+    categoryCommissionOverrides:{},
+  },
 };
 
 export function extractStateCodeFromGstin(gstin?:string|null,fallback='20'):string {
@@ -483,12 +511,22 @@ export function mergeSiteConfig(
       :DEFAULT_SITE_CONFIG.storefront.trustPillars,
   };
 
+  const mktRaw=r.marketplace&&typeof r.marketplace==='object'?r.marketplace:{};
+  const marketplaceMerged={
+    ...DEFAULT_SITE_CONFIG.marketplace,
+    ...mktRaw,
+    categoryCommissionOverrides:mktRaw.categoryCommissionOverrides&&typeof mktRaw.categoryCommissionOverrides==='object'
+      ?mktRaw.categoryCommissionOverrides
+      :DEFAULT_SITE_CONFIG.marketplace.categoryCommissionOverrides,
+  };
+
   const candidate={
     version:typeof r.version==='number'?r.version:1,
     tax:taxMerged,
     commerce:commerceMerged,
     calculators:calculatorsMerged,
     storefront:storefrontMerged,
+    marketplace:marketplaceMerged,
   };
   const parsed=siteConfigSchema.safeParse(candidate);
   return parsed.success?parsed.data:DEFAULT_SITE_CONFIG;

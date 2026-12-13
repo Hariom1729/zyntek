@@ -15,7 +15,17 @@ import {generateChecklistPdf} from './checklist-pdf';
 import {lookupPublicTracking,verifyPublicTrackReceiptToken} from './public-track';
 import {receiptPdf} from './receipt-pdf';
 import {archiveMedia,assignMedia,serveMedia,updateMediaGallery,uploadProductMedia,uploadWarehouseFloorPlan,writeMedia} from './media';
+import {
+  exportAdminPayoutsCsv,
+  getAdminPayoutsOverview,
+  getSellerPayoutDashboard,
+  releaseDueEscrowHolds,
+  settleSellerPayouts,
+  updateSellerBankDetails,
+  updateSellerPayoutOverride,
+} from './marketplace-payouts';
 import {importMediaFromUrl,searchGoogleImages} from './media-import';
+import {generatePayoutStatementPdf} from './payout-statement-pdf';
 import {z} from 'zod';
 import {createHash,randomUUID} from 'node:crypto';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
@@ -605,7 +615,22 @@ async function handleInner(req:Request,path:string[],requestId:string):Promise<R
         return response(await searchGoogleImages(searchParams.get('q')??'',Number(searchParams.get('start')??1)));
       }
       if(action==='seller') {
+        if(item==='payouts'&&key==='statement'&&path[3]) {
+          const current=await requireUser();
+          const {pdf,batchNumber,sellerUserId}=await generatePayoutStatementPdf(z.uuid().parse(path[3]));
+          if(sellerUserId!==current.id&&!await allowed(current.role,'payment')) {
+            throw new Problem('You do not have permission to download this settlement statement.',403);
+          }
+          return new Response(new Uint8Array(pdf),{
+            headers:{
+              'Content-Type':'application/pdf',
+              'Content-Disposition':`attachment; filename="zyntek-settlement-${batchNumber.replace(/[^a-z0-9-]/gi,'')}.pdf"`,
+              'Cache-Control':'private, no-store',
+            },
+          });
+        }
         const {user:sellerUser}=await requireSellerSession();
+        if(item==='payouts')return response(await getSellerPayoutDashboard(sellerUser.id));
         if(item==='products')return response(await listSellerProducts(sellerUser.id));
         const hub=await getSellerHubData(sellerUser.id);
         if(!item||item==='overview')return response(hub);
@@ -656,6 +681,21 @@ async function handleInner(req:Request,path:string[],requestId:string):Promise<R
         const canView=await allowed(actor.role,'settings')||await allowed(actor.role,'product')||await allowed(actor.role,'service')||await allowed(actor.role,'warehouse')||await allowed(actor.role,'audit');
         if(!canView)throw new Problem('You do not have permission to view bulk pricing batches.',403);
         return response({batches:await listBulkPricingBatches(25)});
+      }
+      if(action==='admin'&&item==='payouts') {
+        await requireAdminSession('payment');
+        const fmt=new URL(req.url).searchParams.get('format');
+        if(fmt==='csv') {
+          const csv=await exportAdminPayoutsCsv();
+          return new Response(csv,{
+            headers:{
+              'Content-Type':'text/csv; charset=utf-8',
+              'Content-Disposition':'attachment; filename="zyntek-seller-payouts.csv"',
+              'Cache-Control':'private, no-store',
+            },
+          });
+        }
+        return response(await getAdminPayoutsOverview());
       }
       if(action==='admin'&&item==='verifications') {
         await requireAdminSession('customer');
@@ -1121,6 +1161,10 @@ async function handleInner(req:Request,path:string[],requestId:string):Promise<R
       throw new Problem('Unknown customer action.',404);
     }
     if(action==='seller') {
+      if(item==='payouts'&&key==='bank'){
+        const {user:sellerUser}=await requireSellerSession();
+        return response(await updateSellerBankDetails(sellerUser,input));
+      }
       if(item==='products'){
         const {user:sellerUser}=await requireSellerSession();
         return response(await saveSellerProduct(sellerUser,input));
@@ -1200,6 +1244,18 @@ async function handleInner(req:Request,path:string[],requestId:string):Promise<R
       if(item==='verifications'&&key==='reconcile'){
         const actor=await requireAdminSession('payment');
         return response(await reconcilePendingRecord(actor,input));
+      }
+      if(item==='payouts'&&key==='settle'){
+        const actor=await requireAdminSession('payment');
+        return response(await settleSellerPayouts(actor,input));
+      }
+      if(item==='payouts'&&key==='seller-override'){
+        const actor=await requireAdminSession('payment');
+        return response(await updateSellerPayoutOverride(actor,input));
+      }
+      if(item==='payouts'&&key==='release-eligible'){
+        await requireAdminSession('payment');
+        return response(await releaseDueEscrowHolds());
       }
       if(item==='system'&&key==='retry-notifications'){
         const actor=await requireAdminSession('notification');

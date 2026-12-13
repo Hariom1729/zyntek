@@ -1,7 +1,8 @@
 'use client';
 
 import {useMemo,useState} from 'react';
-import {ArrowUpRight,Calculator,Percent,Plus,RotateCcw,Save,SlidersHorizontal,Trash2,Truck} from 'lucide-react';
+import {ArrowUpRight,Calculator,Landmark,Percent,Plus,RotateCcw,Save,SlidersHorizontal,Trash2,Truck} from 'lucide-react';
+import {computeSellerItemSplit} from '@/lib/marketplace-payouts-shared';
 import {
   computeGstPreview,
   computeOrderShippingPaise,
@@ -14,7 +15,7 @@ import {post,Status,useJob} from './interactive';
 import {pushToast} from './toast-provider';
 import {InfoTip} from './dashboard-clarity';
 
-type SimMode='product'|'warehouse'|'saas';
+type SimMode='product'|'warehouse'|'saas'|'marketplace';
 
 export function GlobalPricingManager({
   initialConfig,
@@ -31,6 +32,8 @@ export function GlobalPricingManager({
   const [simInterState,setSimInterState]=useState(false);
   const [simUseDeposit,setSimUseDeposit]=useState(true);
   const [calcOpen,setCalcOpen]=useState(false);
+  const [newCatName,setNewCatName]=useState('');
+  const [newCatRate,setNewCatRate]=useState('10');
   const job=useJob();
 
   const preview=useMemo(()=>{
@@ -65,6 +68,28 @@ export function GlobalPricingManager({
         shippingPaise:0,
         freeShippingApplied:false,
         depositPaise,
+        gst,
+      };
+    }
+    if(simMode==='marketplace') {
+      const mkt=cfg.marketplace??DEFAULT_SITE_CONFIG.marketplace;
+      const split=computeSellerItemSplit({
+        sellerUserId:'preview-seller',
+        grossPaise:basePaise,
+        commissionRateBps:Math.round(mkt.defaultCommissionPct*100),
+        commissionGstPct:mkt.commissionGstPct,
+        tcsEnabled:mkt.tcsEnabled,
+        tcsPct:mkt.tcsPct,
+      });
+      const gst=computeGstPreview(basePaise,cfg.tax.defaultProductGstPct,merchantState,customerState);
+      return {
+        label:'Seller Split Preview',
+        sacOrHsn:`SAC ${cfg.tax.defaultServiceSacCode}`,
+        basePaise,
+        shippingPaise:0,
+        freeShippingApplied:false,
+        depositPaise:0,
+        split,
         gst,
       };
     }
@@ -347,6 +372,80 @@ export function GlobalPricingManager({
             </div>
           </div>}
         </div>
+
+        {/* Card 5: Marketplace Commission, TCS & Escrow Rules */}
+        <div className="ops-card cc-card-form">
+          <div className="cc-card-head">
+            <h4><Landmark size={15} aria-hidden="true"/> Marketplace Commission, TCS &amp; Escrow</h4>
+            <small className="muted">Applies to seller-owned product sales</small>
+          </div>
+          <div className="split">
+            <label>Default Commission (%)
+              <input type="number" min="0" max="100" step="0.1" disabled={!canEdit} className="tabular-nums"
+                value={cfg.marketplace.defaultCommissionPct}
+                onChange={e=>setCfg(c=>({...c,marketplace:{...c.marketplace,defaultCommissionPct:Math.max(0,Math.min(100,Number(e.target.value)||0))}}))}/>
+            </label>
+            <label>Commission GST (%)
+              <input type="number" min="0" max="100" step="0.5" disabled={!canEdit} className="tabular-nums"
+                value={cfg.marketplace.commissionGstPct}
+                onChange={e=>setCfg(c=>({...c,marketplace:{...c.marketplace,commissionGstPct:Math.max(0,Math.min(100,Number(e.target.value)||0))}}))}/>
+            </label>
+            <label>Return Hold Window (Days)
+              <input type="number" min="0" max="60" step="1" disabled={!canEdit} className="tabular-nums"
+                value={cfg.marketplace.returnHoldDays}
+                onChange={e=>setCfg(c=>({...c,marketplace:{...c.marketplace,returnHoldDays:Math.max(0,Math.min(60,Math.round(Number(e.target.value)||0)))}}))}/>
+            </label>
+            <label>Payout Rail Mode
+              <select disabled={!canEdit} value={cfg.marketplace.payoutRailMode}
+                onChange={e=>setCfg(c=>({...c,marketplace:{...c.marketplace,payoutRailMode:e.target.value as 'MANUAL_LEDGER'|'RAZORPAY_ROUTE'}}))}>
+                <option value="MANUAL_LEDGER">Manual Settlement Ledger (NEFT/UTR)</option>
+                <option value="RAZORPAY_ROUTE">Hybrid Razorpay Route + Ledger</option>
+              </select>
+            </label>
+          </div>
+          <div className="split" style={{marginTop:10}}>
+            <label className="inline-label">
+              <input type="checkbox" disabled={!canEdit} checked={cfg.marketplace.tcsEnabled}
+                onChange={e=>setCfg(c=>({...c,marketplace:{...c.marketplace,tcsEnabled:e.target.checked}}))}/>
+              <span>Deduct Sec. 52 CGST TCS</span>
+            </label>
+            <label>TCS Rate (%)
+              <input type="number" min="0" max="5" step="0.1" disabled={!canEdit||!cfg.marketplace.tcsEnabled} className="tabular-nums"
+                value={cfg.marketplace.tcsPct}
+                onChange={e=>setCfg(c=>({...c,marketplace:{...c.marketplace,tcsPct:Math.max(0,Math.min(5,Number(e.target.value)||0))}}))}/>
+            </label>
+          </div>
+
+          <h5 className="cc-subhead">Category Commission Overrides</h5>
+          <div className="cc-inline-rows">
+            {Object.entries(cfg.marketplace.categoryCommissionOverrides).map(([cat,pct])=>(
+              <div key={cat} className="split" style={{alignItems:'end'}}>
+                <label>Category<input readOnly value={cat}/></label>
+                <label>Commission (%)
+                  <input type="number" min="0" max="100" step="0.1" disabled={!canEdit} className="tabular-nums" value={pct}
+                    onChange={e=>setCfg(c=>({...c,marketplace:{...c.marketplace,categoryCommissionOverrides:{...c.marketplace.categoryCommissionOverrides,[cat]:Math.max(0,Math.min(100,Number(e.target.value)||0))}}}))}/>
+                </label>
+                <button type="button" className="button secondary small" disabled={!canEdit} aria-label={`Remove ${cat} override`}
+                  onClick={()=>setCfg(c=>{const next={...c.marketplace.categoryCommissionOverrides};delete next[cat];return {...c,marketplace:{...c.marketplace,categoryCommissionOverrides:next}};})}>
+                  <Trash2 size={13}/>
+                </button>
+              </div>
+            ))}
+            {canEdit&&<div className="split" style={{alignItems:'end'}}>
+              <label>New Category Name<input value={newCatName} onChange={e=>setNewCatName(e.target.value)} placeholder="e.g. Packaging Supplies"/></label>
+              <label>Rate (%)<input type="number" min="0" max="100" step="0.1" className="tabular-nums" value={newCatRate} onChange={e=>setNewCatRate(e.target.value)}/></label>
+              <button type="button" className="button secondary small" disabled={!newCatName.trim()}
+                onClick={()=>{
+                  const cat=newCatName.trim();
+                  const pct=Math.max(0,Math.min(100,Number(newCatRate)||0));
+                  setCfg(c=>({...c,marketplace:{...c.marketplace,categoryCommissionOverrides:{...c.marketplace.categoryCommissionOverrides,[cat]:pct}}}));
+                  setNewCatName('');
+                }}>
+                <Plus size={13}/> Add Category Rule
+              </button>
+            </div>}
+          </div>
+        </div>
       </div>
 
       {/* Live Tax Preview Simulator */}
@@ -357,7 +456,7 @@ export function GlobalPricingManager({
         </div>
 
         <div className="cc-sim-tabs" role="tablist" aria-label="Simulation scenario">
-          {([['product','Product'],['warehouse','Warehouse'],['saas','SaaS']] as const).map(([id,label])=>(
+          {([['product','Product'],['warehouse','Warehouse'],['saas','SaaS'],['marketplace','Seller Split']] as const).map(([id,label])=>(
             <button key={id} type="button" role="tab" aria-selected={simMode===id}
               className={'cc-sim-tab'+(simMode===id?' is-active':'')}
               onClick={()=>setSimMode(id)}>{label}</button>
@@ -386,7 +485,17 @@ export function GlobalPricingManager({
             <dt>Shipping {preview.freeShippingApplied?'(Free threshold met)':''}</dt>
             <dd>{preview.freeShippingApplied?'₹0.00':inr(preview.shippingPaise)}</dd>
           </div>}
-          {preview.gst.mode==='IGST'?(
+          {simMode==='marketplace'&&'split'in preview&&preview.split?(
+            <>
+              <div><dt>Commission ({(preview.split.commissionRateBps/100).toFixed(1)}%)</dt><dd>-{inr(preview.split.commissionPaise)}</dd></div>
+              <div><dt>Commission GST ({cfg.marketplace.commissionGstPct}%)</dt><dd>-{inr(preview.split.commissionGstPaise)}</dd></div>
+              {cfg.marketplace.tcsEnabled&&<div><dt>TCS Sec. 52 ({cfg.marketplace.tcsPct}%)</dt><dd>-{inr(preview.split.tcsPaise)}</dd></div>}
+              <div className="cc-sim-total">
+                <dt>Net Seller Payout</dt>
+                <dd>{inr(preview.split.sellerNetPaise)}</dd>
+              </div>
+            </>
+          ):preview.gst.mode==='IGST'?(
             <div><dt>IGST ({preview.gst.ratePct}%)</dt><dd>{inr(preview.gst.igstPaise)}</dd></div>
           ):(
             <>
@@ -394,10 +503,10 @@ export function GlobalPricingManager({
               <div><dt>SGST ({preview.gst.halfRatePct}%)</dt><dd>{inr(preview.gst.sgstPaise)}</dd></div>
             </>
           )}
-          <div className="cc-sim-total">
+          {simMode!=='marketplace'&&<div className="cc-sim-total">
             <dt>Grand Total (incl. GST)</dt>
             <dd>{inr(preview.gst.grandTotalPaise)}</dd>
-          </div>
+          </div>}
           {simMode==='warehouse'&&simUseDeposit&&cfg.commerce.defaultDepositPercent<100&&(
             <div><dt>Payable Now ({cfg.commerce.defaultDepositPercent}% deposit)</dt><dd>{inr(preview.depositPaise)}</dd></div>
           )}

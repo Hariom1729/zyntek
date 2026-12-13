@@ -2,22 +2,24 @@
 
 import {useMemo,useState} from 'react';
 import {motion} from 'framer-motion';
-import {Globe,History,Layers3,LayoutGrid,Package,Percent,SlidersHorizontal,Warehouse} from 'lucide-react';
+import {Globe,History,Layers3,LayoutGrid,Package,Percent,SlidersHorizontal,Wallet,Warehouse} from 'lucide-react';
 import type {ControlCenterData} from '@/lib/control-center';
 import type {SiteConfig} from '@/lib/site-config-shared';
 import {GlobalPricingManager} from './control-center-global-pricing';
 import {BulkPricingManager} from './control-center-bulk-pricing';
 import {ProductsManager,ServicesManager} from './control-center-catalogue';
+import {ControlCenterPayoutsManager} from './control-center-payouts';
 import {WarehouseControlManager} from './control-center-warehouse';
 import {AuditTrailPanel,StorefrontManager} from './control-center-storefront';
 import {SiteModulesCmsManager} from './control-center-cms-modules';
 import {InfoTip} from './dashboard-clarity';
 import {AnimatedCard,AnimatedCardGrid} from './animated-card';
 
-type TabId='global-pricing'|'services'|'products'|'warehouses'|'bulk-pricing'|'storefront'|'cms-modules'|'audit';
+type TabId='global-pricing'|'seller-payouts'|'services'|'products'|'warehouses'|'bulk-pricing'|'storefront'|'cms-modules'|'audit';
 
 const TABS:{id:TabId;label:string;icon:typeof Layers3}[]=[
   {id:'global-pricing',label:'Global Pricing & GST',icon:Percent},
+  {id:'seller-payouts',label:'Seller Payouts',icon:Wallet},
   {id:'services',label:'Services & Packages',icon:Layers3},
   {id:'products',label:'Products & Variants',icon:Package},
   {id:'warehouses',label:'Warehouse Pricing & Slots',icon:Warehouse},
@@ -28,7 +30,8 @@ const TABS:{id:TabId;label:string;icon:typeof Layers3}[]=[
 ];
 
 export function ControlCenter({initial,initialTab}:{initial:ControlCenterData;initialTab?:string}) {
-  const defaultTab:TabId=TABS.some(t=>t.id===initialTab)?(initialTab as TabId):'global-pricing';
+  const visibleTabs=TABS.filter(t=>t.id!=='seller-payouts'||initial.permissions.payment);
+  const defaultTab:TabId=visibleTabs.some(t=>t.id===initialTab)?(initialTab as TabId):'global-pricing';
   const [tab,setTab]=useState<TabId>(defaultTab);
   const [revisionCount,setRevisionCount]=useState(0);
   const [siteConfig,setSiteConfig]=useState<SiteConfig>(initial.siteConfig);
@@ -79,7 +82,7 @@ export function ControlCenter({initial,initialTab}:{initial:ControlCenterData;in
     </AnimatedCardGrid>
 
     <div className="cc-tabs" role="tablist" aria-label="Control Center sections">
-      {TABS.map(item=>{
+      {visibleTabs.map(item=>{
         const Icon=item.icon;
         const active=tab===item.id;
         return <button key={item.id} type="button" role="tab" aria-selected={active} className="glide-tab" onClick={()=>selectTab(item.id)}>
@@ -93,6 +96,10 @@ export function ControlCenter({initial,initialTab}:{initial:ControlCenterData;in
       initialConfig={siteConfig}
       canEdit={initial.permissions.settings}
       onSaved={next=>{setSiteConfig(next);setRevisionCount(c=>c+1);}}/>}
+
+    {tab==='seller-payouts'&&<ControlCenterPayoutsManager
+      canEdit={initial.permissions.payment}
+      onMutated={()=>setRevisionCount(c=>c+1)}/>}
 
     {tab==='services'&&<ServicesManager
       initialServices={initial.services}
