@@ -2,6 +2,8 @@ import {randomUUID} from 'node:crypto';
 import {mkdir,readFile,writeFile,unlink} from 'node:fs/promises';
 import {join} from 'node:path';
 import sharp from 'sharp';
+sharp.concurrency(1);
+sharp.cache(false);
 import {GetObjectCommand,PutObjectCommand,DeleteObjectCommand,S3Client} from '@aws-sdk/client-s3';
 import {z} from 'zod';
 import {db,get,list,save,transaction,type Row,type RecordData} from './db';

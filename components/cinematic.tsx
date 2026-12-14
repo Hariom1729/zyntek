@@ -1,7 +1,6 @@
 'use client';
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {m,useReducedMotion,AnimatePresence} from 'framer-motion';
-import {getImageProps} from 'next/image';
 import {Box,ChevronLeft,ChevronRight,Layers3,PackageCheck,ScanLine,Truck,ZoomIn,X} from 'lucide-react';
 import type {Visual} from '@/lib/visuals';
 import type {HomepageSlide} from '@/lib/hero-media';
@@ -9,7 +8,7 @@ import {WarehouseHero} from './warehouse-hero';
 import {AnimatedCard,AnimatedCardBadge,AnimatedCardGrid} from './animated-card';
 import {ScrollScaleFrame} from './motion-primitives';
 const ease=[.22,1,.36,1] as const;
-export function ImageFrame({image,priority=false,eager=false,sizes='(max-width: 720px) 100vw, 50vw',className='',contain=false}:{
+export function ImageFrame({image,priority=false,eager=false,sizes:_sizes='(max-width: 720px) 100vw, 50vw',className='',contain=false}:{
   image?:Visual;priority?:boolean;eager?:boolean;sizes?:string;className?:string;contain?:boolean;
 }) {
   const [failed,setFailed]=useState<string[]>([]);
@@ -17,20 +16,14 @@ export function ImageFrame({image,priority=false,eager=false,sizes='(max-width: 
   const photo=image&&!failed.includes(image.src)?image
     :image?.fallback&&!failed.includes(image.fallback.src)?image.fallback:undefined;
   if(!photo)return <span className={'image-placeholder '+className} role="img" aria-label="Photo unavailable"><Box size={29}/><span>Photo unavailable</span></span>;
-  const local=photo.src.startsWith('/')&&!photo.src.startsWith('//')&&!photo.src.startsWith('/api/');
-  const common={alt:photo.alt,fill:true,sizes};
-  const desktop=local?getImageProps({...common,src:photo.src}).props:{src:photo.src,srcSet:undefined,sizes:undefined};
-  const mobile=photo.mobile&&local?getImageProps({...common,src:photo.mobile}).props.srcSet:photo.mobile;
   return <>
     {priority&&<>
-      {photo.mobile&&<link rel="preload" as="image" media="(max-width: 680px)" href={photo.mobile}
-        imageSrcSet={local?mobile:undefined} imageSizes={local?sizes:undefined}/>}
-      <link rel="preload" as="image" media={photo.mobile?'(width > 680px)':undefined} href={desktop.src}
-        imageSrcSet={desktop.srcSet} imageSizes={desktop.sizes}/>
+      {photo.mobile&&<link rel="preload" as="image" media="(max-width: 680px)" href={photo.mobile}/>}
+      <link rel="preload" as="image" media={photo.mobile?'(width > 680px)':undefined} href={photo.src}/>
     </>}
     <picture key={photo.src} className={`image-picture image-frame ${loaded===photo.src?'is-loaded':''} ${contain?'image-contain':''} ${className}`}>
-    {mobile&&<source media="(max-width: 680px)" srcSet={mobile} sizes={local?sizes:undefined}/>}
-    <img src={desktop.src} srcSet={desktop.srcSet} sizes={desktop.sizes} alt={photo.alt}
+    {photo.mobile&&<source media="(max-width: 680px)" srcSet={photo.mobile}/>}
+    <img src={photo.src} alt={photo.alt}
       loading={priority||eager?'eager':'lazy'} fetchPriority={priority?'high':'auto'} decoding="async"
       ref={element=>{if(element?.complete&&element.naturalWidth)setLoaded(photo.src);}}
       onLoad={()=>setLoaded(photo.src)}

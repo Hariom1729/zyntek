@@ -23,7 +23,7 @@ const config: NextConfig = {
   poweredByHeader: false,
   devIndicators: false,
   images: {
-    formats: ['image/avif', 'image/webp'],
+    unoptimized: true,
   },
   async headers() {
     const securityHeaders = [
@@ -41,7 +41,16 @@ const config: NextConfig = {
         ? [{ key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' }]
         : []),
     ];
-    return [{ source: '/:path*', headers: securityHeaders }];
+    const staticImageCache = [
+      { key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' },
+    ];
+    return [
+      { source: '/:path*', headers: securityHeaders },
+      { source: '/images/:path*', headers: staticImageCache },
+      { source: '/photography/:path*', headers: staticImageCache },
+      { source: '/editorial/:path*', headers: staticImageCache },
+      { source: '/warehouse.jpg', headers: staticImageCache },
+    ];
   },
 };
 
