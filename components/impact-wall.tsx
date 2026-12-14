@@ -1,7 +1,7 @@
 'use client';
 
 import {useId,useMemo,useState} from 'react';
-import {motion} from 'framer-motion';
+import {m} from 'framer-motion';
 import Link from 'next/link';
 import {ArrowUpRight} from 'lucide-react';
 import {CurtainImage,MaskedHeadline,RevealSection,RollingNumber,ScrollScaleFrame,SpotlightCard,SpotlightCardGroup,useSafeReducedMotion} from './motion-primitives';
@@ -44,7 +44,7 @@ export function ImpactWall({limit,caseStudies}:{limit?:number;caseStudies?:reado
             onClick={()=>setFilter(tab)}
           >
             {active&&!reduce&&(
-              <motion.span
+              <m.span
                 layoutId="impact-filter-pill"
                 className="sf-impact-tab-pill"
                 transition={{type:'spring',stiffness:400,damping:32}}

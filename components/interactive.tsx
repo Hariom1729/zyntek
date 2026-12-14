@@ -1,7 +1,7 @@
 'use client';
 import {Button} from './ui/button';
 import {useEffect,useId,useState,useRef,type FormEvent,type ReactNode} from 'react';
-import {AnimatePresence,motion,useReducedMotion} from 'framer-motion';
+import {AnimatePresence,m,useReducedMotion} from 'framer-motion';
 import Link from 'next/link';
 import {usePathname} from 'next/navigation';
 import {AlertCircle,ArrowLeft,ArrowRight,ArrowUpRight,Building2,CalendarDays,Check,ChevronRight,Loader2,MapPin,Menu,ShoppingBag,UserRound,Warehouse,X} from 'lucide-react';
@@ -47,7 +47,7 @@ export function NavLink({href,children,className}:{href:string;children:ReactNod
   const path=usePathname();
   const active=href==='/'?path==='/':path===href||path.startsWith(href+'/');
   return <Link href={href} className={(className?className+' ':'')+'nav-pill-link'} aria-current={active?'page':undefined}>
-    {active&&<motion.span layoutId="header-nav-pill" className="glide-pill" transition={{type:'spring',stiffness:400,damping:32}}/>}
+    {active&&<m.span layoutId="header-nav-pill" className="glide-pill" transition={{type:'spring',stiffness:400,damping:32}}/>}
     <span className="glide-label">{children}</span>
   </Link>;
 }
@@ -200,7 +200,7 @@ export function StorageJump({facilities,today}:{facilities:{key:string;title:str
     ?`/warehouse-booking/${encodeURIComponent(result.facility)}/map?${new URLSearchParams({start:result.start,end:result.end,quantity:String(result.quantity)})}`
     :`/warehouse-booking${facility?`?facility=${encodeURIComponent(facility)}`:''}`;
 
-  return <motion.form
+  return <m.form
     action="/warehouse-booking"
     className="panel booking-quick booking-card-raised"
     noValidate
@@ -257,7 +257,7 @@ export function StorageJump({facilities,today}:{facilities:{key:string;title:str
     {error&&<p id={feedbackId} className="form-error booking-feedback" role="alert">{error}</p>}
 
     <AnimatePresence initial={false} mode="wait">
-      {result&&<motion.div
+      {result&&<m.div
         key={`${result.facility}-${result.start}-${result.end}-${result.quantity}`}
         className={'booking-availability-result'+(result.closed||result.availableUnits.length<result.quantity?' is-limited':' is-available')}
         initial={reduce?false:{opacity:0,y:8}}
@@ -297,9 +297,9 @@ export function StorageJump({facilities,today}:{facilities:{key:string;title:str
             <MapPin size={15}/> Open interactive map <ArrowRight size={15}/>
           </a>
         </div>
-      </motion.div>}
+      </m.div>}
     </AnimatePresence>
-  </motion.form>;
+  </m.form>;
 }
 export function AuthForm({register,next}:{register:boolean;next?:string}) {
   const job=useJob();
@@ -424,7 +424,7 @@ export function QuoteSummary({quote,layered=false}:{quote:Data;layered?:boolean}
 const bookingSteps=['Storage','Dates','Add-ons','Business','Review','Payment','Confirmation'];
 export function BookingStepper({step,onBack}:{step:number;onBack:(step:number)=>void}) {
   const reduce=useReducedMotion();
-  return <nav className="booking-stepper" aria-label="Warehouse booking progress"><div className="booking-progress-track"><motion.span initial={false} animate={{width:(step/(bookingSteps.length-1))*100+'%'}} transition={{duration:reduce?0:.32}}/></div>
+  return <nav className="booking-stepper" aria-label="Warehouse booking progress"><div className="booking-progress-track"><m.span initial={false} animate={{width:(step/(bookingSteps.length-1))*100+'%'}} transition={{duration:reduce?0:.32}}/></div>
     <ol>{bookingSteps.map((label,i)=><li key={label}><button type="button" disabled={i>=step||step>=5} aria-current={i===step?'step':undefined}
       onClick={()=>onBack(i)} title={label}><span>{i<step?<Check size={14}/>:i+1}</span><strong>{label}</strong></button></li>)}</ol></nav>;
 }
@@ -459,8 +459,8 @@ export function BookingForm({facilities,slots,prefill,paymentReady,sandboxAllowe
     <BookingStepper step={step} onBack={go}/>
     <div className="two-col booking-layout">
       <form ref={form} className="panel form booking-form" noValidate onSubmit={proceed}>
-        <motion.div key={step} initial={false} animate={reduce?undefined:{opacity:[.72,1],y:[6,0]}} transition={{duration:.26}}>
-          <small className="card-meta-inline">Step {step+1} of {bookingSteps.length}</small><h3 ref={heading} tabIndex={-1}>{['Choose your storage','Set storage dates','Choose optional services','Tell us about your business','Review your quote','Complete payment','Booking confirmed'][step]}</h3></motion.div>
+        <m.div key={step} initial={false} animate={reduce?undefined:{opacity:[.72,1],y:[6,0]}} transition={{duration:.26}}>
+          <small className="card-meta-inline">Step {step+1} of {bookingSteps.length}</small><h3 ref={heading} tabIndex={-1}>{['Choose your storage','Set storage dates','Choose optional services','Tell us about your business','Review your quote','Complete payment','Booking confirmed'][step]}</h3></m.div>
         <fieldset hidden={step!==0} data-booking-step="0"><legend className="sr-only">Storage</legend>
           <label>Facility<select name="facility" value={facility} onChange={e=>{const next=facilities.find(row=>row.key===e.target.value);setFacility(e.target.value);setUnit(next?.units[0]?.key??'');}}>{facilities.map(w=><option key={w.key} value={w.key}>{w.title}</option>)}</select></label>
           <div className="split"><label>Storage type<select name="unit" value={unit} onChange={e=>setUnit(e.target.value)} required>{selected?.units.map((u:Data)=><option key={u.key} value={u.key}>{u.title}</option>)}</select></label>
@@ -488,7 +488,7 @@ export function BookingForm({facilities,slots,prefill,paymentReady,sandboxAllowe
         </fieldset>
         {step<4&&<div className="actions booking-step-actions">{step>0&&<button type="button" className="button secondary" onClick={()=>go(step-1)}><ArrowLeft size={16}/> Back</button>}
           <button className="button" disabled={job.busy}>{job.busy?'Checking…':step===3?'Get an itemised quote':'Continue'}<ArrowRight size={16}/></button></div>}
-        {step>=4&&quote&&<motion.div className="booking-review" initial={false} animate={reduce?undefined:{opacity:[.75,1]}} transition={{duration:.3}}>
+        {step>=4&&quote&&<m.div className="booking-review" initial={false} animate={reduce?undefined:{opacity:[.75,1]}} transition={{duration:.3}}>
           <div className="booking-review-header"><span>{quote.facilityName} · {quote.unitTitle}</span><strong>{original?.quantity} units</strong></div>
           <p>Receiving: {quote.appointmentDate} at {quote.time} IST</p><QuoteSummary quote={quote}/>
           {step===4&&<div className="actions booking-step-actions"><button type="button" className="button secondary" onClick={()=>go(3)}><ArrowLeft size={16}/> Edit details</button>
@@ -497,7 +497,7 @@ export function BookingForm({facilities,slots,prefill,paymentReady,sandboxAllowe
               setHold(result);go(5);await hostedCheckout(result,setState);
             })}>Accept terms and pay {money(quote.amount)}</button>}</div>}
           {hold&&<div className="notice"><p>Hold expires at {new Date(hold.expiresAt).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})} IST.</p><a className="text-link" href="/account/bookings">Open bookings and payment status</a></div>}
-        </motion.div>}
+        </m.div>}
         <p role="status">{state}</p><Status job={job}/>
       </form>
       <aside className="panel quote-panel booking-aside layer-stack"><span className="service-icon"><Warehouse size={22}/></span><h3>{selected?.title??'Receiving information'}</h3>
@@ -519,7 +519,7 @@ export function CartAdd({product,variants=[],minimum=1,service=false,basePrice,d
   const reduce=useReducedMotion();
   const activeVariant=variants.find(v=>v.key===variant);
   return <div className={'cart-add'+(detail?' catalogue-purchase':'')}>{!!variants.length&&<label>Variant<select value={variant} onChange={e=>{setVariant(e.target.value);setAdded(false);onVariantChange?.(e.target.value);}}>{variants.map(v=><option key={v.key} value={v.key} disabled={!v.stock}>{v.title}{!v.stock?' (out of stock)':''}</option>)}</select></label>}
-    {detail&&basePrice!=null&&<motion.strong className="variant-price tabular-nums" initial={false} animate={reduce?undefined:{opacity:[.58,1],y:[3,0]}} transition={{duration:.22}}>{money((activeVariant?.price??basePrice)*100)}</motion.strong>}
+    {detail&&basePrice!=null&&<m.strong className="variant-price tabular-nums" initial={false} animate={reduce?undefined:{opacity:[.58,1],y:[3,0]}} transition={{duration:.22}}>{money((activeVariant?.price??basePrice)*100)}</m.strong>}
     {detail&&activeVariant&&<span className="variant-availability" role="status">{activeVariant.stock>=minimum?'In stock':'Unavailable in the minimum quantity'}</span>}
     <button type="button" className="button small" disabled={!!variants.length&&(activeVariant?.stock??0)<minimum} onClick={()=>{
       const cart=getCart(),item=cart.find(row=>row.product===product&&!!row.service===service&&row.variant===(variant||undefined));

@@ -1,7 +1,7 @@
 'use client';
 import {useMemo,useState} from 'react';
 import Link from 'next/link';
-import {motion} from 'framer-motion';
+import {m} from 'framer-motion';
 import {ArrowUpRight,CheckCircle2,Search,ShieldCheck,Store,UserCheck,Users} from 'lucide-react';
 import {roleLabel,SELLER_STATUS_LABEL,STAFF_ROLES,type SellerVerificationStatus} from '@/lib/portal-shared';
 import {post} from './interactive';
@@ -73,7 +73,7 @@ export function AdminUsersView({
       {([['all','All Users ('+counts.all+')',Users],['customer','Customers ('+counts.customer+')',UserCheck],['seller','Sellers ('+counts.seller+')',Store],['admin','Admin & Staff ('+counts.admin+')',ShieldCheck]] as const).map(([id,label,Icon])=>{
         const active=tab===id;
         return <button key={id} type="button" role="tab" aria-selected={active} className={'glide-tab'+(active?' is-active':'')} onClick={()=>setTab(id)}>
-          {active&&<motion.span layoutId="admin-users-pill" className="glide-pill" transition={{type:'spring',stiffness:420,damping:32}}/>}
+          {active&&<m.span layoutId="admin-users-pill" className="glide-pill" transition={{type:'spring',stiffness:420,damping:32}}/>}
           <span className="glide-label"><Icon size={15}/> {label}</span>
         </button>;
       })}

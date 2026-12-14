@@ -1,6 +1,6 @@
 import {allowed} from './auth';
 import {listBulkPricingBatches,type BulkPricingBatchSummary} from './bulk-pricing';
-import {db,get,list,type Row} from './db';
+import {db,flatten,get,list,type Row} from './db';
 import {publicMedia} from './media';
 import {groups,settings as defaultSettings} from './seed-data';
 import {getSiteConfig} from './site-config';
@@ -108,7 +108,7 @@ export async function getControlCenterData(role:string) {
     list('faq'),
     list('testimonial'),
     list('legal'),
-    list('audit'),
+    db.entry.findMany({where:{kind:'audit'},orderBy:{createdAt:'desc'},take:120}).then(rows=>rows.map(r=>flatten(r) as Row)),
     publicMedia(),
     db.warehouseLayout.findMany(),
     db.warehouseInventory.findMany(),

@@ -10,7 +10,7 @@ import {
   extractStateCodeFromGstin,
   type SiteConfig,
 } from '@/lib/site-config-shared';
-import {inr,rupees} from '@/lib/space-shared';
+import {inr,rupees} from '@/lib/space-utils';
 import {post,Status,useJob} from './interactive';
 import {pushToast} from './toast-provider';
 import {InfoTip} from './dashboard-clarity';

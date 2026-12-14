@@ -1,6 +1,6 @@
 'use client';
 import {useCallback,useEffect,useRef,useState,type ClipboardEvent,type KeyboardEvent} from 'react';
-import {AnimatePresence,motion} from 'framer-motion';
+import {AnimatePresence,m} from 'framer-motion';
 import {ArrowLeft,ArrowRight,Check,CheckCircle2,Copy,KeyRound,Loader2,Lock,Phone,RefreshCw,ShieldCheck,Smartphone,X} from 'lucide-react';
 import {useSafeReducedMotion} from './motion-primitives';
 import {pushToast} from './toast-provider';
@@ -495,7 +495,7 @@ export function AuthModalHost() {
   const targetUrl=options.returnTo||(typeof window!=='undefined'?window.location.pathname:'/');
 
   return <AnimatePresence>
-    {open&&<motion.div
+    {open&&<m.div
       className="auth-modal-backdrop"
       role="dialog"
       aria-modal="true"
@@ -506,7 +506,7 @@ export function AuthModalHost() {
       transition={{duration:reduce?0.05:0.18}}
       onClick={e=>{if(e.target===e.currentTarget)close();}}
     >
-      <motion.div
+      <m.div
         className="auth-modal-card"
         initial={reduce?false:{opacity:0,y:16,scale:0.97}}
         animate={{opacity:1,y:0,scale:1}}
@@ -536,7 +536,7 @@ export function AuthModalHost() {
             }
           }}
         />
-      </motion.div>
-    </motion.div>}
+      </m.div>
+    </m.div>}
   </AnimatePresence>;
 }

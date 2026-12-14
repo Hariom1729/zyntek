@@ -2,7 +2,7 @@
 
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {AlertCircle,ArrowLeft,ArrowRight,CalendarDays,Check,CreditCard,Loader2,LockKeyhole,RefreshCw,ShieldCheck,Warehouse} from 'lucide-react';
-import {inr,typeLabel,type Layout,type PositionInventory,type Review} from '@/lib/space-shared';
+import {inr,typeLabel,type Layout,type PositionInventory,type Review} from '@/lib/space-utils';
 import type {SpaceQuoteResult} from '@/lib/warehouse-spaces';
 import {BookingJourneyStepper,HoldCountdown,StorageLocationPreview,spaceGet,type HoldView} from './warehouse-map';
 import {post,Upload} from './interactive';

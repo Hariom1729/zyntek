@@ -1,7 +1,7 @@
 'use client';
 
 import {useEffect,useRef,useState} from 'react';
-import {AnimatePresence,motion} from 'framer-motion';
+import {AnimatePresence,m} from 'framer-motion';
 import {useSafeReducedMotion} from './motion-primitives';
 import {ArrowRight,X} from 'lucide-react';
 import Link from 'next/link';
@@ -32,7 +32,7 @@ export function CompareModalDock({items}:{items:StorefrontCompareItem[]}) {
   return <>
     <AnimatePresence>
       {items.length>0&&(
-        <motion.aside
+        <m.aside
           className="sf-compare-dock"
           aria-label="Selected comparison tray"
           initial={reduce?false:{y:24,opacity:0}}
@@ -63,20 +63,20 @@ export function CompareModalDock({items}:{items:StorefrontCompareItem[]}) {
               Compare Now ({items.length}/3)
             </button>
           </div>
-        </motion.aside>
+        </m.aside>
       )}
     </AnimatePresence>
 
     <AnimatePresence>
       {modalOpen&&items.length>0&&(
-        <motion.div
+        <m.div
           className="sf-drawer-backdrop is-center"
           initial={reduce?false:{opacity:0}}
           animate={{opacity:1}}
           exit={reduce?undefined:{opacity:0}}
           onClick={e=>{if(e.target===e.currentTarget)setModalOpen(false);}}
         >
-          <motion.section
+          <m.section
             role="dialog"
             aria-modal="true"
             aria-label="Side-by-side comparison"
@@ -153,8 +153,8 @@ export function CompareModalDock({items}:{items:StorefrontCompareItem[]}) {
                 </tbody>
               </table>
             </div>
-          </motion.section>
-        </motion.div>
+          </m.section>
+        </m.div>
       )}
     </AnimatePresence>
   </>;

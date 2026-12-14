@@ -4,7 +4,7 @@ import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 import {Box,Check,Clock3,Compass,Eye,Layers,Lock,MapPin,Maximize2,RotateCcw,ShieldAlert,X} from 'lucide-react';
-import {cubicFeet,inr,palletFillCount,projectLayoutUnitTo3D,resolveUnitHierarchy,squareFeet,statusLabel,typeLabel,type Layout,type Position,type PositionInventory,type Selection,type UnitState} from '@/lib/space-shared';
+import {cubicFeet,inr,palletFillCount,projectLayoutUnitTo3D,resolveUnitHierarchy,squareFeet,statusLabel,typeLabel,type Layout,type Position,type PositionInventory,type Selection,type UnitState} from '@/lib/space-utils';
 
 export type WarehouseBooking3DProps={
   warehouse:string;

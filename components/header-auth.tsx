@@ -1,5 +1,5 @@
 'use client';
-import {useCallback,useEffect,useRef,useState,type ReactNode} from 'react';
+import {createContext,useCallback,useContext,useEffect,useRef,useState,type ReactNode} from 'react';
 import Link from 'next/link';
 import {ChevronDown,LayoutDashboard,LogIn,LogOut,Package,ShieldCheck,UserRound} from 'lucide-react';
 import {AUTH_CHANGED_EVENT,GoogleBrandLogo,notifyAuthChanged,openAuthModal} from './auth-modal';
@@ -18,6 +18,90 @@ export type AuthUserSnapshot={
   home:string;
 };
 
+type AuthSnapshotContextValue={
+  signedIn:boolean;
+  role?:string;
+  profile:AuthUserSnapshot|null;
+  signingOut:boolean;
+  refreshMe:()=>Promise<void>;
+  signOut:()=>Promise<void>;
+};
+
+const AuthSnapshotContext=createContext<AuthSnapshotContextValue|null>(null);
+
+export function AuthSnapshotProvider({
+  initialSignedIn,
+  initialRole,
+  initialUser=null,
+  children,
+}:{
+  initialSignedIn:boolean;
+  initialRole?:string;
+  initialUser?:AuthUserSnapshot|null;
+  children:ReactNode;
+}) {
+  const [signedIn,setSignedIn]=useState(initialSignedIn);
+  const [role,setRole]=useState<string|undefined>(initialRole);
+  const [profile,setProfile]=useState<AuthUserSnapshot|null>(initialUser);
+  const [signingOut,setSigningOut]=useState(false);
+
+  const refreshMe=useCallback(async()=>{
+    try {
+      const res=await fetch('/api/auth/me',{cache:'no-store'});
+      if(!res.ok)return;
+      const data=await res.json();
+      setSignedIn(Boolean(data.authenticated));
+      setProfile(data.user??null);
+      setRole(data.user?.role??undefined);
+    } catch {
+      // Keep SSR state cleanly on transient offline error
+    }
+  },[]);
+
+  useEffect(()=>{
+    setSignedIn(initialSignedIn);
+    setRole(initialRole);
+    setProfile(initialUser);
+  },[initialSignedIn,initialRole,initialUser]);
+
+  useEffect(()=>{
+    if(initialSignedIn&&!initialUser) {
+      void refreshMe();
+    }
+  },[initialSignedIn,initialUser,refreshMe]);
+
+  useEffect(()=>{
+    const onChanged=()=>void refreshMe();
+    window.addEventListener(AUTH_CHANGED_EVENT,onChanged);
+    return ()=>window.removeEventListener(AUTH_CHANGED_EVENT,onChanged);
+  },[refreshMe]);
+
+  const signOut=useCallback(async()=>{
+    setSigningOut(true);
+    try {
+      await fetch('/api/logout',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+      setSignedIn(false);
+      setProfile(null);
+      setRole(undefined);
+      notifyAuthChanged();
+      pushToast({
+        title:'Signed out',
+        description:'You have been securely logged out of ZYNTEK.',
+        tone:'default',
+      });
+      window.location.assign('/');
+    } catch {
+      pushToast({title:'Could not sign out',description:'Please try again.',tone:'error'});
+    } finally {
+      setSigningOut(false);
+    }
+  },[]);
+
+  return <AuthSnapshotContext.Provider value={{signedIn,role,profile,signingOut,refreshMe,signOut}}>
+    {children}
+  </AuthSnapshotContext.Provider>;
+}
+
 function getInitials(name:string):string {
   const parts=name.trim().split(/\s+/).filter(Boolean);
   if(parts.length>=2)return (parts[0][0]+parts[1][0]).toUpperCase();
@@ -34,36 +118,43 @@ function maskContact(contact:string):string {
 export function HeaderAuthControls({
   initialSignedIn,
   initialRole,
+  initialUser=null,
 }:{
   initialSignedIn:boolean;
   initialRole?:string;
+  initialUser?:AuthUserSnapshot|null;
 }) {
-  const [signedIn,setSignedIn]=useState(initialSignedIn);
-  const [role,setRole]=useState<string|undefined>(initialRole);
-  const [profile,setProfile]=useState<AuthUserSnapshot|null>(null);
+  const ctx=useContext(AuthSnapshotContext);
+  const [localSignedIn,setLocalSignedIn]=useState(initialSignedIn);
+  const [localRole,setLocalRole]=useState<string|undefined>(initialRole);
+  const [localProfile,setLocalProfile]=useState<AuthUserSnapshot|null>(initialUser);
+  const [localSigningOut,setLocalSigningOut]=useState(false);
   const [menuOpen,setMenuOpen]=useState(false);
-  const [signingOut,setSigningOut]=useState(false);
   const menuRef=useRef<HTMLDivElement>(null);
 
-  const refreshMe=useCallback(async()=>{
+  const signedIn=ctx?ctx.signedIn:localSignedIn;
+  const role=ctx?ctx.role:localRole;
+  const profile=ctx?ctx.profile:localProfile;
+  const signingOut=ctx?ctx.signingOut:localSigningOut;
+
+  const refreshLocal=useCallback(async()=>{
     try {
       const res=await fetch('/api/auth/me',{cache:'no-store'});
       if(!res.ok)return;
       const data=await res.json();
-      setSignedIn(Boolean(data.authenticated));
-      setProfile(data.user??null);
-      setRole(data.user?.role??undefined);
-    } catch {
-      // Keep SSR state cleanly on transient offline error
-    }
+      setLocalSignedIn(Boolean(data.authenticated));
+      setLocalProfile(data.user??null);
+      setLocalRole(data.user?.role??undefined);
+    } catch {}
   },[]);
 
   useEffect(()=>{
-    void refreshMe();
-    const onChanged=()=>void refreshMe();
+    if(ctx)return;
+    if(initialSignedIn&&!initialUser) void refreshLocal();
+    const onChanged=()=>void refreshLocal();
     window.addEventListener(AUTH_CHANGED_EVENT,onChanged);
     return ()=>window.removeEventListener(AUTH_CHANGED_EVENT,onChanged);
-  },[refreshMe]);
+  },[ctx,initialSignedIn,initialUser,refreshLocal]);
 
   useEffect(()=>{
     if(!menuOpen)return;
@@ -82,13 +173,14 @@ export function HeaderAuthControls({
   },[menuOpen]);
 
   const handleSignOut=async()=>{
-    setSigningOut(true);
+    setMenuOpen(false);
+    if(ctx){await ctx.signOut();return;}
+    setLocalSigningOut(true);
     try {
       await fetch('/api/logout',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
-      setSignedIn(false);
-      setProfile(null);
-      setRole(undefined);
-      setMenuOpen(false);
+      setLocalSignedIn(false);
+      setLocalProfile(null);
+      setLocalRole(undefined);
       notifyAuthChanged();
       pushToast({
         title:'Signed out',
@@ -99,7 +191,7 @@ export function HeaderAuthControls({
     } catch {
       pushToast({title:'Could not sign out',description:'Please try again.',tone:'error'});
     } finally {
-      setSigningOut(false);
+      setLocalSigningOut(false);
     }
   };
 
@@ -185,22 +277,24 @@ export function ExploreAuthLink({
   initialSignedIn?:boolean;
   heading?:string;
 }) {
-  const [signedIn,setSignedIn]=useState(initialSignedIn);
+  const ctx=useContext(AuthSnapshotContext);
+  const [localSignedIn,setLocalSignedIn]=useState(initialSignedIn);
+  const signedIn=ctx?ctx.signedIn:localSignedIn;
 
   useEffect(()=>{
+    if(ctx)return;
     let active=true;
     const sync=async()=>{
       try {
         const res=await fetch('/api/auth/me',{cache:'no-store'});
         if(!res.ok)return;
         const data=await res.json();
-        if(active)setSignedIn(Boolean(data.authenticated));
+        if(active)setLocalSignedIn(Boolean(data.authenticated));
       } catch {}
     };
-    void sync();
     window.addEventListener(AUTH_CHANGED_EVENT,sync);
     return ()=>{active=false;window.removeEventListener(AUTH_CHANGED_EVENT,sync);};
-  },[]);
+  },[ctx]);
 
   return <Link
     href={href}

@@ -2,7 +2,7 @@
 import {useState} from 'react';
 import Link from 'next/link';
 import {Calculator,Percent,Plus,Save,Sparkles,Tag,Trash2} from 'lucide-react';
-import {asDate,indiaDate,inr,iso,standardAddons,storageTypes,typeLabel,type Layout} from '@/lib/space-shared';
+import {asDate,indiaDate,inr,iso,standardAddons,storageTypes,typeLabel,type Layout} from '@/lib/space-utils';
 import type {adminWarehousePricing} from '@/lib/warehouse-spaces';
 import {post,Status,useJob} from './interactive';
 import {FieldHint,InfoTip} from './dashboard-clarity';

@@ -1,7 +1,7 @@
 'use client';
 
 import {useId,useMemo,useState} from 'react';
-import {motion} from 'framer-motion';
+import {m} from 'framer-motion';
 import Link from 'next/link';
 import {
   ArrowRight,
@@ -70,7 +70,7 @@ export function FulfillmentConfigurator({config}:{config?:FulfillmentBundleOverr
           const isSelected=selected.includes(mod.id);
           const Icon=MODULE_ICONS[mod.id]??Box;
           return <AnimatedCard key={mod.id} as="div" disableParallax className="sf-module-card-slot" interactive={false}>
-            <motion.button
+            <m.button
               type="button"
               aria-pressed={isSelected}
               whileTap={reduce?undefined:{scale:0.99}}
@@ -86,7 +86,7 @@ export function FulfillmentConfigurator({config}:{config?:FulfillmentBundleOverr
               </div>
               <h3>{mod.title}</h3>
               <p>{mod.description}</p>
-            </motion.button>
+            </m.button>
           </AnimatedCard>;
         })}
       </AnimatedCardGrid>

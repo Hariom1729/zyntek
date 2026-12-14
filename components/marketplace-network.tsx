@@ -1,7 +1,7 @@
 'use client';
 import {useMemo,useState} from 'react';
 import Link from 'next/link';
-import {motion} from 'framer-motion';
+import {m} from 'framer-motion';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -84,7 +84,7 @@ export function MarketplaceNetworkGrid({compact=false,catalog}:{compact?:boolean
           className={'mkt-seg-tab'+(active?' is-active':'')}
           onClick={()=>setSegment(tab.id)}
         >
-          {active&&!reduce&&<motion.span layoutId="mkt-network-tab-pill" className="mkt-seg-pill" transition={{type:'spring',stiffness:460,damping:34}}/>}
+          {active&&!reduce&&<m.span layoutId="mkt-network-tab-pill" className="mkt-seg-pill" transition={{type:'spring',stiffness:460,damping:34}}/>}
           <span className="mkt-seg-label"><Icon size={15} aria-hidden="true"/> {tab.label} <em className="tabular-nums">{count}</em></span>
         </button>;
       })}

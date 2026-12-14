@@ -6,7 +6,7 @@ import {
   formatSpaceDimensions,
   squareFeet,
   type Position,
-} from '@/lib/space-shared';
+} from '@/lib/space-utils';
 import {useSpaceUnit} from './unit-context';
 
 export function FacilityCapacityUnitBadge({

@@ -1,5 +1,6 @@
 import {db,get,save,transaction,type RecordData,type Store} from './db';
 import {writeAuditLog} from './normalized-commerce';
+import {cachedSiteConfig} from './public-cache';
 import {revalidateStorefront} from './revalidate';
 import {settings as seedWebsiteSettings} from './seed-data';
 import {
@@ -18,6 +19,7 @@ const auditRef=()=>'ZA-'+randomUUID().replaceAll('-','').slice(0,16).toUpperCase
  * safely merging overlapping fields from Entry('settings','website') and DEFAULT_SITE_CONFIG.
  */
 export async function getSiteConfig(client:Store=db):Promise<SiteConfig> {
+  if(client===db) return cachedSiteConfig();
   const rows=await client.entry.findMany({
     where:{kind:'settings',key:{in:['site_config','website']}},
   });

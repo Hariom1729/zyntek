@@ -1,7 +1,7 @@
 import type {Metadata} from 'next';
 import {notFound,permanentRedirect} from 'next/navigation';
 import {Problem} from '@/lib/auth';
-import {get} from '@/lib/db';
+import {cachedEntryGet} from '@/lib/public-cache';
 import {PublicFrame} from '@/components/public';
 import {WarehousePublic} from '@/components/warehouse-public-pages';
 import {buildBreadcrumbNode,buildWarehouseJsonLd} from '@/lib/seo-helpers';
@@ -26,7 +26,7 @@ export default async function WarehouseDetailPage({params,searchParams}:Props) {
   const pathname=`/warehouses/${id}`;
   const [{site,current,assistant,seo},facility]=await Promise.all([
     getRouteShellData(pathname),
-    get('warehouse',id),
+    cachedEntryGet('warehouse',id),
   ]);
   if(seo?.redirect&&seo.redirect!==pathname&&/^\/(?!\/)[^\\\s]+$/.test(seo.redirect))permanentRedirect(seo.redirect);
 

@@ -2,7 +2,8 @@ import type {Metadata} from 'next';
 import Link from 'next/link';
 import {notFound,permanentRedirect} from 'next/navigation';
 import {ArrowRight} from 'lucide-react';
-import {active,get,list,type Row} from '@/lib/db';
+import {active,type Row} from '@/lib/db';
+import {cachedEntryGet,cachedEntryList} from '@/lib/public-cache';
 import {amountINR} from '@/lib/commerce';
 import {cataloguePhotos,decorateCatalogue,dedupeServiceVisuals} from '@/lib/catalogue-media';
 import {visuals} from '@/lib/visuals';
@@ -27,10 +28,10 @@ export default async function ServiceDetailPage({params}:Props) {
   const pathname=`/services/${slug}`;
   const [{site,current,assistant,assets,seo},item,svcRows,stories,questions]=await Promise.all([
     getRouteShellData(pathname),
-    get('service',slug),
-    list('service'),
-    list('testimonial'),
-    list('faq'),
+    cachedEntryGet('service',slug),
+    cachedEntryList('service'),
+    cachedEntryList('testimonial'),
+    cachedEntryList('faq'),
   ]);
   if(seo?.redirect&&seo.redirect!==pathname&&/^\/(?!\/)[^\\\s]+$/.test(seo.redirect))permanentRedirect(seo.redirect);
   if(!item||!active(item))notFound();

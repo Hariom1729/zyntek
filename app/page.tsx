@@ -1,11 +1,10 @@
 import type {Metadata} from 'next';
 import {permanentRedirect} from 'next/navigation';
-import {list,type Row} from '@/lib/db';
-import {mappedFacilities} from '@/lib/warehouse-spaces';
+import type {Row} from '@/lib/db';
+import {cachedCmsModules,cachedEntryList,cachedMappedFacilities} from '@/lib/public-cache';
 import {resolvedVisual} from '@/lib/media';
 import {decorateCatalogue,dedupeServiceVisuals} from '@/lib/catalogue-media';
 import {visuals} from '@/lib/visuals';
-import {getCmsModules} from '@/lib/cms-modules';
 import {Home,PublicFrame,cleanRows} from '@/components/public';
 import {buildCompanySchema,buildRouteMetadata,getRouteShellData,JsonLdScript} from '@/lib/page-loaders';
 
@@ -18,13 +17,13 @@ export async function generateMetadata():Promise<Metadata> {
 export default async function HomePage() {
   const [{site,current,assistant,assets,seo},cmsModules,svcRows,prdRows,faqRows,stories,warehouseRows,mapped]=await Promise.all([
     getRouteShellData('/'),
-    getCmsModules(['marketplace_catalog','home_media_walkthrough','tech_stack_leadership','network_cases_workflow']),
-    list('service'),
-    list('product'),
-    list('faq'),
-    list('testimonial'),
-    list('warehouse'),
-    mappedFacilities(),
+    cachedCmsModules(['marketplace_catalog','home_media_walkthrough','tech_stack_leadership','network_cases_workflow']),
+    cachedEntryList('service'),
+    cachedEntryList('product'),
+    cachedEntryList('faq'),
+    cachedEntryList('testimonial'),
+    cachedEntryList('warehouse'),
+    cachedMappedFacilities(),
   ]);
   if(seo?.redirect&&seo.redirect!=='/'&&/^\/(?!\/)[^\\\s]+$/.test(seo.redirect))permanentRedirect(seo.redirect);
 
@@ -48,7 +47,7 @@ export default async function HomePage() {
 
   const decorate=(row:Row)=>decorateCatalogue(row,assets);
   const svc=cleanRows(svcRows).map(decorate);
-  const prd=cleanRows(prdRows).map(decorate);
+  const featuredProducts=cleanRows(prdRows).filter(row=>row.featured).slice(0,8).map(decorate);
   const faq=cleanRows(faqRows);
   const facilities=cleanRows(warehouseRows).filter(w=>w.open&&w.address?.trim());
 
@@ -62,8 +61,6 @@ export default async function HomePage() {
     (site.visuals.warehouseBooking??site.visuals.fulfillment??visuals.fulfillment).src,
   ];
   const featuredList=dedupeServiceVisuals(svc.filter(row=>row.featured).slice(0,12),assets,featuredGroupSrcs);
-  const featuredByKey=new Map(featuredList.map(row=>[row.key,row]));
-  const homeServices=svc.map(row=>featuredByKey.get(row.key)??row);
   const mappedSet=new Set(mapped.map(m=>m.key));
   const facilityList=facilities.map(w=>({...w,mapped:mappedSet.has(w.key)}));
 
@@ -71,8 +68,8 @@ export default async function HomePage() {
     <JsonLdScript items={buildCompanySchema(site)}/>
     <Home
       site={site}
-      services={homeServices}
-      products={prd}
+      services={featuredList}
+      products={featuredProducts}
       faqs={faq}
       testimonials={cleanRows(stories).map(row=>({...row,visual:resolvedVisual(assets,row.imageMedia)}))}
       warehouses={facilityList}

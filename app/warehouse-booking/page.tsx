@@ -2,9 +2,8 @@ import type {Metadata} from 'next';
 import Link from 'next/link';
 import {permanentRedirect,redirect} from 'next/navigation';
 import {ArrowRight} from 'lucide-react';
-import {list} from '@/lib/db';
 import {dayInIndia,paymentMode} from '@/lib/commerce';
-import {mappedFacilities} from '@/lib/warehouse-spaces';
+import {cachedEntryList,cachedMappedFacilities} from '@/lib/public-cache';
 import {visuals} from '@/lib/visuals';
 import {ImageGallery} from '@/components/cinematic';
 import {BookingForm,ContactForm} from '@/components/interactive';
@@ -24,7 +23,7 @@ export default async function WarehouseBookingPage({searchParams}:{searchParams:
   const query=Object.fromEntries(Object.entries(rawQuery).map(([k,v])=>[k,Array.isArray(v)?v[0]:v]));
   const [{site,current,assistant,assets,seo},mapped]=await Promise.all([
     getRouteShellData('/warehouse-booking'),
-    mappedFacilities(),
+    cachedMappedFacilities(),
   ]);
   if(seo?.redirect&&seo.redirect!=='/warehouse-booking'&&/^\/(?!\/)[^\\\s]+$/.test(seo.redirect))permanentRedirect(seo.redirect);
 
@@ -35,11 +34,11 @@ export default async function WarehouseBookingPage({searchParams}:{searchParams:
     }
     return <PublicFrame site={site} signedIn={!!current} userRole={current?.role} assistant={assistant} checkoutPage>
       <JsonLdScript items={[...buildCompanySchema(site),buildBreadcrumbNode([{name:'Home',path:'/'},{name:'Warehouse Slot Booking',path:'/warehouse-booking'}])]}/>
-      {await WarehousePublic({path:['warehouse-booking'],query,current})}
+      {await WarehousePublic({path:['warehouse-booking'],query,current,preloadedMapped:mapped})}
     </PublicFrame>;
   }
 
-  const [allWarehouses,slots]=await Promise.all([list('warehouse'),list('slot')]);
+  const [allWarehouses,slots]=await Promise.all([cachedEntryList('warehouse'),cachedEntryList('slot')]);
   const openFacilities=cleanRows(allWarehouses).filter(w=>w.open&&w.address?.trim());
   const mappedSet=new Set(mapped.map(row=>row.key));
   const facilities=openFacilities.filter(row=>!mappedSet.has(row.key));

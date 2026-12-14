@@ -1,7 +1,7 @@
 'use client';
 
 import {useId,useState} from 'react';
-import {AnimatePresence,motion} from 'framer-motion';
+import {AnimatePresence,m} from 'framer-motion';
 import {AlertCircle,Building2,CheckCircle2,ShieldCheck,TrendingUp} from 'lucide-react';
 import {WORKFLOW_COMPARISON_ROWS,type WorkflowComparisonRow} from '@/lib/storefront-tools';
 import {AnimatedCard,AnimatedCardGrid} from './animated-card';
@@ -31,7 +31,7 @@ export function WorkflowComparison({rows}:{rows?:readonly WorkflowComparisonRow[
           onClick={()=>setMode('self')}
         >
           {mode==='self'&&!reduce&&(
-            <motion.span layoutId="workflow-mode-pill" className="sf-wc-pill" transition={{type:'spring',stiffness:420,damping:32}}/>
+            <m.span layoutId="workflow-mode-pill" className="sf-wc-pill" transition={{type:'spring',stiffness:420,damping:32}}/>
           )}
           <span className="sf-wc-tab-label"><Building2 size={14} aria-hidden="true"/> Managing Stock Yourself</span>
         </button>
@@ -44,7 +44,7 @@ export function WorkflowComparison({rows}:{rows?:readonly WorkflowComparisonRow[
           onClick={()=>setMode('zyntek')}
         >
           {mode==='zyntek'&&!reduce&&(
-            <motion.span layoutId="workflow-mode-pill" className="sf-wc-pill" transition={{type:'spring',stiffness:420,damping:32}}/>
+            <m.span layoutId="workflow-mode-pill" className="sf-wc-pill" transition={{type:'spring',stiffness:420,damping:32}}/>
           )}
           <span className="sf-wc-tab-label"><ShieldCheck size={14} aria-hidden="true"/> Running on ZYNTEK</span>
         </button>
@@ -64,7 +64,7 @@ export function WorkflowComparison({rows}:{rows?:readonly WorkflowComparisonRow[
           </div>
 
           <AnimatePresence mode="wait">
-            <motion.div
+            <m.div
               key={mode+':'+row.dimension}
               initial={reduce?false:{opacity:0,y:4}}
               animate={{opacity:1,y:0}}
@@ -74,7 +74,7 @@ export function WorkflowComparison({rows}:{rows?:readonly WorkflowComparisonRow[
             >
               <h3>{isZyntek?row.zyntekLabel:row.selfLabel}</h3>
               <p>{isZyntek?row.zyntekDetail:row.selfDetail}</p>
-            </motion.div>
+            </m.div>
           </AnimatePresence>
 
           <div className="sf-wc-contrast-note">

@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useState,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
-import {AnimatePresence,motion,useReducedMotion,type PanInfo} from 'framer-motion';
+import {AnimatePresence,m,useReducedMotion,type PanInfo} from 'framer-motion';
 import {X} from 'lucide-react';
 
 export function MobileSheet({
@@ -36,13 +36,13 @@ export function MobileSheet({
   if(!mounted)return null;
 
   return createPortal(<AnimatePresence>
-    {open&&<motion.div className="mobile-sheet-backdrop"
+    {open&&<m.div className="mobile-sheet-backdrop"
       initial={reduce?false:{opacity:0}}
       animate={{opacity:1}}
       exit={{opacity:0}}
       transition={{duration:reduce?0:.18}}
       onClick={event=>{if(event.target===event.currentTarget)onClose();}}>
-      <motion.section className="mobile-sheet-panel" role="dialog" aria-modal="true" aria-label={title}
+      <m.section className="mobile-sheet-panel" role="dialog" aria-modal="true" aria-label={title}
         drag={reduce?false:'y'}
         dragConstraints={{top:0}}
         dragElastic={{top:0,bottom:0.35}}
@@ -57,7 +57,7 @@ export function MobileSheet({
           <button type="button" className="icon-btn" aria-label={'Close '+title} onClick={onClose}><X size={18}/></button>
         </div>
         <div className="mobile-sheet-body">{children}</div>
-      </motion.section>
-    </motion.div>}
+      </m.section>
+    </m.div>}
   </AnimatePresence>,document.body);
 }

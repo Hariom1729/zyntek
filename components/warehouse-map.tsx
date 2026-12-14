@@ -1,10 +1,10 @@
 'use client';
 import dynamic from 'next/dynamic';
 import {useEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
-import {AnimatePresence,motion} from 'framer-motion';
+import {AnimatePresence,m} from 'framer-motion';
 import {useSafeReducedMotion} from './motion-primitives';
 import {ArrowRight,Box,Check,ChevronUp,Circle,Clock3,Grid3X3,LocateFixed,Lock,MapPin,Minus,Plus,Search,ShieldAlert,Warehouse,X} from 'lucide-react';
-import {asDate,cubicFeet,formatRatePerSpaceUnit,formatSpaceArea,formatSpaceDimensions,indiaDate,inr,iso,recommendContiguousSlots,resolveUnitHierarchy,squareFeet,statusLabel,storageTypes,typeLabel,type Layout,type Position,type PositionInventory,type Selection,type SpaceSnapshot,type StorageRequirements,type UnitState,type VolumetricResult} from '@/lib/space-shared';
+import {asDate,cubicFeet,formatRatePerSpaceUnit,formatSpaceArea,formatSpaceDimensions,indiaDate,inr,iso,recommendContiguousSlots,resolveUnitHierarchy,squareFeet,statusLabel,storageTypes,typeLabel,type Layout,type Position,type PositionInventory,type Selection,type SpaceSnapshot,type StorageRequirements,type UnitState,type VolumetricResult} from '@/lib/space-utils';
 import {SpaceUnitSwitcher,useSpaceUnit} from './unit-context';
 import {canInitializeWarehouseWebGL,canLoadWarehouseScene} from '@/lib/warehouse-hero-policy';
 import {post} from './interactive';
@@ -547,11 +547,11 @@ export function SpaceMapPicker({warehouse,title,layout,version,assets,initial,si
         <div className="space-map-stage-bar">
           <div className="view-mode-switch" role="group" aria-label="Warehouse view mode">
             <button type="button" aria-pressed={viewMode==='3d'} onClick={()=>setViewMode('3d')}>
-              {viewMode==='3d'&&<motion.span layoutId="map-view-pill" className="glide-pill" transition={{type:'spring',stiffness:420,damping:32}}/>}
+              {viewMode==='3d'&&<m.span layoutId="map-view-pill" className="glide-pill" transition={{type:'spring',stiffness:420,damping:32}}/>}
               <span className="glide-label"><Box size={15} aria-hidden="true"/> 3D Warehouse View</span>
             </button>
             <button type="button" aria-pressed={viewMode==='2d'} onClick={()=>setViewMode('2d')}>
-              {viewMode==='2d'&&<motion.span layoutId="map-view-pill" className="glide-pill" transition={{type:'spring',stiffness:420,damping:32}}/>}
+              {viewMode==='2d'&&<m.span layoutId="map-view-pill" className="glide-pill" transition={{type:'spring',stiffness:420,damping:32}}/>}
               <span className="glide-label"><Grid3X3 size={15} aria-hidden="true"/> 2D Floor Map</span>
             </button>
           </div>
@@ -598,7 +598,7 @@ export function SpaceMapPicker({warehouse,title,layout,version,assets,initial,si
     </div>
 
     <AnimatePresence>
-      {!preview&&selected.length>0&&<motion.aside className="selection-dock" aria-label="Active warehouse slot selection"
+      {!preview&&selected.length>0&&<m.aside className="selection-dock" aria-label="Active warehouse slot selection"
         initial={reduce?false:{opacity:0,y:24}}
         animate={{opacity:1,y:0}}
         exit={reduce?{opacity:0}:{opacity:0,y:24}}
@@ -622,7 +622,7 @@ export function SpaceMapPicker({warehouse,title,layout,version,assets,initial,si
             <span className="muted" style={{fontSize:'.76rem'}}>{busy?'Locking hold…':'Ready'}</span>):
             <a className="button small" href={'/login?next='+encodeURIComponent(resume)}>Sign in to hold <ArrowRight size={14}/></a>}
         </div>
-      </motion.aside>}
+      </m.aside>}
     </AnimatePresence>
 
     <MobileSheet open={expanded} onClose={()=>setExpanded(false)} title="Selected warehouse positions">

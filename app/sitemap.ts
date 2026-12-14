@@ -1,6 +1,6 @@
 import type {MetadataRoute} from 'next';
-import {active,list} from '@/lib/db';
-import {mappedFacilities} from '@/lib/warehouse-spaces';
+import {active} from '@/lib/db';
+import {cachedEntryList,cachedMappedFacilities} from '@/lib/public-cache';
 import {PUBLIC_STATIC_SITEMAP_PATHS,resolveAbsoluteUrl} from '@/lib/seo-helpers';
 
 export const dynamic='force-dynamic';
@@ -10,11 +10,11 @@ export default async function sitemap():Promise<MetadataRoute.Sitemap> {
   let blocked=new Set<string>();
   try {
     const [services,products,posts,seo,facilities]=await Promise.all([
-      list('service'),
-      list('product'),
-      list('blog'),
-      list('seo'),
-      mappedFacilities(),
+      cachedEntryList('service'),
+      cachedEntryList('product'),
+      cachedEntryList('blog'),
+      cachedEntryList('seo'),
+      cachedMappedFacilities(),
     ]);
     blocked=new Set(seo.filter(row=>row.noindex||row.redirect).map(row=>row.key));
     dynamicPaths=[

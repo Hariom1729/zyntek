@@ -12,7 +12,7 @@ import {
 } from 'react';
 import {useSafeReducedMotion} from './motion-primitives';
 import {
-  motion,
+  m,
   useScroll,
   useTransform,
 } from 'framer-motion';
@@ -165,11 +165,11 @@ export function AnimatedCard({
   }
 
   const MotionTag=
-    as==='li'?motion.li
-    :as==='div'?motion.div
-    :as==='section'?motion.section
-    :as==='aside'?motion.aside
-    :motion.article;
+    as==='li'?m.li
+    :as==='div'?m.div
+    :as==='section'?m.section
+    :as==='aside'?m.aside
+    :m.article;
 
   const hiddenState=isPortal?{opacity:0,y:16,scale:0.99}:{opacity:0,y:20,scale:0.985};
   const visibleState={opacity:1,y:0,scale:1};
@@ -209,7 +209,7 @@ export function AnimatedCardBadge({
   if(reduce) {
     return <span className={merged} {...rest}>{children}</span>;
   }
-  return <motion.span
+  return <m.span
     className={merged}
     initial={{opacity:0,scale:0.88}}
     whileInView={{opacity:1,scale:1}}
@@ -218,7 +218,7 @@ export function AnimatedCardBadge({
     {...(rest as Record<string,unknown>)}
   >
     {children}
-  </motion.span>;
+  </m.span>;
 }
 
 /**
@@ -263,14 +263,14 @@ export function ParallaxCardImage({
     style={{aspectRatio,...style}}
     {...rest}
   >
-    <motion.div
+    <m.div
       className="parallax-card-track"
       style={activeParallax?{y,scale:1.12}:undefined}
     >
       <div className="parallax-card-zoom">
         {children}
       </div>
-    </motion.div>
+    </m.div>
     {overlay}
   </div>;
 }

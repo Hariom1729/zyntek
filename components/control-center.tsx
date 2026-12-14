@@ -1,7 +1,7 @@
 'use client';
 
 import {useMemo,useState} from 'react';
-import {motion} from 'framer-motion';
+import {m} from 'framer-motion';
 import {Globe,History,Layers3,LayoutGrid,Package,Percent,SlidersHorizontal,Wallet,Warehouse} from 'lucide-react';
 import type {ControlCenterData} from '@/lib/control-center';
 import type {SiteConfig} from '@/lib/site-config-shared';
@@ -86,7 +86,7 @@ export function ControlCenter({initial,initialTab}:{initial:ControlCenterData;in
         const Icon=item.icon;
         const active=tab===item.id;
         return <button key={item.id} type="button" role="tab" aria-selected={active} className="glide-tab" onClick={()=>selectTab(item.id)}>
-          {active&&<motion.span layoutId="cc-tab-pill" className="glide-pill" transition={{type:'spring',stiffness:420,damping:32}}/>}
+          {active&&<m.span layoutId="cc-tab-pill" className="glide-pill" transition={{type:'spring',stiffness:420,damping:32}}/>}
           <span className="glide-label"><Icon size={15} aria-hidden="true"/> {item.label}</span>
         </button>;
       })}

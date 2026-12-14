@@ -2,7 +2,7 @@
 import {useEffect,useState} from 'react';
 import {useRouter} from 'next/navigation';
 import {Box,Calculator,ChevronDown,ChevronUp,Layers,Sparkles} from 'lucide-react';
-import {CARTON_PRESETS,calculateVolumetricSpace,type VolumetricInput,type VolumetricResult} from '@/lib/space-shared';
+import {CARTON_PRESETS,calculateVolumetricSpace,type VolumetricInput,type VolumetricResult} from '@/lib/space-utils';
 import {MobileSheet} from './mobile-sheet';
 
 export function SpaceCalculator({

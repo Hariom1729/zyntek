@@ -1,12 +1,11 @@
 import type {Metadata} from 'next';
-import {createElement} from 'react';
-import {active,get,list,sorted,type Row} from './db';
+import {cache,createElement} from 'react';
+import {active,sorted,type Row} from './db';
 import {user} from './auth';
 import {groups,settings} from './seed-data';
-import {getSiteConfig} from './site-config';
-import {getCmsModule} from './cms-modules';
+import {cachedCmsModule,cachedEntryGet,cachedEntryList,cachedPublicMediaMap,cachedSiteConfig} from './public-cache';
 import {currentRate} from './commerce';
-import {publicMedia,resolvedVisual} from './media';
+import {resolvedVisual} from './media';
 import {SITE_SLOT_DEFAULT_MEDIA_KEYS} from './media-manifest';
 import {cataloguePhotos,decorateCatalogue} from './catalogue-media';
 import {siteImageSlots,visuals} from './visuals';
@@ -50,10 +49,10 @@ export const routeTitles:Record<string,string>={
 
 const entryKindBySection:Record<string,string>={products:'product',services:'service',blog:'blog'};
 
-export const getWebsiteSettings=async():Promise<Row>=>
-  (await get('settings','website'))??({...settings,kind:'settings',key:'website',ownerId:null,updatedAt:'',createdAt:''});
+export const getWebsiteSettings=cache(async():Promise<Row>=>
+  (await cachedEntryGet('settings','website'))??({...settings,kind:'settings',key:'website',ownerId:null,updatedAt:'',createdAt:''}));
 
-export function attachSiteVisuals(site:Row,assets:Awaited<ReturnType<typeof publicMedia>>,assistant:Row|null) {
+export function attachSiteVisuals(site:Row,assets:Map<string,import('./visuals').Visual>,assistant:Row|null) {
   if(assistant)assistant.visual=resolvedVisual(assets,assistant.avatarMedia);
   site.visuals=Object.fromEntries(siteImageSlots.map(([field])=>{
     const name=field.replace(/Media$/,'');
@@ -88,31 +87,33 @@ export function mergeDynamicCategories(categoryRows:Row[]) {
 }
 
 /** Single-roundtrip parallel loader for shared public & auth route data. */
-export async function getRouteShellData(pathname?:string) {
-  const [site,siteConfig,navigationI18n,categoryRows,current,assistant,assets,seo]=await Promise.all([
+export const getRouteShellData=cache(async(pathname?:string)=>{
+  const [rawSite,siteConfig,navigationI18n,categoryRows,current,rawAssistant,assets,seo]=await Promise.all([
     getWebsiteSettings(),
-    getSiteConfig(),
-    getCmsModule('navigation_i18n'),
-    list('category'),
+    cachedSiteConfig(),
+    cachedCmsModule('navigation_i18n'),
+    cachedEntryList('category'),
     user(),
-    get('chatbot','settings'),
-    publicMedia(),
-    pathname?get('seo',pathname):Promise.resolve(null),
+    cachedEntryGet('chatbot','settings'),
+    cachedPublicMediaMap(),
+    pathname?cachedEntryGet('seo',pathname):Promise.resolve(null),
   ]);
+  const site:Row={...rawSite};
+  const assistant:Row|null=rawAssistant?{...rawAssistant}:null;
   const categories=mergeDynamicCategories(categoryRows);
   site.siteConfig=siteConfig;
   site.navigationI18n=navigationI18n;
   site.categories=categories;
   attachSiteVisuals(site,assets,assistant);
   return {site,siteConfig,navigationI18n,categories,current,assistant,assets,seo};
-}
+});
 
 export async function getCrossSellProducts(
-  assets:Awaited<ReturnType<typeof publicMedia>>,
+  assets:Map<string,import('./visuals').Visual>,
   excludeSlug?:string,
   preloadedProducts?:Row[],
 ):Promise<CrossSellProduct[]> {
-  const items=preloadedProducts??(await list('product')).filter(active).map(row=>decorateCatalogue(row,assets));
+  const items=preloadedProducts??(await cachedEntryList('product')).filter(active).map(row=>decorateCatalogue(row,assets));
   return items.filter(p=>p.key!==excludeSlug).slice(0,4).map(p=>({
     key:p.key,
     title:p.title,
@@ -151,12 +152,12 @@ export async function buildRouteMetadata(
   const pathname=path.length?'/'+path.join('/'):'/';
   const [site,seo,detail,assets]=await Promise.all([
     getWebsiteSettings(),
-    get('seo',pathname),
-    slug&&entryKindBySection[section]?get(entryKindBySection[section],slug):null,
-    publicMedia(),
+    cachedEntryGet('seo',pathname),
+    slug&&entryKindBySection[section]?cachedEntryGet(entryKindBySection[section],slug):null,
+    cachedPublicMediaMap(),
   ]);
   const group=groups.find(g=>g.key===section);
-  const warehouseDetail=section==='warehouses'&&slug?await get('warehouse',slug):null;
+  const warehouseDetail=section==='warehouses'&&slug?await cachedEntryGet('warehouse',slug):null;
   const resolvedTitle=overrides?.title||seo?.seoTitle||detail?.seoTitle||detail?.title||warehouseDetail?.title||group?.title||routeTitles[section]||(section?'Account':site.brand);
   const isHome=!section&&!seo?.seoTitle&&!overrides?.title;
   const fullTitle=isHome?(site.brand||'ZYNTEK'):`${resolvedTitle} | ${site.brand||'ZYNTEK'}`;

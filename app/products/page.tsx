@@ -1,6 +1,7 @@
 import type {Metadata} from 'next';
 import {permanentRedirect} from 'next/navigation';
-import {active,list} from '@/lib/db';
+import {active,db} from '@/lib/db';
+import {cachedEntryList} from '@/lib/public-cache';
 import {decorateCatalogue} from '@/lib/catalogue-media';
 import {ProductIndex,PublicFrame} from '@/components/public';
 import {buildBreadcrumbNode} from '@/lib/seo-helpers';
@@ -15,18 +16,22 @@ export async function generateMetadata():Promise<Metadata> {
 export default async function ProductsPage({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}) {
   const rawQuery=await searchParams;
   const query=Object.fromEntries(Object.entries(rawQuery).map(([k,v])=>[k,Array.isArray(v)?v[0]:v]));
-  const [{site,current,assistant,assets,seo},prdRows,purchases]=await Promise.all([
+  const [{site,current,assistant,assets,seo},prdRows,popularityRows]=await Promise.all([
     getRouteShellData('/products'),
-    list('product'),
-    query.sort==='popularity'?list('order'):Promise.resolve([]),
+    cachedEntryList('product'),
+    query.sort==='popularity'
+      ?db.orderItem.groupBy({
+        by:['productSlug'],
+        where:{order:{status:{in:['PAID','PACKED','SHIPPED','DELIVERED']}}},
+        _sum:{quantity:true},
+      })
+      :Promise.resolve([]),
   ]);
   if(seo?.redirect&&seo.redirect!=='/products'&&/^\/(?!\/)[^\\\s]+$/.test(seo.redirect))permanentRedirect(seo.redirect);
 
   const rows=prdRows.filter(active).map(row=>decorateCatalogue(row,assets));
   if(query.sort==='popularity') {
-    const validOrders=purchases.filter(order=>['paid','packed','shipped','completed'].includes(order.status));
-    const quantities=new Map<string,number>();
-    for(const order of validOrders)for(const line of order.items??[])if(!line.service)quantities.set(line.product,(quantities.get(line.product)??0)+line.quantity);
+    const quantities=new Map<string,number>(popularityRows.map(r=>[r.productSlug,Number(r._sum?.quantity??0)]));
     for(const row of rows)row.popularity=quantities.get(row.key)??0;
   }
 

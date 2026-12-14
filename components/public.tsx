@@ -22,10 +22,10 @@ import {ArrowUpRight,ArrowRight,Warehouse,Store,TrendingUp,ChevronDown,MapPin,La
 import {active,sorted,type Row} from '@/lib/db';
 import {groups} from '@/lib/seed-data';
 import {currentRate,amountINR} from '@/lib/commerce';
-import {indiaDate} from '@/lib/space-shared';
+import {indiaDate} from '@/lib/space-utils';
 import {portalHeaderInfo} from '@/lib/portal-shared';
 import {BrandLink,CartAdd,ContactForm,Consent,MobileNav,NavLink,StickyHeader,StorageJump} from './interactive';
-import {ExploreAuthLink,HeaderAuthControls} from './header-auth';
+import {AuthSnapshotProvider,ExploreAuthLink,HeaderAuthControls,type AuthUserSnapshot} from './header-auth';
 import {ServicesCarousel} from './services-carousel';
 import {SiteScroll} from './site-scroll';
 import {ThemeToggle} from './theme-toggle';
@@ -44,20 +44,21 @@ import {
 import type {CrossSellProduct} from './pallet-previewer';
 import {BillingCycleShowcase} from './billing-toggle';
 import {HomepageSlideshow} from './homepage-slideshow';
+import {ProductCardMediaLink} from './hover-secondary-image';
 import {HERO_3D_SLIDES,OPERATIONS_SLIDES,homepageHeroSlides} from '@/lib/hero-media';
 import {ProductQuickViewHost,ProductQuickViewTrigger} from './quick-view-drawer';
 import {CompareToggleButton,CompareTrayHost} from './compare-tray';
 import {WhatsAppButton} from './whatsapp-button';
 import {MarketplaceNetworkGrid,QuickCommerceHomeStrip} from './marketplace-network';
 import type {SiteConfig} from '@/lib/site-config-shared';
-import {
-  DEFAULT_NAVIGATION_I18N,
-  type HomeMediaWalkthroughConfig,
-  type MarketplaceCatalogConfig,
-  type NavigationI18nConfig,
-  type NetworkCasesWorkflowConfig,
-  type ReadinessGraderConfig,
-  type TechStackLeadershipConfig,
+import {DEFAULT_NAVIGATION_I18N} from '@/lib/navigation-defaults';
+import type {
+  HomeMediaWalkthroughConfig,
+  MarketplaceCatalogConfig,
+  NavigationI18nConfig,
+  NetworkCasesWorkflowConfig,
+  ReadinessGraderConfig,
+  TechStackLeadershipConfig,
 } from '@/lib/cms-modules-shared';
 import {FreeAuditSection} from './free-audit-widget';
 import {
@@ -73,7 +74,7 @@ import type {TranslationKey} from '@/lib/storefront-i18n';
 export function Brand({site}:{site:Row}) {
   return <BrandLink label={site.brand+' home'}>{site.logo?<img src={site.logo} alt="" width="38" height="38"/>:<span className="brand-mark"><Layers3 size={20} strokeWidth={2.5}/></span>}<strong>{site.brand}<i>.</i></strong></BrandLink>;
 }
-export function Header({site,signedIn,userRole}:{site:Row;signedIn:boolean;userRole?:string}) {
+export function Header({site,signedIn,userRole,initialUser}:{site:Row;signedIn:boolean;userRole?:string;initialUser?:AuthUserSnapshot|null}) {
   const navConfig=(site.navigationI18n as NavigationI18nConfig|undefined)??DEFAULT_NAVIGATION_I18N;
   const activeNav=navConfig.headerNav.filter(item=>item.enabled!==false);
   const firstNav=activeNav[0]??DEFAULT_NAVIGATION_I18N.headerNav[0];
@@ -105,7 +106,7 @@ export function Header({site,signedIn,userRole}:{site:Row;signedIn:boolean;userR
     <NavLink href={firstNav.href}><NavLabel itemKey={firstNav.key} label={firstNav.label}/></NavLink><div className="services-menu"><NavLink href="/services"><T k="nav.services"/> <ChevronDown size={13}/></NavLink><div className="menu-panel">{navGroups.map(g=><Link key={g.key} href={'/'+g.key}><strong>{g.title}</strong><span>{g.description}</span></Link>)}{dropdownExtras.filter(ex=>!navGroups.some(g=>'/'+g.key===ex.href)).map(ex=><Link key={ex.href+ex.title} href={ex.href}><strong>{ex.title}</strong><span>{ex.description}</span></Link>)}<Link href="/services">Browse all services <ArrowRight size={15}/></Link></div></div>
     {restNav.map(item=><NavLink key={item.href+item.label} href={item.href}><NavLabel itemKey={item.key} label={item.label}/></NavLink>)}</nav>
     <div className="header-actions"><CommandPalette userRole={userRole}/><CartPreviewTrigger/><ThemeToggle className="desktop-theme-toggle"/><LocaleToggle variant="compact"/>
-      <HeaderAuthControls initialSignedIn={signedIn} initialRole={userRole}/>
+      <HeaderAuthControls initialSignedIn={signedIn} initialRole={userRole} initialUser={initialUser}/>
       <MagneticButton><Link className="button small header-cta" href="/warehouse-booking"><T k="nav.bookSlot"/></Link></MagneticButton>
       <MobileNav signedIn={signedIn} items={[...drawer,...(waHref?[['Chat on WhatsApp',waHref]]:[]),...(portal?[[`${portal.label} (${portal.badge})`,portal.href]]:[]),['Book a Slot','/warehouse-booking']]}/></div>
   </div></StickyHeader></>;
@@ -139,14 +140,14 @@ export function Footer({site}:{site:Row}) {
     </div>
   </footer>;
 }
-export function PublicFrame({site,signedIn,userRole,assistant,children,checkoutPage,blockEnquiry}:{site:Row;signedIn:boolean;userRole?:string;assistant:Row|null;children:React.ReactNode;checkoutPage?:boolean;blockEnquiry?:boolean}) {
+export function PublicFrame({site,signedIn,userRole,initialUser,assistant,children,checkoutPage,blockEnquiry}:{site:Row;signedIn:boolean;userRole?:string;initialUser?:AuthUserSnapshot|null;assistant:Row|null;children:React.ReactNode;checkoutPage?:boolean;blockEnquiry?:boolean}) {
   const navConfig=site.navigationI18n as NavigationI18nConfig|undefined;
-  return <LocaleOverridesProvider overrides={navConfig?.i18nOverrides}><InteractiveSheenController/><Header site={site} signedIn={signedIn} userRole={userRole}/><main id="main"><PageTransition>{children}</PageTransition></main><Footer site={site}/>
+  return <AuthSnapshotProvider initialSignedIn={signedIn} initialRole={userRole} initialUser={initialUser??null}><LocaleOverridesProvider overrides={navConfig?.i18nOverrides}><InteractiveSheenController/><Header site={site} signedIn={signedIn} userRole={userRole} initialUser={initialUser}/><main id="main"><PageTransition>{children}</PageTransition></main><Footer site={site}/>
     <SiteScroll/>
     <ChatbotWidget inline={checkoutPage} config={{name:assistantName(assistant?.name),suggestions:assistant?.suggestions??[],
       chatGreeting:assistant?.welcome==='Hello! Ask me about marketplace services, products or warehouse storage.'?undefined:assistant?.welcome,
       voice:assistant?.voice!==false,voiceReady:speechConfigured(),whatsapp:site.whatsapp,
-      layoutPreview:process.env.ZYNTEK_VOICE_LAYOUT_PREVIEW==='1'&&/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(process.env.APP_URL??'')}}/><CustomerLeadPopup signedIn={signedIn} brand={String(site.brand||'ZYNTEK')} logo={site.logo?String(site.logo):undefined} email={site.email?String(site.email):undefined} suppressed={!!(checkoutPage||blockEnquiry)}/><ProductQuickViewHost/><CompareTrayHost/><Consent/></LocaleOverridesProvider>;
+      layoutPreview:process.env.ZYNTEK_VOICE_LAYOUT_PREVIEW==='1'&&/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(process.env.APP_URL??'')}}/><CustomerLeadPopup signedIn={signedIn} brand={String(site.brand||'ZYNTEK')} logo={site.logo?String(site.logo):undefined} email={site.email?String(site.email):undefined} suppressed={!!(checkoutPage||blockEnquiry)}/><ProductQuickViewHost/><CompareTrayHost/><Consent/></LocaleOverridesProvider></AuthSnapshotProvider>;
 }
 const serviceIcons=[Store,TrendingUp,Warehouse,Zap];
 export function ServiceCard({item,image,eager=false,disableTilt=false,immediate=false}:{item:{
@@ -200,7 +201,7 @@ export function Steps({steps}:{steps:string[]}) {
   const icons=[ClipboardCheck,Store,Warehouse,TrendingUp];
   return <AnimatedCardGrid className="steps" disableParallax>{steps.map((step,i)=>{const Icon=icons[i%icons.length];return <AnimatedCard key={i} disableParallax><AnimatedCardBadge className="service-icon"><Icon size={22}/></AnimatedCardBadge><h3>{step}</h3></AnimatedCard>;})}</AnimatedCardGrid>;
 }
-export function ProductCard({item,disableTilt=false,showCompare=true}:{item:Row;disableParallax?:boolean;disableTilt?:boolean;showCompare?:boolean}) {
+export function ProductCard({item,disableTilt=false,showCompare=true,eager=false}:{item:Row;disableParallax?:boolean;disableTilt?:boolean;showCompare?:boolean;eager?:boolean}) {
   const available=item.variants?.some((variant:Row)=>variant.stock>0)||item.stock>0;
   const directCart=item.checkout&&item.priceType!=='quote'&&item.stock>0&&!item.variants?.length;
   const href='/products/'+item.key;
@@ -229,15 +230,9 @@ export function ProductCard({item,disableTilt=false,showCompare=true}:{item:Row;
     variants:Array.isArray(item.variants)?item.variants.map((v:Row)=>({key:v.key,title:v.title,stock:Number(v.stock??0),sku:v.sku??'',price:v.price!=null?Number(v.price):undefined})):[],
   };
   return <SpotlightCard className="product-card" tilt={!disableTilt}>
-    <Link href={href} className="product-image" aria-label={'View '+item.title}>
-      <CurtainImage
-        className="product-parallax-frame"
-        aspectRatio="1.65"
-        overlay={second&&<span className="product-second-photo" aria-hidden="true"><ImageFrame image={{...second,alt:''}} sizes="(max-width: 650px) 94vw, 390px"/></span>}
-      >
-        <ImageFrame image={primary} sizes="(max-width: 650px) 94vw, 390px"/>
-      </CurtainImage>
-    </Link>
+    <ProductCardMediaLink href={href} label={'View '+item.title} second={second}>
+      <ImageFrame image={primary} eager={eager} sizes="(max-width: 650px) 94vw, 390px"/>
+    </ProductCardMediaLink>
     <div className="product-card-body">
       {item.category&&<small className="card-meta-inline">{item.category}</small>}
       <h3><Link href={href}>{item.title}</Link></h3>
@@ -304,23 +299,28 @@ export function Home({
   return <>
     <AnimatedHero headline={site.headline} description={site.description} primary={site.primaryCTA} secondary={site.secondaryCTA} slides={heroSlides}/>
     {!!site.statistics?.length&&<section className="shell section"><SpotlightCardGroup className="steps">{site.statistics.slice(0,4).map((stat:Row)=><SpotlightCard key={stat.label} tilt={false}><strong className="stat">{/^\d+$/.test(stat.value)?<RollingNumber value={Number(stat.value)}/>:<RollingNumber value={String(stat.value)}/>}</strong><p>{stat.label}</p></SpotlightCard>)}</SpotlightCardGroup></section>}
-    <section className="shell section service-editorial" id="services">
-      <RevealSection className="section-head services-head">
-        <div className="section-head-copy">
-          <MaskedHeadline as="h2"><T k="home.servicesHeading"/></MaskedHeadline>
-          <p className="section-lead"><T k="home.servicesLead"/></p>
-        </div>
-        <ExploreAuthLink className="button secondary section-cta" href="/services" heading="Verify to explore ZYNTEK services"><T k="home.viewAllServices"/> <ArrowUpRight size={16}/></ExploreAuthLink>
-      </RevealSection>
-      <ServiceGroups images={serviceImages} categories={Array.isArray(site.categories)?site.categories:undefined}/>
-      <ServicesCarousel count={secondaryServices.length}>
-        {secondaryServices.map(item=><CatalogueServiceCard key={item.key} item={item} eager disableTilt/>)}
-      </ServicesCarousel>
-      <BillingCycleShowcase
-        context="services"
-        cycles={(site.siteConfig as SiteConfig|undefined)?.commerce?.billingCycles}
-        plans={(site.siteConfig as SiteConfig|undefined)?.commerce?.billingShowcasePlans}
-      />
+    <section className="section service-editorial" id="services">
+      <div className="shell">
+        <RevealSection className="section-head services-head">
+          <div className="section-head-copy">
+            <MaskedHeadline as="h2"><T k="home.servicesHeading"/></MaskedHeadline>
+            <p className="section-lead"><T k="home.servicesLead"/></p>
+          </div>
+          <ExploreAuthLink className="button secondary section-cta" href="/services" heading="Verify to explore ZYNTEK services"><T k="home.viewAllServices"/> <ArrowUpRight size={16}/></ExploreAuthLink>
+        </RevealSection>
+        <ServiceGroups images={serviceImages} categories={Array.isArray(site.categories)?site.categories:undefined}/>
+        <ServicesCarousel count={secondaryServices.length}>
+          {secondaryServices.map(item=><CatalogueServiceCard key={item.key} item={item} disableTilt/>)}
+        </ServicesCarousel>
+      </div>
+      {site.showPlatforms!==false&&<PlatformMarquee platforms={site.platforms} className="service-platform-band"/>}
+      <div className="shell">
+        <BillingCycleShowcase
+          context="services"
+          cycles={(site.siteConfig as SiteConfig|undefined)?.commerce?.billingCycles}
+          plans={(site.siteConfig as SiteConfig|undefined)?.commerce?.billingShowcasePlans}
+        />
+      </div>
     </section>
     <section className="operations-showcase section" id="inside-zyntek" aria-labelledby="inside-zyntek-title">
       <div className="shell">
@@ -362,7 +362,6 @@ export function Home({
       </ScrollScaleFrame>
       <div className="shell" style={{marginTop:36}}><LazyHubNetworkMap facilities={warehouses.map(({key,title,mapped,address,openingHours})=>({key,title,mapped,address,openingHours}))} compact customHubs={cmsModules?.network_cases_workflow?.hubs}/></div>
     </section>
-    {site.showPlatforms!==false&&<PlatformMarquee platforms={site.platforms}/>}
     <QuickCommerceHomeStrip/>
     <div className="shell section"><MarketplaceNetworkGrid catalog={cmsModules?.marketplace_catalog}/></div>
     {!!featured.length&&<section className="shell section" id="products"><RevealSection className="section-head"><div><MaskedHeadline as="h2"><T k="home.productsHeading"/></MaskedHeadline></div><ExploreAuthLink className="button secondary small" href="/products" heading="Verify to browse ZYNTEK products"><T k="home.browseProducts"/> <ArrowUpRight size={16}/></ExploreAuthLink></RevealSection><SpotlightCardGroup className="service-grid">{featured.map(item=><ProductCard key={item.key} item={item} showCompare={false}/>)}</SpotlightCardGroup></section>}
@@ -394,7 +393,7 @@ export function ServiceIndex({services,group,query,packagingProducts=[],siteConf
   }:undefined;
   return <><PageIntro label="Services" title={group?.title??'Services for online sellers'} description={group?.description??'Find marketplace, growth, and fulfillment support for your business.'}/><section className="shell section">
     <form className="filter-bar"><label><span>Search services</span><input name="q" defaultValue={query} placeholder="Search by service name"/></label><button className="button"><Search size={17}/> Search</button></form>
-    {!rows.length?<EmptyState title="No services match your search" description="Try a marketplace name or a service such as storage." image={visuals.marketplace}/>:<SpotlightCardGroup className="service-grid">{rows.map(item=><CatalogueServiceCard key={item.key} item={item}/>)}</SpotlightCardGroup>}
+    {!rows.length?<EmptyState title="No services match your search" description="Try a marketplace name or a service such as storage." image={visuals.marketplace}/>:<SpotlightCardGroup className="service-grid">{rows.map((item,idx)=><CatalogueServiceCard key={item.key} item={item} eager={idx<4}/>)}</SpotlightCardGroup>}
     {(group?.key==='marketplace-management'||group?.key==='growth-services')&&<div style={{marginTop:48}}><LazyMarketplaceGrader title={group?.key==='growth-services'?'Score your Ads, Listing & Dispatch Growth Readiness':'Grade your Marketplace Account Health'} config={readinessGrader}/></div>}
     {!group&&<div style={{marginTop:48}}><MarketplaceNetworkGrid compact catalog={marketplaceCatalog}/></div>}
     {!group&&<div style={{marginTop:48}}><FreeAuditSection id="services-free-audit"/></div>}
@@ -458,7 +457,7 @@ export function ProductIndex({products,query,emptyImage=visuals.catalogue}:{prod
       <span>Showing <strong>{startIdx+1}–{Math.min(startIdx+pageSize,rows.length)}</strong> of <strong>{rows.length}</strong> products{query.category?` in ${query.category}`:''}</span>
       {(query.q||query.category||query.min||query.max||query.available)&&<Link className="text-link" href="/products">Clear filters</Link>}
     </div>}
-    {pageRows.length?<SpotlightCardGroup className="service-grid">{pageRows.map(item=><ProductCard item={item} key={item.key}/>)}</SpotlightCardGroup>:<EmptyState title={products.length?'No products match these filters':'No products have been published yet'} description="Ask us about products or get help with a quote." image={emptyImage} action={<Link className="text-link" href="/contact">Contact our team <ArrowUpRight size={16}/></Link>}/>}
+    {pageRows.length?<SpotlightCardGroup className="service-grid">{pageRows.map((item,idx)=><ProductCard item={item} key={item.key} eager={idx<4}/>)}</SpotlightCardGroup>:<EmptyState title={products.length?'No products match these filters':'No products have been published yet'} description="Ask us about products or get help with a quote." image={emptyImage} action={<Link className="text-link" href="/contact">Contact our team <ArrowUpRight size={16}/></Link>}/>}
     {totalPages>1&&<nav className="product-pagination tabular-nums" aria-label="Product pages">
       {currentPage>1?<Link className="button secondary small" href={buildUrl({page:String(currentPage-1)})}>← Previous</Link>:<span className="button secondary small is-disabled" aria-disabled="true">← Previous</span>}
       <div className="product-page-numbers">

@@ -8,8 +8,8 @@ import {
   type MarketplaceChannel,
   type RestockAlert,
 } from '@/lib/logistics-shared';
-import type {Area,Layout,Position,UnitState} from '@/lib/space-shared';
-import {indiaDate,inr,iso,asDate,statusLabel,typeLabel} from '@/lib/space-shared';
+import type {Area,Layout,Position,UnitState} from '@/lib/space-utils';
+import {indiaDate,inr,iso,asDate,statusLabel,typeLabel} from '@/lib/space-utils';
 import {FloorAreas,FloorCanvas,PositionLegend,useLiveSpaces} from './warehouse-map';
 import {post,Status,useJob} from './interactive';
 import type {Visual} from '@/lib/visuals';

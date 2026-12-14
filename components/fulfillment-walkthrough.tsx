@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
-import {AnimatePresence,motion} from 'framer-motion';
+import {AnimatePresence,m} from 'framer-motion';
 import {Box,CheckCircle2,QrCode,RefreshCw,Truck} from 'lucide-react';
 import {WALKTHROUGH_STAGE_MEDIA} from '@/lib/media-manifest';
 import {AnimatedCard,AnimatedCardGrid} from './animated-card';
@@ -141,7 +141,7 @@ export function FulfillmentWalkthrough({steps}:{steps?:readonly WalkthroughStep[
       <div className="walkthrough-stage-sticky">
         <AnimatedCard as="div" interactive={false} scrollDepth className="walkthrough-stage-frame panel">
           <AnimatePresence mode="wait">
-            <motion.div key={current.id} className="walkthrough-stage-inner"
+            <m.div key={current.id} className="walkthrough-stage-inner"
               initial={reduce?false:{opacity:0,y:10}}
               animate={{opacity:1,y:0}}
               exit={reduce?{opacity:0}:{opacity:0,y:-8}}
@@ -159,7 +159,7 @@ export function FulfillmentWalkthrough({steps}:{steps?:readonly WalkthroughStep[
                   {current.metrics.map(m=><div key={m.label}><span>{m.label}</span><strong><RollingNumber value={m.value}/></strong></div>)}
                 </div>
               </div>
-            </motion.div>
+            </m.div>
           </AnimatePresence>
         </AnimatedCard>
       </div>

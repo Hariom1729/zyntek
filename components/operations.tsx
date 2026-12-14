@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useId,useState,type ReactNode} from 'react';
 import dynamic from 'next/dynamic';
-import {motion,useReducedMotion} from 'framer-motion';
+import {m,useReducedMotion} from 'framer-motion';
 import {Activity,ArrowDownRight,ArrowUpRight,BarChart3,Bell,CalendarDays,ChevronDown,ClipboardCheck,Command,FileCheck2,Inbox,Layers,LayoutGrid,Menu,MessageCircle,Package,PanelLeftClose,QrCode,Search,SlidersHorizontal,UserCog,Users,Wallet,Warehouse,X} from 'lucide-react';
 import {AnimatedCounter,ImageFrame,ScrollReveal} from './cinematic';
 import {AnimatedCard,AnimatedCardGrid} from './animated-card';
@@ -114,7 +114,7 @@ export function WarehouseCapacityCard({rows,image,override=false}:{rows:Overview
     <div className="capacity-photo"><ImageFrame image={override?image:selected?.image??image} sizes="410px"/></div>
     {selected?<div className="capacity-body">
       {rows.length>1?<label className="capacity-unit"><span className="sr-only">Warehouse storage unit</span><select value={index} onChange={e=>setIndex(Number(e.target.value))}>{rows.map((unit,i)=><option key={i} value={i}>{unit.label}</option>)}</select></label>:<p>{selected.label}</p>}
-      <div className="capacity-values"><div className="capacity-ring" aria-label={occupied+' percent occupied'}><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="27" fill="none" stroke="var(--ops-border)" strokeWidth="5"/><motion.circle key={index} cx="32" cy="32" r="27" fill="none" stroke={theme==='dark'?'#FFFFFF':'#C5A059'} strokeWidth="5" strokeLinecap="round" pathLength={1} strokeDasharray={1} initial={false} animate={{strokeDashoffset:reduce?1-Math.min(1,occupied/100):[1,1-Math.min(1,occupied/100)]}} transition={{duration:.65}}/></svg><strong>{occupied}%</strong></div>
+      <div className="capacity-values"><div className="capacity-ring" aria-label={occupied+' percent occupied'}><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="27" fill="none" stroke="var(--ops-border)" strokeWidth="5"/><m.circle key={index} cx="32" cy="32" r="27" fill="none" stroke={theme==='dark'?'#FFFFFF':'#C5A059'} strokeWidth="5" strokeLinecap="round" pathLength={1} strokeDasharray={1} initial={false} animate={{strokeDashoffset:reduce?1-Math.min(1,occupied/100):[1,1-Math.min(1,occupied/100)]}} transition={{duration:.65}}/></svg><strong>{occupied}%</strong></div>
       <dl><div><dt>Used</dt><dd>{selected.used}</dd></div><div><dt>Available</dt><dd>{selected.available}</dd></div></dl></div></div>:
       <p className="ops-empty-copy">Add a warehouse and storage units to see capacity.</p>}
   </PremiumMetricCard>;
@@ -123,7 +123,7 @@ export function CustomerFunnel({steps}:{steps:Overview['funnel']}) {
   const peak=Math.max(1,...steps.map(([,v])=>v));
   const reduce=useReducedMotion();
   return <PremiumMetricCard title="Customer journey" icon={<BarChart3 size={18}/>} tipKey="admin.chart.funnel">
-    <div className="funnel-chart">{steps.map(([label,value],index)=><div key={label} className="funnel-row"><span>{label}</span><div><motion.i style={{width:value/peak*100+'%'}}
+    <div className="funnel-chart">{steps.map(([label,value],index)=><div key={label} className="funnel-row"><span>{label}</span><div><m.i style={{width:value/peak*100+'%'}}
       initial={false} whileInView={reduce?undefined:{scaleX:[0,1]}} viewport={{once:true}} transition={{duration:.55,delay:index*.045}}/></div><strong>{value}</strong></div>)}</div>
     <p className="ops-caption">Stage totals for the selected period. Website visits reflect analytics consent.</p>
   </PremiumMetricCard>;

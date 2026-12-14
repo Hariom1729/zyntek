@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import Link from 'next/link';
-import {motion} from 'framer-motion';
+import {m} from 'framer-motion';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -40,7 +40,7 @@ import {useSafeReducedMotion} from './motion-primitives';
 import {AnimatedCard,AnimatedCardGrid} from './animated-card';
 import {pushToast} from './toast-provider';
 import {FreeAuditTriggerButton} from './free-audit-modal';
-import {mapPlatformSlugToAuditMarketplace} from '@/lib/free-audit-shared';
+import {mapPlatformSlugToAuditMarketplace} from '@/lib/free-audit-constants';
 
 function groupIcon(group:CalculatorGroupId) {
   if(group==='quick-commerce')return Zap;
@@ -111,7 +111,7 @@ export function SellerCalculatorsHub({
             className={'calc-group-tab'+(active?' is-active':'')}
             onClick={()=>setActiveGroup(tab.id)}
           >
-            {active&&!reduce&&<motion.span layoutId="calc-hub-tab-pill" className="calc-tab-pill" transition={{type:'spring',stiffness:460,damping:34}}/>}
+            {active&&!reduce&&<m.span layoutId="calc-hub-tab-pill" className="calc-tab-pill" transition={{type:'spring',stiffness:460,damping:34}}/>}
             <span className="calc-tab-label">{tab.label} <em className="tabular-nums">{tab.count}</em></span>
           </button>;
         })}

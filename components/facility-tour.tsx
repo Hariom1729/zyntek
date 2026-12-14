@@ -1,7 +1,7 @@
 'use client';
 
 import {useEffect,useId,useMemo,useState,type FormEvent} from 'react';
-import {AnimatePresence,motion} from 'framer-motion';
+import {AnimatePresence,m} from 'framer-motion';
 import {
   Boxes,
   CalendarDays,
@@ -17,7 +17,7 @@ import {
 import {AnimatedCard} from './animated-card';
 import {RollingNumber,useSafeReducedMotion} from './motion-primitives';
 import {SpaceUnitSwitcher,useSpaceUnit} from './unit-context';
-import {convertBetweenSpaceUnits,indiaDate} from '@/lib/space-shared';
+import {convertBetweenSpaceUnits,indiaDate} from '@/lib/space-utils';
 import {pushToast} from './toast-provider';
 
 type StationId='gate'|'dock'|'racks'|'pickpack'|'returns';
@@ -291,7 +291,7 @@ export function FacilityTour({
               onClick={()=>setActiveStation(item.id)}
             >
               {active&&!reduce&&(
-                <motion.span
+                <m.span
                   layoutId="facility-tour-pill"
                   className="sf-tour-tab-pill"
                   transition={{type:'spring',stiffness:400,damping:32}}
@@ -306,7 +306,7 @@ export function FacilityTour({
         </div>
 
         <AnimatePresence mode="wait">
-          <motion.div
+          <m.div
             key={station.id}
             className="sf-tour-station-body"
             initial={reduce?false:{opacity:0,y:8}}
@@ -327,7 +327,7 @@ export function FacilityTour({
                 </div>
               ))}
             </dl>
-          </motion.div>
+          </m.div>
         </AnimatePresence>
 
         {liveFreeBays!=null&&liveTotalBays!=null&&(

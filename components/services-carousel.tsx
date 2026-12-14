@@ -1,6 +1,6 @@
 'use client';
 import {useCallback,useEffect,useRef,useState,type KeyboardEvent,type ReactNode} from 'react';
-import {motion} from 'framer-motion';
+import {m} from 'framer-motion';
 import {ChevronLeft,ChevronRight} from 'lucide-react';
 import {useSafeReducedMotion} from './motion-primitives';
 
@@ -75,7 +75,7 @@ export function ServicesCarousel({
 
   if(count<=0)return null;
 
-  return <motion.div
+  return <m.div
     className="services-carousel"
     role="region"
     aria-roledescription="carousel"
@@ -138,5 +138,5 @@ export function ServicesCarousel({
         onClick={()=>goToPage(index)}
       />)}
     </div>}
-  </motion.div>;
+  </m.div>;
 }

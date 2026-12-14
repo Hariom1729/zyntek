@@ -93,6 +93,7 @@ model Entry {
 
   @@unique([kind, key])
   @@index([kind, ownerId, createdAt])
+  @@index([kind, createdAt(sort: Desc)])
 }
 
 model RateLimit {

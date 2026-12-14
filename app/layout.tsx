@@ -25,6 +25,6 @@ export default function RootLayout({children}:{children:React.ReactNode}) {
     <head>
       <script dangerouslySetInnerHTML={{__html:themeBootstrap}}/>
     </head>
-    <body><a className="skip" href="#main">Skip to content</a><AppProviders>{children}</AppProviders></body>
+    <body suppressHydrationWarning><a className="skip" href="#main">Skip to content</a><AppProviders>{children}</AppProviders></body>
   </html>;
 }

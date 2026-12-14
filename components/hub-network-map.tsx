@@ -1,7 +1,7 @@
 'use client';
 
 import {useEffect,useId,useMemo,useState,type FormEvent} from 'react';
-import {AnimatePresence,motion} from 'framer-motion';
+import {AnimatePresence,m} from 'framer-motion';
 import {ArrowUpRight,CheckCircle2,Clock3,MapPin,Navigation,PackageCheck,ShieldCheck,Warehouse} from 'lucide-react';
 import Link from 'next/link';
 import {mergeNetworkHubs,resolvePinCodeReach,type FacilitySummary,type StorefrontHub} from '@/lib/storefront-tools';
@@ -159,7 +159,7 @@ export function HubNetworkMap({
 
       <div className="sf-hub-side">
         <AnimatePresence mode="wait">
-          <motion.article
+          <m.article
             key={activeHub.id}
             initial={reduce?false:{opacity:0,y:6}}
             animate={{opacity:1,y:0}}
@@ -203,7 +203,7 @@ export function HubNetworkMap({
                 Hub Details
               </Link>
             </div>
-          </motion.article>
+          </m.article>
         </AnimatePresence>
 
         <AnimatedCard as="div" interactive={false} disableParallax className="sf-pin-checker-card">

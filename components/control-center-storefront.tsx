@@ -4,7 +4,7 @@ import {useMemo,useState} from 'react';
 import {Archive,ArrowUpRight,History,Plus,Save,Search,SlidersHorizontal,Tag,Trash2} from 'lucide-react';
 import type {AuditRow,ControlCenterPermissions} from '@/lib/control-center';
 import type {SiteConfig} from '@/lib/site-config-shared';
-import {rupees} from '@/lib/space-shared';
+import {rupees} from '@/lib/space-utils';
 import {AdminDrawer} from './admin-drawer';
 import {post,Status,useJob} from './interactive';
 

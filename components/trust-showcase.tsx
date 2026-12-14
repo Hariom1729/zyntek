@@ -1,7 +1,7 @@
 'use client';
 import {useId,useMemo,useRef,useState} from 'react';
 import Link from 'next/link';
-import {motion} from 'framer-motion';
+import {m} from 'framer-motion';
 import {
   ArrowRight,
   Building2,
@@ -402,7 +402,7 @@ export function OpsTechStackSection({
           className={'mkt-seg-tab'+(active?' is-active':'')}
           onClick={()=>setActiveTab(tab.id)}
         >
-          {active&&!reduce&&<motion.span layoutId="ops-tech-tab-pill" className="mkt-seg-pill" transition={{type:'spring',stiffness:460,damping:34}}/>}
+          {active&&!reduce&&<m.span layoutId="ops-tech-tab-pill" className="mkt-seg-pill" transition={{type:'spring',stiffness:460,damping:34}}/>}
           <span className="mkt-seg-label"><Icon size={15} aria-hidden="true"/> {tab.label}</span>
         </button>;
       })}

@@ -5,9 +5,9 @@ import {db,get} from '@/lib/db';
 import {getOwnedBookingNormalized} from '@/lib/normalized-commerce';
 import {paymentMode} from '@/lib/commerce';
 import {getRazorpayConfig} from '@/lib/razorpay-server';
-import {publicMedia} from '@/lib/media';
+import {cachedCmsModule,cachedEntryGet,cachedMappedFacilities,cachedPublicMediaMap} from '@/lib/public-cache';
 import {mappedAvailability,mappedFacilities,mappedWarehouse,presentHold,publicSpaceLayout} from '@/lib/warehouse-spaces';
-import {indiaDate,iso,asDate} from '@/lib/space-shared';
+import {indiaDate,iso,asDate} from '@/lib/space-utils';
 import {visuals} from '@/lib/visuals';
 import {PageIntro} from './public';
 import {BookingRecord} from './portal-shared-ui';
@@ -40,11 +40,11 @@ function bookingHref(warehouse:string,query:Query={}) {
 
 export async function WarehouseDirectory({facilities,booking=false,query={}}:{facilities:Mapped[];booking?:boolean;query?:Query}) {
   const [assets,posGroups,site,siteConfig,networkCms]=await Promise.all([
-    publicMedia(),
+    cachedPublicMediaMap(),
     db.storagePosition.groupBy({by:['warehouse'],_count:true}),
-    get('settings','website'),
+    cachedEntryGet('settings','website'),
     getSiteConfig(),
-    booking?Promise.resolve(null):getCmsModule('network_cases_workflow'),
+    booking?Promise.resolve(null):cachedCmsModule('network_cases_workflow'),
   ]);
   const waPhone=site?.whatsapp?String(site.whatsapp):undefined;
   const waEnabled=site?.whatsappEnabled!==false;
@@ -84,13 +84,13 @@ export async function WarehouseDirectory({facilities,booking=false,query={}}:{fa
     </section></>;
 }
 
-export async function WarehousePublic({path,query,current}:{path:string[];query:Query;current:Identity|null}) {
+export async function WarehousePublic({path,query,current,preloadedMapped}:{path:string[];query:Query;current:Identity|null;preloadedMapped?:Mapped[]}) {
   const [,id,view]=path;
   if(path[0]==='warehouses') {
     if(view)notFound();
-    if(!id)return <WarehouseDirectory facilities={await mappedFacilities()}/>;
+    if(!id)return <WarehouseDirectory facilities={preloadedMapped??await cachedMappedFacilities()}/>;
     const {facility,design}=await mappedWarehouse(id);
-    const [assets,site]=await Promise.all([publicMedia(),get('settings','website')]);
+    const [assets,site]=await Promise.all([cachedPublicMediaMap(),cachedEntryGet('settings','website')]);
     const image=assets.get(facility.galleryMedia?.[0])??(design.background?assets.get(design.background):undefined)??visuals.hero;
     return <><PageIntro label="Warehouse network" title={facility.title} description={facility.description}/><section className="shell section two-col warehouse-detail-public">
       <div className="directory-photo"><CurtainImage aspectRatio="16 / 10" immediate><ImageFrame image={image} sizes="(max-width: 700px) 100vw, 45vw"/></CurtainImage></div>
@@ -112,7 +112,7 @@ export async function WarehousePublic({path,query,current}:{path:string[];query:
         </div>
       </AnimatedCard></section><section className="shell section"><LazyFacilityTour facilities={[{key:id,title:facility.title}]}/></section></>;
   }
-  if(!id)return <WarehouseDirectory facilities={await mappedFacilities()} query={query} booking/>;
+  if(!id)return <WarehouseDirectory facilities={preloadedMapped??await cachedMappedFacilities()} query={query} booking/>;
   if(id==='checkout'&&!view) {
     if(!query.hold)redirect('/warehouse-booking');
     if(!current)redirect('/login?next='+encodeURIComponent('/warehouse-booking/checkout?hold='+query.hold));

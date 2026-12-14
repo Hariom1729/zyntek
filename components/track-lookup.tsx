@@ -1,7 +1,7 @@
 'use client';
 
 import {useEffect,useId,useState,type FormEvent} from 'react';
-import {motion} from 'framer-motion';
+import {m} from 'framer-motion';
 import {
   AlertCircle,
   CheckCircle2,
@@ -130,7 +130,7 @@ export function TrackLookup({
             </ul>
           </div>
         ):(
-          <motion.div
+          <m.div
             className="sf-track-result-inner"
             initial={reduce?false:{opacity:0,y:10}}
             animate={{opacity:1,y:0}}
@@ -224,7 +224,7 @@ export function TrackLookup({
                 variant="secondary"
               />
             </div>
-          </motion.div>
+          </m.div>
         )}
       </AnimatedCard>
     </div>

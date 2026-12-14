@@ -7,6 +7,7 @@ import {z} from 'zod';
 import {db,get,list,save,transaction,type Row,type RecordData} from './db';
 import {allowed,permit,Problem,user} from './auth';
 import {ref} from './commerce';
+import {revalidateStorefront} from './revalidate';
 import {DEFAULT_MAX_UPLOAD_BYTES,validateUploadedFileBytes} from './upload-security';
 import {type Visual,mediaKeyPattern,siteImageSlots} from './visuals';
 
@@ -184,6 +185,7 @@ export async function writeMedia(request:Request,key?:string,warehouseActor?:Awa
     });
   }catch(error) {if(output)await removeRevision(output.revision);throw error;}
   if(output&&previous)await removeRevision(previous.revision);
+  revalidateStorefront('media',id);
   return entry;
 }
 
@@ -243,6 +245,7 @@ export async function createManagedMediaFromBuffer({
       return result;
     });
   } catch(error) {await removeRevision(revision);throw error;}
+  revalidateStorefront('media',id);
   const visual=mediaVisual(entry,false);
   return {
     key:id,
@@ -292,7 +295,7 @@ export async function assignMedia(key:string,kind:string,reference:string,slot?:
     :slot==='thumbnail'&&thumbnailKinds.includes(kind)?'thumbnailMedia':recordSlots[kind];
   if(!field)throw new Problem('Choose a supported image location.');
   await permit(kind==='profile'?'customer':kind);
-  return transaction(async client=>{
+  const res=await transaction(async client=>{
     const asset=await get('media',key,client),target=await get(kind,reference,client);
     if(!asset||asset.archived||!isMediaAsset(asset)||!target)throw new Problem('The image or its destination could not be found.',404);
     if(kind==='product'&&slot?.startsWith('variant:')){
@@ -310,6 +313,9 @@ export async function assignMedia(key:string,kind:string,reference:string,slot?:
     await save(client,'audit',ref('ZA'),{actor:actor.email,action:'assign image',target:kind,reference,asset:key,field});
     return {ok:true};
   });
+  revalidateStorefront('media',key);
+  revalidateStorefront(kind,reference);
+  return res;
 }
 export async function updateMediaGallery(raw:unknown) {
   const {kind,reference,key,operation}=z.object({
@@ -318,7 +324,7 @@ export async function updateMediaGallery(raw:unknown) {
   }).parse(raw);
   const actor=await permit('media');
   await permit(kind);
-  return transaction(async client=>{
+  const res=await transaction(async client=>{
     const record=await get(kind,reference,client);
     if(!record||record.archived)throw new Problem('Record not found.',404);
     const field=recordSlots[kind];
@@ -339,16 +345,21 @@ export async function updateMediaGallery(raw:unknown) {
     await save(client,'audit',ref('ZA'),{actor:actor.email,action:operation+' gallery image',target:kind,reference,asset:key});
     return {ok:true};
   });
+  revalidateStorefront('media',key);
+  revalidateStorefront(kind,reference);
+  return res;
 }
 export async function archiveMedia(key:string) {
   const actor=await permit('media');
-  return transaction(async client=>{
+  const res=await transaction(async client=>{
     const asset=await get('media',key,client);
     if(!asset||asset.archived)throw new Problem('Image not found.',404);
     await save(client,'media',key,{...asset,archived:true,published:false},asset.ownerId);
     await save(client,'audit',ref('ZA'),{actor:actor.email,action:'delete image',target:'media',reference:key});
     return {ok:true};
   });
+  revalidateStorefront('media',key);
+  return res;
 }
 export async function serveMedia(key:string,variant:string,preview:boolean) {
   if(!mediaKeyPattern.test(key)||!['desktop','mobile','source'].includes(variant)||(variant==='source'&&!preview))throw new Problem('Image not found.',404);

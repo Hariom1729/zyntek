@@ -3,7 +3,7 @@
 import {useMemo,useState} from 'react';
 import {AlertTriangle,CheckCircle2,Eye,History,Layers3,Play,RotateCcw} from 'lucide-react';
 import type {BulkPricingBatchSummary,BulkPricingPreview} from '@/lib/bulk-pricing';
-import {rupees} from '@/lib/space-shared';
+import {rupees} from '@/lib/space-utils';
 import {post,Status,useJob} from './interactive';
 import {pushToast} from './toast-provider';
 import {InfoTip} from './dashboard-clarity';

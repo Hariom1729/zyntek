@@ -1,8 +1,8 @@
 import type {Metadata} from 'next';
 import {permanentRedirect} from 'next/navigation';
-import {list,type Row} from '@/lib/db';
+import type {Row} from '@/lib/db';
+import {cachedCmsModule,cachedEntryList} from '@/lib/public-cache';
 import {decorateCatalogue,dedupeServiceVisuals} from '@/lib/catalogue-media';
-import {getCmsModule} from '@/lib/cms-modules';
 import {PublicFrame,ServiceIndex,cleanRows} from '@/components/public';
 import {buildBreadcrumbNode} from '@/lib/seo-helpers';
 import {buildCompanySchema,buildRouteMetadata,getRouteShellData,JsonLdScript} from '@/lib/page-loaders';
@@ -18,8 +18,8 @@ export default async function ServicesPage({searchParams}:{searchParams:Promise<
   const query=Object.fromEntries(Object.entries(rawQuery).map(([k,v])=>[k,Array.isArray(v)?v[0]:v]));
   const [{site,siteConfig,current,assistant,assets,seo},svcRows,marketplaceCatalog]=await Promise.all([
     getRouteShellData('/services'),
-    list('service'),
-    getCmsModule('marketplace_catalog'),
+    cachedEntryList('service'),
+    cachedCmsModule('marketplace_catalog'),
   ]);
   if(seo?.redirect&&seo.redirect!=='/services'&&/^\/(?!\/)[^\\\s]+$/.test(seo.redirect))permanentRedirect(seo.redirect);
 

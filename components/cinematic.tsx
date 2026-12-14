@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useRef,useState,type ReactNode} from 'react';
-import {motion,useReducedMotion,AnimatePresence} from 'framer-motion';
+import {m,useReducedMotion,AnimatePresence} from 'framer-motion';
 import {getImageProps} from 'next/image';
 import {Box,ChevronLeft,ChevronRight,Layers3,PackageCheck,ScanLine,Truck,ZoomIn,X} from 'lucide-react';
 import type {Visual} from '@/lib/visuals';
@@ -17,7 +17,7 @@ export function ImageFrame({image,priority=false,eager=false,sizes='(max-width: 
   const photo=image&&!failed.includes(image.src)?image
     :image?.fallback&&!failed.includes(image.fallback.src)?image.fallback:undefined;
   if(!photo)return <span className={'image-placeholder '+className} role="img" aria-label="Photo unavailable"><Box size={29}/><span>Photo unavailable</span></span>;
-  const local=photo.src.startsWith('/')&&!photo.src.startsWith('//')&&!photo.managed;
+  const local=photo.src.startsWith('/')&&!photo.src.startsWith('//')&&!photo.src.startsWith('/api/');
   const common={alt:photo.alt,fill:true,sizes};
   const desktop=local?getImageProps({...common,src:photo.src}).props:{src:photo.src,srcSet:undefined,sizes:undefined};
   const mobile=photo.mobile&&local?getImageProps({...common,src:photo.mobile}).props.srcSet:photo.mobile;
@@ -40,17 +40,17 @@ export function ImageFrame({image,priority=false,eager=false,sizes='(max-width: 
 }
 export function ScrollReveal({children,className='',direction='up',delay=0}:{children:ReactNode;className?:string;direction?:'up'|'left'|'right';delay?:number}) {
   const reduce=useReducedMotion();
-  return <motion.div className={className} initial={false} whileInView={reduce?undefined:{x:[direction==='left'?12:direction==='right'?-12:0,0],y:[direction==='up'?12:0,0],opacity:[.86,1]}} viewport={{once:true,amount:.16}} transition={{duration:.4,ease,delay}}>{children}</motion.div>;
+  return <m.div className={className} initial={false} whileInView={reduce?undefined:{x:[direction==='left'?12:direction==='right'?-12:0,0],y:[direction==='up'?12:0,0],opacity:[.86,1]}} viewport={{once:true,amount:.16}} transition={{duration:.4,ease,delay}}>{children}</m.div>;
 }
 export function PageTransition({children}:{children:ReactNode}) {
   const reduce=useReducedMotion();
-  return <motion.div className="page-transition" initial={false} animate={reduce?undefined:{opacity:[.94,1]}} transition={{duration:.36,ease}}>{children}</motion.div>;
+  return <m.div className="page-transition" initial={false} animate={reduce?undefined:{opacity:[.94,1]}} transition={{duration:.36,ease}}>{children}</m.div>;
 }
 export function ImageReveal({image,className='',sizes}:{image:Visual;className?:string;sizes?:string}) {
   const reduce=useReducedMotion();
   return <figure className={'image-reveal '+className}>
-    <motion.div className="image-reveal-inner" initial={false} whileInView={reduce?undefined:{opacity:[.94,1],y:[12,0]}}
-      viewport={{once:true,amount:.25}} transition={{duration:.42,ease}}><ImageFrame image={image} sizes={sizes}/></motion.div>
+    <m.div className="image-reveal-inner" initial={false} whileInView={reduce?undefined:{opacity:[.94,1],y:[12,0]}}
+      viewport={{once:true,amount:.25}} transition={{duration:.42,ease}}><ImageFrame image={image} sizes={sizes}/></m.div>
     {image.caption&&<figcaption>{image.caption}</figcaption>}
   </figure>;
 }
@@ -137,7 +137,7 @@ export function ImageGallery({images,product=false}:{images:Visual[];product?:bo
       }}
     >
       <AnimatePresence initial={false} mode="sync">
-        <motion.div
+        <m.div
           key={image?.src??'photo-unavailable'}
           className="gallery-image"
           initial={reduce?false:{opacity:.15,scale:.99}}
@@ -148,7 +148,7 @@ export function ImageGallery({images,product=false}:{images:Visual[];product?:bo
           style={{cursor:image?'zoom-in':'default'}}
         >
           <ImageFrame image={image} sizes="(max-width: 720px) 100vw, 55vw"/>
-        </motion.div>
+        </m.div>
       </AnimatePresence>
       {image&&<button className="icon-btn gallery-zoom" type="button" aria-label="Enlarge image" onClick={()=>setZoom(true)}><ZoomIn size={19}/></button>}
       {images.length>1&&<div className="gallery-navigation">

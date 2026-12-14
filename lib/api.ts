@@ -32,7 +32,7 @@ import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {PutObjectCommand,GetObjectCommand,S3Client} from '@aws-sdk/client-s3';
 import {NextResponse} from 'next/server';
-import {db,get,list,save,transaction,active,type RecordData} from './db';
+import {db,flatten,get,list,save,transaction,active,type RecordData} from './db';
 import {getIntegrationReadiness,isCloudProduction,validateServerEnv} from './env';
 import {captureException,captureMessage} from './error-tracking';
 import {runAllMaintenanceJobs} from './jobs';
@@ -730,7 +730,7 @@ async function handleInner(req:Request,path:string[],requestId:string):Promise<R
           buildHealthSnapshot(),
           db.notificationLog.groupBy({by:['status'],_count:{_all:true}}),
           db.notificationLog.findMany({where:whereClause,orderBy:{createdAt:'desc'},take:limit}),
-          list('audit').then(rows=>rows.filter(r=>r.target==='system_ops').slice(0,12)),
+          db.entry.findMany({where:{kind:'audit'},orderBy:{createdAt:'desc'},take:120}).then(rows=>rows.map(r=>flatten(r) as RecordData).filter(r=>r.target==='system_ops').slice(0,12)),
         ]);
 
         const counts={total:0,pending:0,sent:0,simulatedDev:0,failed:0,deadLetter:0};

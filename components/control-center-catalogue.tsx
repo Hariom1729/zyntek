@@ -3,7 +3,7 @@
 import {useMemo,useState} from 'react';
 import {Archive,ArrowUpRight,Check,Package,Plus,Save,Search,SlidersHorizontal,Trash2} from 'lucide-react';
 import type {ControlCenterData,MediaOption} from '@/lib/control-center';
-import {rupees} from '@/lib/space-shared';
+import {rupees} from '@/lib/space-utils';
 import {AdminDrawer} from './admin-drawer';
 import {post,Status,useJob} from './interactive';
 import {ProductImagePicker} from './product-image-picker';

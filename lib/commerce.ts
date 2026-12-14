@@ -448,6 +448,7 @@ export async function confirmPayment(payment:RecordData,eventId?:string) {
       throw new Problem('Payment does not match the stored quote.');
     if(record.mapped&&!eventId)throw new Problem('Waiting for the authenticated payment webhook.',409);
     let status=kind==='booking'?'confirmed':'paid', note='';
+    const decrementedProducts:string[]=[];
     try {
       if(['confirmed','active','paid','completed','cancelled','resolution'].includes(record.status)) throw new Problem('This reservation cannot accept another payment.');
       if(record.mapped)await acceptMappedCapture(client,record,eventId);
@@ -460,6 +461,7 @@ export async function confirmPayment(payment:RecordData,eventId?:string) {
         if(variant) variant.stock-=line.quantity;
         else product.stock-=line.quantity;
         await save(client,'product',product.key,product);
+        decrementedProducts.push(product.key);
       }
     } catch(error) {
       if(!(error instanceof Problem)) throw error;
@@ -530,8 +532,9 @@ export async function confirmPayment(payment:RecordData,eventId?:string) {
     await save(client,'notification',receipt,{reference,title:status==='resolution'?'Payment needs review':'Payment confirmed',message:note||'Your confirmation and receipt are available in your account.',phone:record.whatsappConsent?record.phone:undefined,status:'pending'},record.ownerId);
     if(record.ownerId)void trackUserEventServer(record.ownerId,'payment_completed',{reference,amount:payment.amount,receipt,razorpayPaymentId:payment.id});
     if(kind==='booking')revalidateStorefront('warehouse',record.facility);
-    return {entry,notify:{kind,record:latestRecord,status},routeOrderId,routeSiteConfig:siteConfig};
+    return {entry,notify:{kind,record:latestRecord,status},routeOrderId,routeSiteConfig:siteConfig,decrementedProducts};
   });
+  for(const pk of new Set(outcome.decrementedProducts)) revalidateStorefront('product',pk);
   if(outcome.routeOrderId&&outcome.routeSiteConfig) {
     void attemptRouteTransfersForOrder(outcome.routeOrderId,String(payment.id),outcome.routeSiteConfig);
   }

@@ -2,7 +2,7 @@
 
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {useRouter} from 'next/navigation';
-import {motion} from 'framer-motion';
+import {m} from 'framer-motion';
 import {useSafeReducedMotion} from './motion-primitives';
 import {ArrowRight,Captions,Ellipsis,Gauge,Mic,MicOff,PhoneOff,Send,Volume2,VolumeX} from 'lucide-react';
 import {track} from './interactive';
@@ -488,11 +488,11 @@ export function AssistantDrawer({
       </div>
       {config.voice&&<div className="zeni-mode-tabs" role="tablist" aria-label="Assistant mode">
         <button type="button" role="tab" aria-selected={!talk} className={'zeni-mode-tab'+(!talk?' is-active':'')} onClick={()=>switchMode('chat')}>
-          {!talk&&(reduce?<span className="zeni-mode-pill" aria-hidden="true"/>:<motion.span layoutId="zeni-mode-pill" className="zeni-mode-pill" transition={{type:'spring',stiffness:420,damping:34}} aria-hidden="true"/>)}
+          {!talk&&(reduce?<span className="zeni-mode-pill" aria-hidden="true"/>:<m.span layoutId="zeni-mode-pill" className="zeni-mode-pill" transition={{type:'spring',stiffness:420,damping:34}} aria-hidden="true"/>)}
           <span className="zeni-mode-label">Chat</span>
         </button>
         <button type="button" role="tab" aria-selected={talk} className={'zeni-mode-tab'+(talk?' is-active':'')} onClick={()=>switchMode('talk')}>
-          {talk&&(reduce?<span className="zeni-mode-pill" aria-hidden="true"/>:<motion.span layoutId="zeni-mode-pill" className="zeni-mode-pill" transition={{type:'spring',stiffness:420,damping:34}} aria-hidden="true"/>)}
+          {talk&&(reduce?<span className="zeni-mode-pill" aria-hidden="true"/>:<m.span layoutId="zeni-mode-pill" className="zeni-mode-pill" transition={{type:'spring',stiffness:420,damping:34}} aria-hidden="true"/>)}
           <span className="zeni-mode-label"><Mic size={14} aria-hidden="true"/> Live Conversation</span>
         </button>
       </div>}

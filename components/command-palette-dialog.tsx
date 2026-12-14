@@ -3,7 +3,7 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {useRouter} from 'next/navigation';
-import {AnimatePresence,motion} from 'framer-motion';
+import {AnimatePresence,m} from 'framer-motion';
 import {useSafeReducedMotion} from './motion-primitives';
 import {ArrowRight,Moon,Package,Search,ShieldCheck,SlidersHorizontal,Sun,Warehouse,X} from 'lucide-react';
 import {filterCommandItems,type CommandItem} from '@/lib/ui-helpers';
@@ -76,13 +76,13 @@ export function CommandPaletteDialog({
   if(typeof document==='undefined')return null;
 
   return createPortal(<AnimatePresence>
-    {open&&<motion.div className="cmdk-backdrop"
+    {open&&<m.div className="cmdk-backdrop"
       initial={reduce?false:{opacity:0}}
       animate={{opacity:1}}
       exit={{opacity:0}}
       transition={{duration:reduce?0:.16}}
       onClick={event=>{if(event.target===event.currentTarget)onClose();}}>
-      <motion.div className="cmdk-dialog" role="dialog" aria-modal="true" aria-label="Quick command palette"
+      <m.div className="cmdk-dialog" role="dialog" aria-modal="true" aria-label="Quick command palette"
         initial={reduce?false:{opacity:0,y:-12,scale:.98}}
         animate={{opacity:1,y:0,scale:1}}
         exit={reduce?{opacity:0}:{opacity:0,y:-8,scale:.98}}
@@ -123,7 +123,7 @@ export function CommandPaletteDialog({
           <span><kbd>↵</kbd> Open</span>
           <span><kbd>ESC</kbd> Close</span>
         </div>
-      </motion.div>
-    </motion.div>}
+      </m.div>
+    </m.div>}
   </AnimatePresence>,document.body);
 }

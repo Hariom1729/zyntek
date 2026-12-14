@@ -1,7 +1,7 @@
 'use client';
 
 import {useEffect,useRef,useState} from 'react';
-import {AnimatePresence,motion} from 'framer-motion';
+import {AnimatePresence,m} from 'framer-motion';
 import {useSafeReducedMotion} from './motion-primitives';
 import {ArrowRight,ArrowUpRight,Check,ChevronLeft,ChevronRight,ShoppingBag,X} from 'lucide-react';
 import Link from 'next/link';
@@ -82,14 +82,14 @@ export function QuickViewModal({
   const canCheckout=Boolean(item?.checkout&&displayPrice!=null&&variantStock>=(item?.minimum??1));
 
   return <AnimatePresence>
-    {item&&<motion.div
+    {item&&<m.div
       className="sf-drawer-backdrop"
       initial={reduce?false:{opacity:0}}
       animate={{opacity:1}}
       exit={reduce?undefined:{opacity:0}}
       onClick={e=>{if(e.target===e.currentTarget)close();}}
     >
-      <motion.section
+      <m.section
         role="dialog"
         aria-modal="true"
         aria-label={`Quick view: ${item.title}`}
@@ -179,7 +179,7 @@ export function QuickViewModal({
             View Full Details <ArrowUpRight size={15}/>
           </Link>
         </footer>
-      </motion.section>
-    </motion.div>}
+      </m.section>
+    </m.div>}
   </AnimatePresence>;
 }

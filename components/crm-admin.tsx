@@ -2,9 +2,9 @@
 import {useMemo,useState} from 'react';
 import Link from 'next/link';
 import {ArrowLeft,CheckCircle2,Download,Mail,MessageSquare,Phone,Plus,Settings,Trash2,UserCheck,Users} from 'lucide-react';
-import {crmServices,leadStatuses,leadStatusLabel,popupFieldLabels,popupFieldList,requiredPopupFields,type LeadStatus,type PopupField,type PopupSettings} from '@/lib/crm-shared';
+import {crmServices,leadStatuses,leadStatusLabel,popupFieldLabels,popupFieldList,requiredPopupFields,type LeadStatus,type PopupField,type PopupSettings} from '@/lib/crm-constants';
 import type {getCustomerDetail,listCustomersAndLeads} from '@/lib/crm';
-import {inr} from '@/lib/space-shared';
+import {inr} from '@/lib/space-utils';
 import {post,Status,useJob} from './interactive';
 import {AnimatedCounter} from './cinematic';
 import {AnimatedCard,AnimatedCardGrid} from './animated-card';

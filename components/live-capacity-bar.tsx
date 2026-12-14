@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useState} from 'react';
-import {asDate,indiaDate,iso} from '@/lib/space-shared';
+import {asDate,indiaDate,iso} from '@/lib/space-utils';
 import {RollingNumber} from './motion-primitives';
 
 const nextDayISO=(days=1)=>iso(new Date(asDate(indiaDate()).getTime()+days*86400_000));

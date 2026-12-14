@@ -3,7 +3,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {usePathname} from 'next/navigation';
 import {ArrowUp} from 'lucide-react';
-import {isPopupExcludedPath} from '@/lib/crm-shared';
+import {isPopupExcludedPath} from '@/lib/crm-constants';
 
 export function SiteScroll() {
   const pathname=usePathname()||'/';

@@ -2,7 +2,7 @@
 
 import {useEffect,useMemo,useState} from 'react';
 import Link from 'next/link';
-import {motion} from 'framer-motion';
+import {m} from 'framer-motion';
 import {
   ArrowLeft,
   ArrowRight,
@@ -51,7 +51,7 @@ export function BlogPlaybookIndex({playbooks}:{playbooks:SellerPlaybook[]}) {
             onClick={()=>setTopic(item)}
           >
             {active&&!reduce&&(
-              <motion.span
+              <m.span
                 layoutId="playbook-topic-pill"
                 className="sf-impact-tab-pill"
                 transition={{type:'spring',stiffness:400,damping:32}}

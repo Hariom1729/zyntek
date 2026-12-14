@@ -31,6 +31,7 @@ import {
   type SellerPlaybook,
 } from './playbooks-data';
 import {DOCK_DOORS,DOCK_TIME_SLOTS} from './logistics-shared';
+import {DEFAULT_NAVIGATION_I18N} from './navigation-defaults';
 
 export const CMS_MODULE_KEYS=[
   'navigation_i18n',
@@ -393,80 +394,7 @@ export const CMS_MODULE_SCHEMAS:{[K in CmsModuleKey]:z.ZodType<CmsModuleMap[K]>}
 };
 
 /* ── Exact Typed Defaults (Preserving 100% of Existing Storefront Copy & Media) ── */
-export const DEFAULT_NAVIGATION_I18N:NavigationI18nConfig={
-  headerNav:[
-    {key:'nav.home',label:'Home',href:'/',enabled:true},
-    {key:'nav.warehouseBooking',label:'Warehouse Booking',href:'/warehouse-booking',enabled:true},
-    {key:'nav.products',label:'Products',href:'/products',enabled:true},
-    {key:'nav.calculators',label:'Calculators',href:'/calculators',enabled:true},
-    {key:'nav.about',label:'About',href:'/about',enabled:true},
-    {key:'nav.contact',label:'Contact',href:'/contact',enabled:true},
-  ],
-  servicesDropdownExtras:[
-    {title:'Quick Commerce Hub',description:'Blinkit, Zepto, Instamart & 10-minute dark-store fulfillment.',href:'/quick-commerce'},
-    {title:'Account Reconciliation',description:'Payment, return, weight-overcharge, claim & GST recovery.',href:'/reconciliation'},
-  ],
-  footerColumns:[
-    {
-      id:'marketplace-management',
-      title:'Marketplace Management',
-      links:[
-        {label:'Marketplace Operations',href:'/marketplace-management'},
-        {label:'Ecommerce Growth Services',href:'/growth-services'},
-        {label:'Amazon Account Management',href:'/services/amazon-account-management'},
-        {label:'Flipkart Account Management',href:'/services/flipkart-account-management'},
-        {label:'All Seller Services',href:'/services'},
-      ],
-    },
-    {
-      id:'quick-commerce',
-      title:'Quick Commerce',
-      links:[
-        {label:'Quick Commerce Hub',href:'/quick-commerce'},
-        {label:'Blinkit Profit Calculator',href:'/calculators/blinkit'},
-        {label:'Zepto Profit Calculator',href:'/calculators/zepto'},
-        {label:'Instamart Profit Calculator',href:'/calculators/swiggy-instamart'},
-        {label:'Fulfillment & Dark-Store Prep',href:'/fulfillment'},
-      ],
-    },
-    {
-      id:'warehouse-fulfillment',
-      title:'Warehouse & Fulfillment',
-      links:[
-        {label:'Book Warehouse Slots',href:'/warehouse-booking'},
-        {label:'Warehouse Directory',href:'/warehouses'},
-        {label:'Packaging & Supplies (50+)',href:'/products'},
-        {label:'How It Works',href:'/how-it-works'},
-        {label:'Track Order / Booking',href:'/track'},
-      ],
-    },
-    {
-      id:'reconciliation-calculators',
-      title:'Reconciliation & Calculators',
-      links:[
-        {label:'Account Reconciliation',href:'/reconciliation'},
-        {label:'All 11 Seller Calculators',href:'/calculators'},
-        {label:'Amazon India Calculator',href:'/calculators/amazon-india'},
-        {label:'Flipkart Fee Calculator',href:'/calculators/flipkart'},
-        {label:'Meesho Profit Calculator',href:'/calculators/meesho'},
-        {label:'Amazon UAE & Noon (AED)',href:'/calculators/amazon-uae'},
-      ],
-    },
-    {
-      id:'resources-policies',
-      title:'Resources & Policies',
-      links:[
-        {label:'Seller Playbooks',href:'/blog'},
-        {label:'FAQs',href:'/faq'},
-        {label:'About ZYNTEK',href:'/about'},
-        {label:'Contact Team',href:'/contact'},
-        {label:'Privacy Policy',href:'/privacy-policy'},
-        {label:'Terms & Conditions',href:'/terms'},
-      ],
-    },
-  ],
-  i18nOverrides:{},
-};
+export {DEFAULT_NAVIGATION_I18N};
 
 export const DEFAULT_MARKETPLACE_CATALOG:MarketplaceCatalogConfig={
   impactCounters:NETWORK_IMPACT_COUNTERS.map(c=>({...c})),

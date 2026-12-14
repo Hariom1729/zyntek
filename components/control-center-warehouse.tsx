@@ -4,7 +4,7 @@ import {useMemo,useState} from 'react';
 import Link from 'next/link';
 import {ArrowUpRight,Calculator,Check,Plus,Save,Search,Sparkles,Trash2,Warehouse} from 'lucide-react';
 import type {WarehouseControlFacility} from '@/lib/control-center';
-import {calculateWarehousePreview,rupees,standardAddons,typeLabel} from '@/lib/space-shared';
+import {calculateWarehousePreview,rupees,standardAddons,typeLabel} from '@/lib/space-utils';
 import {post,Status,useJob} from './interactive';
 import {FieldHint,InfoTip} from './dashboard-clarity';
 

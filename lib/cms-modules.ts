@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {db,get,save,transaction,type RecordData,type Store} from './db';
 import {writeAuditLog} from './normalized-commerce';
+import {cachedCmsModule,cachedCmsModules} from './public-cache';
 import {revalidateStorefront} from './revalidate';
 import {
   CMS_MODULE_KEYS,
@@ -24,6 +25,7 @@ export async function getCmsModule<K extends CmsModuleKey>(
   key:K,
   client:Store=db,
 ):Promise<CmsModuleMap[K]> {
+  if(client===db) return cachedCmsModule(key);
   const row=await client.entry.findUnique({
     where:{kind_key:{kind:'cms_module',key}},
     select:{data:true},
@@ -38,6 +40,7 @@ export async function getCmsModules<const K extends readonly CmsModuleKey[]>(
   keys:K,
   client:Store=db,
 ):Promise<{[P in K[number]]:CmsModuleMap[P]}> {
+  if(client===db) return cachedCmsModules(keys);
   const uniqueKeys=Array.from(new Set(keys));
   const rows=uniqueKeys.length
     ?await client.entry.findMany({

@@ -1,8 +1,8 @@
 'use client';
 import {useCallback,useEffect,useState,type ReactNode} from 'react';
-import {AnimatePresence,motion} from 'framer-motion';
+import {AnimatePresence,m} from 'framer-motion';
 import {Clock3,X} from 'lucide-react';
-import type {AuditMarketplace,AuditType} from '@/lib/free-audit-shared';
+import type {AuditMarketplace,AuditType} from '@/lib/free-audit-constants';
 import {useSafeReducedMotion} from './motion-primitives';
 import {FreeAuditForm} from './free-audit-widget';
 
@@ -68,7 +68,7 @@ export function FreeAuditModalHost() {
   },[open,close]);
 
   return <AnimatePresence>
-    {open&&<motion.div
+    {open&&<m.div
       className="auth-modal-backdrop audit-modal-backdrop"
       role="dialog"
       aria-modal="true"
@@ -79,7 +79,7 @@ export function FreeAuditModalHost() {
       transition={{duration:reduce?0.05:0.18}}
       onClick={e=>{if(e.target===e.currentTarget)close();}}
     >
-      <motion.div
+      <m.div
         className="auth-modal-card audit-modal-card"
         initial={reduce?false:{opacity:0,y:16,scale:0.97}}
         animate={{opacity:1,y:0,scale:1}}
@@ -105,7 +105,7 @@ export function FreeAuditModalHost() {
             window.setTimeout(()=>close(),900);
           }}
         />
-      </motion.div>
-    </motion.div>}
+      </m.div>
+    </m.div>}
   </AnimatePresence>;
 }

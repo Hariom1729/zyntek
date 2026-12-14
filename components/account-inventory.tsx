@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useMemo,useState,type FormEvent} from 'react';
-import {motion} from 'framer-motion';
+import {m} from 'framer-motion';
 import {AlertTriangle,ArrowUpRight,CalendarClock,Check,Package,Plus,QrCode,RefreshCw,Search,Send,Trash2,Truck,Upload} from 'lucide-react';
 import {
   DISPATCH_DESTINATIONS,
@@ -16,7 +16,7 @@ import {
   type RestockAlert,
   type SellerInventoryRow,
 } from '@/lib/logistics-shared';
-import {indiaDate} from '@/lib/space-shared';
+import {indiaDate} from '@/lib/space-utils';
 import {post} from './interactive';
 import {GatePassCard} from './gate-pass';
 import {FieldHint,InfoTip} from './dashboard-clarity';
@@ -264,7 +264,7 @@ export function AccountInventoryPortal({initial}:{initial:SellerOpsInitial}) {
       {([['stock','Live Bay Stock ('+data.inventory.length+')',Package],['asn','Inbound ASNs & Docks ('+data.asns.length+')',Truck],['sync','Marketplace Channel Sync',RefreshCw]] as const).map(([id,label,Icon])=>{
         const active=tab===id;
         return <button key={id} type="button" role="tab" aria-selected={active} className={'glide-tab'+(active?' is-active':'')} onClick={()=>setTab(id)}>
-          {active&&<motion.span layoutId="seller-inv-pill" className="glide-pill" transition={{type:'spring',stiffness:420,damping:32}}/>}
+          {active&&<m.span layoutId="seller-inv-pill" className="glide-pill" transition={{type:'spring',stiffness:420,damping:32}}/>}
           <span className="glide-label"><Icon size={15} aria-hidden="true"/> {label}</span>
         </button>;
       })}

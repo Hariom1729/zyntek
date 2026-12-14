@@ -2,14 +2,14 @@ import Link from 'next/link';
 import type {Metadata} from 'next';
 import {notFound,redirect,permanentRedirect} from 'next/navigation';
 import {ArrowRight,Check} from 'lucide-react';
-import {get,list,active,type Row} from '@/lib/db';
+import {active,type Row} from '@/lib/db';
 import {groups,faqs as defaultFaqs} from '@/lib/seed-data';
 import {paymentMode} from '@/lib/commerce';
 import {getRazorpayConfig} from '@/lib/razorpay-server';
 import {homePathForRole} from '@/lib/portal-shared';
 import {decorateCatalogue,dedupeServiceVisuals} from '@/lib/catalogue-media';
 import {mergePlaybooksWithCms} from '@/lib/playbooks-data';
-import {getCmsModule} from '@/lib/cms-modules';
+import {cachedCmsModule,cachedEntryGet,cachedEntryList} from '@/lib/public-cache';
 import {resolvedVisual} from '@/lib/media';
 import {visuals} from '@/lib/visuals';
 import {AnimatedCard,AnimatedCardGrid} from '@/components/animated-card';
@@ -79,9 +79,9 @@ export default async function StorefrontCatchAllPage({params,searchParams}:Args)
   if(group) {
     const needsGrader=group.key==='marketplace-management'||group.key==='growth-services';
     const [svcRows,packagingProducts,readinessGrader]=await Promise.all([
-      list('service'),
+      cachedEntryList('service'),
       group.key==='fulfillment'?getCrossSellProducts(assets):Promise.resolve([]),
-      needsGrader?getCmsModule('readiness_grader'):Promise.resolve(undefined),
+      needsGrader?cachedCmsModule('readiness_grader'):Promise.resolve(undefined),
     ]);
     const svcs=dedupeServiceVisuals(cleanRows(svcRows).map(decorate),assets);
     content=<ServiceIndex services={svcs} group={group} query={query.q} packagingProducts={packagingProducts} siteConfig={siteConfig} readinessGrader={readinessGrader}/>;
@@ -99,20 +99,20 @@ export default async function StorefrontCatchAllPage({params,searchParams}:Args)
       query.returns&&`Average Return Rate: ${query.returns}%`,
       query.savings&&`Estimated Monthly 3PL Savings Reference: INR ${query.savings}`,
     ].filter(Boolean);
-    const svcs=cleanRows(await list('service')).map(decorate);
+    const svcs=cleanRows(await cachedEntryList('service')).map(decorate);
     content=<ContactPage site={site} services={svcs} selection={query.service} description={prefillParts.join('\n')}/>;
   } else if(section==='about') {
-    const networkCms=await getCmsModule('network_cases_workflow');
+    const networkCms=await cachedCmsModule('network_cases_workflow');
     const hydratedCases=networkCms.caseStudies.map(study=>{
       const resolved=study.mediaKey?resolvedVisual(assets,study.mediaKey):undefined;
       return resolved?{...study,imageSrc:resolved.src,imageAlt:study.imageAlt||resolved.alt}:study;
     });
     content=<><PageIntro title={'About '+site.brand} description={site.about}/><section className="shell section"><AnimatedCard as="div" interactive={false} disableParallax className="panel prose about-overview-card"><h2>What we do</h2><p>{site.description}</p><p>Based in {site.address}.</p><div className="actions"><Link className="button" href="/services">Explore services</Link><Link className="button secondary" href="/contact">Contact us</Link></div></AnimatedCard></section><div className="shell section"><LazyImpactWall caseStudies={hydratedCases}/></div></>;
   } else if(section==='how-it-works') {
-    const networkCms=await getCmsModule('network_cases_workflow');
+    const networkCms=await cachedCmsModule('network_cases_workflow');
     content=<><PageIntro title="How it works" description="Start with your business requirements and agree the next steps with our team."/><section className="shell section"><Steps steps={site.steps}/><div className="actions"><Link className="button" href="/warehouse-booking">Book warehouse space</Link><Link className="button secondary" href="/contact">Share your requirements</Link></div></section><section className="shell section"><WorkflowComparison rows={networkCms.workflowComparisonRows}/></section></>;
   } else if(section==='faq') {
-    const rows=cleanRows(await list('faq'));
+    const rows=cleanRows(await cachedEntryList('faq'));
     const resolvedFaqs=rows.length
       ?rows.map((row,index)=>({key:String(row.key||`faq-${index}`),title:String(row.title??''),answer:String(row.answer??'')}))
       :defaultFaqs.map(([title,answer],index)=>({key:`default-faq-${index}`,title,answer}));
@@ -120,8 +120,8 @@ export default async function StorefrontCatchAllPage({params,searchParams}:Args)
     content=<><PageIntro title="Frequently asked questions" description="Find answers about seller services, storage, booking and payments."/><SplitFaqSection rows={resolvedFaqs} heading="Browse every ZYNTEK answer"/><section className="shell section"><SmartFaq rows={resolvedFaqs}/></section></>;
   } else if(section==='blog') {
     const [blogRows,playbooksCms]=await Promise.all([
-      list('blog'),
-      getCmsModule('seller_playbooks'),
+      cachedEntryList('blog'),
+      cachedCmsModule('seller_playbooks'),
     ]);
     const posts=cleanRows(blogRows).map(decorate);
     const hydratedBuiltins=playbooksCms.playbooks.map(pb=>{
@@ -135,12 +135,12 @@ export default async function StorefrontCatchAllPage({params,searchParams}:Args)
       ?<><PageIntro label="Playbooks" title={article.title} description={article.description}/><BlogPlaybookArticle playbook={article}/></>
       :<><PageIntro title="Seller Playbooks & Checklists" description="Step-by-step SOPs, compliance guides, and printable operational checklists for Indian online brands."/><BlogPlaybookIndex playbooks={playbooks}/></>;
   } else if(legalPaths.includes(section)) {
-    const policy=await get('legal',section);
+    const policy=await cachedEntryGet('legal',section);
     content=<><PageIntro title={policy&&active(policy)?policy.title:routeTitles[section]}/><section className="shell section prose">
       {policy&&active(policy)?<p className="preserve">{policy.body}</p>:section==='cookie-policy'?<p>Sign-in uses a session cookie. Optional analytics stores a browser and session identifier only after you allow it.</p>:<p>This page is awaiting approved content. Use the contact page for current policies or refer to the terms displayed on your quote.</p>}
       {section==='cookie-policy'?<CookieChoices/>:<Link className="text-link" href="/contact">Contact the team</Link>}</section></>;
   } else if(section==='cart'||section==='checkout') {
-    const [prdRows,svcRows]=await Promise.all([list('product'),list('service')]);
+    const [prdRows,svcRows]=await Promise.all([cachedEntryList('product'),cachedEntryList('service')]);
     const prd=cleanRows(prdRows).map(decorate);
     const fixedSvcs=cleanRows(svcRows).filter(s=>s.checkout&&s.priceType==='fixed');
     const rzpCfg=getRazorpayConfig();

@@ -9,7 +9,7 @@ import {
   type AuditLanguage,
   type AuditMarketplace,
   type AuditType,
-} from '@/lib/free-audit-shared';
+} from '@/lib/free-audit-constants';
 import {pushToast} from './toast-provider';
 
 export interface FreeAuditFormProps {

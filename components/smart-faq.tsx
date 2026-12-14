@@ -1,7 +1,7 @@
 'use client';
 
 import {useId,useMemo,useState} from 'react';
-import {AnimatePresence,motion} from 'framer-motion';
+import {AnimatePresence,m} from 'framer-motion';
 import {ArrowRight,ChevronDown,MessageCircle,Search,Sparkles,X} from 'lucide-react';
 import {
   dispatchAskZeni,
@@ -66,7 +66,7 @@ export function SmartFaq({rows}:{rows:RawFaq[]}) {
           onClick={()=>setTopic(item)}
         >
           {active&&!reduce&&(
-            <motion.span layoutId="faq-topic-pill" className="sf-impact-tab-pill" transition={{type:'spring',stiffness:420,damping:32}}/>
+            <m.span layoutId="faq-topic-pill" className="sf-impact-tab-pill" transition={{type:'spring',stiffness:420,damping:32}}/>
           )}
           <span className="sf-impact-tab-label">{item}</span>
         </button>;
@@ -91,7 +91,7 @@ export function SmartFaq({rows}:{rows:RawFaq[]}) {
             </button>
             <AnimatePresence initial={false}>
               {isOpen&&(
-                <motion.div
+                <m.div
                   initial={reduce?false:{height:0,opacity:0}}
                   animate={{height:'auto',opacity:1}}
                   exit={reduce?undefined:{height:0,opacity:0}}
@@ -99,7 +99,7 @@ export function SmartFaq({rows}:{rows:RawFaq[]}) {
                   style={{overflow:'hidden'}}
                 >
                   <p className="sf-faq-answer">{item.answer}</p>
-                </motion.div>
+                </m.div>
               )}
             </AnimatePresence>
           </AnimatedCard>;

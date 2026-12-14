@@ -2,7 +2,8 @@
 
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import Link from 'next/link';
-import {AnimatePresence,motion,useIsPresent} from 'framer-motion';
+import {getImageProps} from 'next/image';
+import {AnimatePresence,m,useIsPresent} from 'framer-motion';
 import {ArrowUpRight,ChevronLeft,ChevronRight,Pause,Play} from 'lucide-react';
 import {canAutoAdvance,SLIDE_INTERVAL_MS,wrapSlide} from '@/lib/slideshow-policy';
 import type {HomepageSlide} from '@/lib/hero-media';
@@ -50,16 +51,25 @@ const SLIDE_EFFECTS=[
   },
 ] as const;
 
-function Slide({slide,index,count,reducedMotion,priority,covered,onError}:{
-  slide:HomepageSlide;index:number;count:number;reducedMotion:boolean;priority:boolean;covered:boolean;
+function Slide({slide,index,count,hero,reducedMotion,priority,covered,onError}:{
+  slide:HomepageSlide;index:number;count:number;hero:boolean;reducedMotion:boolean;priority:boolean;covered:boolean;
   onError:()=>void;
 }) {
   const present=useIsPresent();
   const [useFallback,setUseFallback]=useState(false);
   const image=useFallback&&slide.fallback?slide.fallback:slide;
   const fx=SLIDE_EFFECTS[index%SLIDE_EFFECTS.length];
+  const sizes=hero?'(max-width: 760px) 100vw, 1520px':'(max-width: 760px) 100vw, 1340px';
+  const isLocalStatic=(src?:string)=>Boolean(src&&src.startsWith('/')&&!src.startsWith('//')&&!src.startsWith('/api/'));
+  const desktopProps=isLocalStatic(image.src)
+    ?getImageProps({alt:image.alt,fill:true,sizes,src:image.src}).props
+    :{src:image.src,srcSet:undefined,sizes:undefined};
+  const mobileSrc=!useFallback&&slide.mobileSrc?slide.mobileSrc:undefined;
+  const mobileSrcSet=isLocalStatic(mobileSrc)
+    ?getImageProps({alt:image.alt,fill:true,sizes,src:mobileSrc!}).props.srcSet
+    :mobileSrc;
   // Keep the outgoing photo behind the incoming one while gliding smoothly to a crossfade.
-  return <motion.div className="photo-slide" role="group" aria-roledescription="slide"
+  return <m.div className="photo-slide" role="group" aria-roledescription="slide"
     aria-label={(index+1)+' of '+count+': '+slide.title} aria-hidden={!present||covered||undefined}
     style={{zIndex:present?1:0}} initial={reducedMotion?false:fx.initial} animate={fx.animate}
     exit={{
@@ -81,20 +91,26 @@ function Slide({slide,index,count,reducedMotion,priority,covered,onError}:{
       rotate:{duration:fadeDuration,ease:slideEase},
       clipPath:{duration:fadeDuration,ease:slideEase},
     }}>
-    <motion.div className="photo-slide-image"
+    {priority&&<>
+      {mobileSrc&&<link rel="preload" as="image" media="(max-width: 680px)" href={mobileSrc}
+        imageSrcSet={isLocalStatic(mobileSrc)?mobileSrcSet:undefined} imageSizes={isLocalStatic(mobileSrc)?sizes:undefined} fetchPriority="high"/>}
+      <link rel="preload" as="image" media={mobileSrc?'(width > 680px)':undefined} href={desktopProps.src}
+        imageSrcSet={desktopProps.srcSet} imageSizes={desktopProps.sizes} fetchPriority="high"/>
+    </>}
+    <m.div className="photo-slide-image"
       initial={reducedMotion?false:{scale:fx.panFrom}} animate={{scale:fx.panTo}}
       transition={reducedMotion?{duration:0}:{
         scale:{duration:SLIDE_INTERVAL_MS/1000,ease:'linear'},
       }}>
       <picture>
-        {!useFallback&&slide.mobileSrc&&<source media="(max-width: 680px)" srcSet={slide.mobileSrc}/>}
-        <img src={image.src} alt={image.alt} loading={priority?'eager':'lazy'} fetchPriority={priority?'high':'auto'}
+        {mobileSrc&&<source media="(max-width: 680px)" srcSet={mobileSrcSet} sizes={isLocalStatic(mobileSrc)?sizes:undefined}/>}
+        <img src={desktopProps.src} srcSet={desktopProps.srcSet} sizes={desktopProps.sizes} alt={image.alt} loading={priority?'eager':'lazy'} fetchPriority={priority?'high':'auto'}
           width={1920} height={1080} decoding="async" draggable={false} onError={()=>{
             if(!useFallback&&slide.fallback)setUseFallback(true);else if(present)onError();
           }} style={{objectPosition:slide.objectPosition}}/>
       </picture>
-    </motion.div>
-  </motion.div>;
+    </m.div>
+  </m.div>;
 }
 
 export function HomepageSlideshow({slides,variant='gallery',active=true,covered=false,children}:{
@@ -241,7 +257,7 @@ export function HomepageSlideshow({slides,variant='gallery',active=true,covered=
       }}>
       <div className="photo-slide-stack" data-covered={covered}>
         <AnimatePresence initial={false} mode="sync">
-          <Slide key={displayed.revision} slide={slide} index={current} count={count} reducedMotion={motionReduced}
+          <Slide key={displayed.revision} slide={slide} index={current} count={count} hero={hero} reducedMotion={motionReduced}
             priority={hero&&current===0} covered={covered} onError={()=>setPhotoFailed(true)}/>
         </AnimatePresence>
       </div>

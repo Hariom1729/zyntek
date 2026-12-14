@@ -2,7 +2,7 @@
 
 import {useMemo,useState} from 'react';
 import {Archive,ArrowUpRight,Package,Plus,Save,Search,ShieldAlert,ShieldCheck,SlidersHorizontal} from 'lucide-react';
-import {rupees} from '@/lib/space-shared';
+import {rupees} from '@/lib/space-utils';
 import {AdminDrawer} from './admin-drawer';
 import {post,Status,useJob} from './interactive';
 import {ProductImagePicker,type PickerMediaItem} from './product-image-picker';

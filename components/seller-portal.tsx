@@ -21,7 +21,7 @@ import {
   type RestockAlert,
   type SellerInventoryRow,
 } from '@/lib/logistics-shared';
-import {indiaDate} from '@/lib/space-shared';
+import {indiaDate} from '@/lib/space-utils';
 import {AccountInventoryPortal} from './account-inventory';
 import {AccountSecurityCard} from './account-security';
 import {GatePassCard} from './gate-pass';

@@ -7,13 +7,13 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import {motion} from 'framer-motion';
+import {m} from 'framer-motion';
 import {useSafeReducedMotion} from './motion-primitives';
 import {
   SPACE_UNIT_STORAGE_KEY,
   spaceDisplayUnitLabels,
   type SpaceDisplayUnit,
-} from '@/lib/space-shared';
+} from '@/lib/space-utils';
 
 const UNIT_CHANGE_EVENT='zyntek-space-unit-changed';
 const UNITS:readonly SpaceDisplayUnit[]=['pallets','sqft','sqm'];
@@ -104,7 +104,7 @@ export function SpaceUnitSwitcher({
           onClick={()=>setUnit(option)}
         >
           {active&&!reduce&&(
-            <motion.span
+            <m.span
               layoutId={layoutId}
               className="sf-unit-pill-bg"
               transition={{type:'spring',stiffness:420,damping:32}}

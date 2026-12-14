@@ -1,4 +1,5 @@
 import {cookies} from 'next/headers';
+import {cache} from 'react';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {
@@ -49,7 +50,7 @@ export class Problem extends Error {
   constructor(message:string,public status=400) {super(message);}
 }
 
-export async function user() {
+const readSessionUser=cache(async()=>{
   const token=(await cookies()).get(sessionName)?.value;
   if(!token||!/^[a-f0-9]{64}$/.test(token)) return null;
   const session=await db.session.findFirst({
@@ -76,6 +77,10 @@ export async function user() {
     emailVerifiedAt:emailVerifiedAt?emailVerifiedAt.toISOString():null,
     phoneVerifiedAt:phoneVerifiedAt?phoneVerifiedAt.toISOString():null,
   };
+});
+
+export async function user() {
+  return readSessionUser();
 }
 
 export async function requireUser() {

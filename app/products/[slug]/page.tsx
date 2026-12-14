@@ -2,7 +2,8 @@ import type {Metadata} from 'next';
 import Link from 'next/link';
 import {notFound,permanentRedirect} from 'next/navigation';
 import {ArrowRight} from 'lucide-react';
-import {active,get,list,type Row} from '@/lib/db';
+import {active,type Row} from '@/lib/db';
+import {cachedEntryGet,cachedEntryList} from '@/lib/public-cache';
 import {amountINR,currentRate} from '@/lib/commerce';
 import {cataloguePhotos,decorateCatalogue} from '@/lib/catalogue-media';
 import {resolvedVisual} from '@/lib/media';
@@ -35,8 +36,8 @@ export default async function ProductDetailPage({params,searchParams}:Props) {
   const pathname=`/products/${slug}`;
   const [{site,current,assistant,assets,seo},item,prdRows]=await Promise.all([
     getRouteShellData(pathname),
-    get('product',slug),
-    list('product'),
+    cachedEntryGet('product',slug),
+    cachedEntryList('product'),
   ]);
   if(seo?.redirect&&seo.redirect!==pathname&&/^\/(?!\/)[^\\\s]+$/.test(seo.redirect))permanentRedirect(seo.redirect);
   if(!item||!active(item))notFound();

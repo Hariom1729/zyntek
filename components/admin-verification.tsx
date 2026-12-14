@@ -1,6 +1,6 @@
 'use client';
 import {useMemo,useState} from 'react';
-import {motion} from 'framer-motion';
+import {m} from 'framer-motion';
 import {CheckCircle2,FileCheck2,QrCode,ShieldAlert,ShieldCheck,Truck,Wallet,XCircle} from 'lucide-react';
 import {SELLER_STATUS_LABEL,type SellerProfileDto} from '@/lib/portal-shared';
 import type {AsnRecord} from '@/lib/logistics-shared';
@@ -127,7 +127,7 @@ export function AdminVerificationCenter({
       {([['kyc','Seller KYC Queue ('+sellers.length+')',FileCheck2],['asn','Warehouse ASNs & Stock ('+initial.asns.length+')',Truck],['gate','QR Gate Pass Verification',QrCode],['payments','Order & Payment Verification',Wallet]] as const).map(([id,label,Icon])=>{
         const active=tab===id;
         return <button key={id} type="button" role="tab" aria-selected={active} className={'glide-tab'+(active?' is-active':'')} onClick={()=>setTab(id)}>
-          {active&&<motion.span layoutId="admin-verif-pill" className="glide-pill" transition={{type:'spring',stiffness:420,damping:32}}/>}
+          {active&&<m.span layoutId="admin-verif-pill" className="glide-pill" transition={{type:'spring',stiffness:420,damping:32}}/>}
           <span className="glide-label"><Icon size={15}/> {label}</span>
         </button>;
       })}

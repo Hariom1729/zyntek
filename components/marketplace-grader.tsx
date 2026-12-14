@@ -2,7 +2,7 @@
 
 import {useId,useMemo,useState,type FormEvent} from 'react';
 import Link from 'next/link';
-import {motion} from 'framer-motion';
+import {m} from 'framer-motion';
 import {ArrowRight,ArrowUpRight,Award,CheckCircle2,Loader2,Send,SlidersHorizontal} from 'lucide-react';
 import {
   buildGraderContactHref,
@@ -156,7 +156,7 @@ export function MarketplaceGrader({title,config}:{title?:string;config?:GraderCu
         <div className="sf-grader-gauge-wrap">
           <svg viewBox="0 0 160 160" width="160" height="160" className="sf-grader-gauge" role="img" aria-label={`Readiness score ${result.totalScore} out of 100`}>
             <circle cx="80" cy="80" r={radius} className="sf-grader-gauge-track"/>
-            <motion.circle
+            <m.circle
               cx="80"
               cy="80"
               r={radius}

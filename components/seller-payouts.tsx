@@ -10,7 +10,7 @@ import {
   type SellerPayoutLedgerDto,
   type SellerPayoutSummaryDto,
 } from '@/lib/marketplace-payouts-shared';
-import {inr} from '@/lib/space-shared';
+import {inr} from '@/lib/space-utils';
 import {AnimatedCard,AnimatedCardGrid} from './animated-card';
 import {post,Status,useJob} from './interactive';
 

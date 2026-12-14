@@ -2,9 +2,9 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {usePathname} from 'next/navigation';
 import Script from 'next/script';
-import {motion,useReducedMotion} from 'framer-motion';
+import {m,useReducedMotion} from 'framer-motion';
 import {ArrowRight,CheckCircle2,Layers3,Loader2,Mail,ShieldCheck,X} from 'lucide-react';
-import {crmServices,isPopupAllowedOnPath,isPopupExcludedPath,popupFieldsSchema,popupFieldLabels,type CrmActivityEvent,type PopupField,type PopupSettings} from '@/lib/crm-shared';
+import {crmServices,isPopupAllowedOnPath,isPopupExcludedPath,popupFieldLabels,validatePopupQuickField,type CrmActivityEvent,type PopupField,type PopupSettings} from '@/lib/crm-constants';
 import type {EnquiryChallenge} from '@/lib/crm-challenge';
 import {pushToast} from './toast-provider';
 import {AUTH_CHANGED_EVENT} from './auth-modal';
@@ -157,15 +157,28 @@ export function CustomerLeadPopup({signedIn,brand,logo,email,suppressed=false}:{
     if(isSignedIn||suppressed||isPopupExcludedPath(pathname)||config)return;
     if(storedSubmission()){setSubmitted(true);return;}
     const controller=new AbortController();
-    fetch('/api/crm/popup-config',{signal:controller.signal,cache:'no-store'})
-      .then(response=>response.ok?response.json():null)
-      .then((data:PublicPopupConfig|null)=>{
-        if(!data||controller.signal.aborted)return;
-        if(data.submitted){markSubmitted();setSubmitted(true);}
-        setConfig(data);
-      })
-      .catch(()=>{});
-    return ()=>controller.abort();
+    let idleId=0;
+    let timerId=0;
+    const loadPopup=()=>{
+      fetch('/api/crm/popup-config',{signal:controller.signal,cache:'no-store'})
+        .then(response=>response.ok?response.json():null)
+        .then((data:PublicPopupConfig|null)=>{
+          if(!data||controller.signal.aborted)return;
+          if(data.submitted){markSubmitted();setSubmitted(true);}
+          setConfig(data);
+        })
+        .catch(()=>{});
+    };
+    if(typeof window.requestIdleCallback==='function') {
+      idleId=window.requestIdleCallback(loadPopup,{timeout:1200});
+    } else {
+      timerId=window.setTimeout(loadPopup,450);
+    }
+    return ()=>{
+      controller.abort();
+      if(idleId&&typeof window.cancelIdleCallback==='function')window.cancelIdleCallback(idleId);
+      if(timerId)window.clearTimeout(timerId);
+    };
   },[pathname,isSignedIn,config,suppressed]);
 
   useEffect(()=>{
@@ -236,8 +249,8 @@ export function CustomerLeadPopup({signedIn,brand,logo,email,suppressed=false}:{
         issues[field]=`Enter your ${popupFieldLabels[field].toLowerCase()}.`;
         continue;
       }
-      const parsed=popupFieldsSchema.shape[field].safeParse(value);
-      if(!parsed.success)issues[field]=parsed.error.issues[0].message;
+      const msg=validatePopupQuickField(field,value);
+      if(msg)issues[field]=msg;
     }
     if(!contactConsent)issues.contactConsent='Confirm that ZYNTEK may contact you about your enquiry.';
     if(challenge?.mode==='local'&&!captchaAnswer.trim())issues.captchaAnswer='Enter the answer to the security check.';
@@ -322,7 +335,7 @@ export function CustomerLeadPopup({signedIn,brand,logo,email,suppressed=false}:{
     <div className="crm-popup-shell">
       <button type="button" className="crm-popup-close" aria-label="Close enquiry popup" onClick={close} disabled={busy}><X size={20}/></button>
       {success?<div className="crm-popup-success">
-        <motion.span className="crm-success-icon" initial={reduce?false:{scale:.76,opacity:0}} animate={{scale:1,opacity:1}}><CheckCircle2 size={35}/></motion.span>
+        <m.span className="crm-success-icon" initial={reduce?false:{scale:.76,opacity:0}} animate={{scale:1,opacity:1}}><CheckCircle2 size={35}/></m.span>
         <h2 id="crm-popup-title" tabIndex={-1}>Thank you</h2>
         <p>{success}</p>
         <button type="button" className="button" onClick={close}>Continue Browsing <ArrowRight size={16}/></button>

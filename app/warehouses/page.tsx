@@ -1,7 +1,6 @@
 import type {Metadata} from 'next';
 import {permanentRedirect} from 'next/navigation';
-import {mappedFacilities} from '@/lib/warehouse-spaces';
-import {list} from '@/lib/db';
+import {cachedEntryList,cachedMappedFacilities} from '@/lib/public-cache';
 import {PublicFrame,cleanRows} from '@/components/public';
 import {WarehousePublic} from '@/components/warehouse-public-pages';
 import {buildBreadcrumbNode,buildWarehouseJsonLd} from '@/lib/seo-helpers';
@@ -18,8 +17,8 @@ export default async function WarehousesPage({searchParams}:{searchParams:Promis
   const query=Object.fromEntries(Object.entries(rawQuery).map(([k,v])=>[k,Array.isArray(v)?v[0]:v]));
   const [{site,current,assistant,seo},allWarehouses,facilities]=await Promise.all([
     getRouteShellData('/warehouses'),
-    list('warehouse'),
-    mappedFacilities(),
+    cachedEntryList('warehouse'),
+    cachedMappedFacilities(),
   ]);
   if(seo?.redirect&&seo.redirect!=='/warehouses'&&/^\/(?!\/)[^\\\s]+$/.test(seo.redirect))permanentRedirect(seo.redirect);
 
@@ -41,6 +40,6 @@ export default async function WarehousesPage({searchParams}:{searchParams:Promis
       buildBreadcrumbNode([{name:'Home',path:'/'},{name:'Warehouse Directory',path:'/warehouses'}]),
       ...warehouseSchemas,
     ]}/>
-    {await WarehousePublic({path:['warehouses'],query,current})}
+    {await WarehousePublic({path:['warehouses'],query,current,preloadedMapped:facilities})}
   </PublicFrame>;
 }

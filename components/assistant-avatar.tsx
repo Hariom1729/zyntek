@@ -1,7 +1,7 @@
 'use client';
 
 import {useEffect,useState,type RefObject} from 'react';
-import {motion} from 'framer-motion';
+import {m} from 'framer-motion';
 import {useSafeReducedMotion} from './motion-primitives';
 import {amplitudeToViseme,type AvatarGesture,type AvatarMood,type MouthViseme} from '@/lib/assistant-demos';
 
@@ -27,7 +27,7 @@ export function AssistantMiniAvatar({speaking,listening}:{speaking:boolean;liste
       <circle cx="13.8" cy="13.4" r="1" className="zeni-eye-fill"/>
       <circle cx="18.2" cy="13.4" r="1" className="zeni-eye-fill"/>
       {speaking&&!reduce?
-        <motion.ellipse cx="16" cy="16.4" rx="1.8" className="zeni-mouth-interior"
+        <m.ellipse cx="16" cy="16.4" rx="1.8" className="zeni-mouth-interior"
           animate={{ry:[0.6,1.8,0.8,1.5,0.6]}} transition={{duration:0.42,repeat:Infinity}}/>:
         <path d="M14 16.3q2 1.4 4 0" fill="none" strokeWidth="1.4" strokeLinecap="round" className="zeni-mouth-line"/>}
     </svg>
@@ -171,7 +171,7 @@ export function AssistantAvatar({mood,gesture,mouthLevelRef,visemeRef,compact=fa
 
   return <div className={'zeni-avatar-stage'+(compact?' is-compact':'')} data-mood={mood} data-gesture={gesture}>
     <div className="zeni-avatar-ring-wrap">
-      {!reduce&&(mood==='listening'||mood==='speaking')&&<motion.span className="zeni-avatar-pulse" aria-hidden="true"
+      {!reduce&&(mood==='listening'||mood==='speaking')&&<m.span className="zeni-avatar-pulse" aria-hidden="true"
         animate={{scale:[1,1.08+energy*0.07,1],opacity:[0.45,0.85,0.45]}}
         transition={{duration:mood==='speaking'?0.75:1.6,repeat:Infinity,ease:'easeInOut'}}/>}
       <svg viewBox="0 0 200 170" className="zeni-avatar-svg" role="img"
@@ -179,33 +179,33 @@ export function AssistantAvatar({mood,gesture,mouthLevelRef,visemeRef,compact=fa
         {/* Soft floor ground shadow */}
         <ellipse cx="100" cy="159" rx="52" ry="7" className="zeni-shadow-oval"/>
 
-        <motion.g style={{transformOrigin:'100px 145px'}} animate={torsoAnimate} transition={torsoTransition}>
+        <m.g style={{transformOrigin:'100px 145px'}} animate={torsoAnimate} transition={torsoTransition}>
           {/* Articulated Left Arm */}
-          <motion.g style={{transformOrigin:'66px 107px'}} animate={leftUpper} transition={
+          <m.g style={{transformOrigin:'66px 107px'}} animate={leftUpper} transition={
             effectiveGesture==='pricing'||effectiveGesture==='explain'?{duration:0.85,repeat:Infinity,ease:'easeInOut'}:gestureSpring
           }>
             <rect x="57" y="104" width="16" height="28" rx="8" className="zeni-suit-sleeve"/>
-            <motion.g style={{transformOrigin:'65px 128px'}} animate={leftForearm} transition={
+            <m.g style={{transformOrigin:'65px 128px'}} animate={leftForearm} transition={
               effectiveGesture==='pricing'||effectiveGesture==='explain'?{duration:0.85,repeat:Infinity,ease:'easeInOut'}:gestureSpring
             }>
               <rect x="58" y="124" width="14" height="20" rx="7" className="zeni-suit-sleeve"/>
               <circle cx="65" cy="145" r="7.2" className="zeni-skin"/>
-            </motion.g>
-          </motion.g>
+            </m.g>
+          </m.g>
 
           {/* Articulated Right Arm */}
-          <motion.g style={{transformOrigin:'134px 107px'}} animate={rightUpper} transition={
+          <m.g style={{transformOrigin:'134px 107px'}} animate={rightUpper} transition={
             effectiveGesture==='pricing'||effectiveGesture==='explain'?{duration:0.85,repeat:Infinity,ease:'easeInOut'}:gestureSpring
           }>
             <rect x="127" y="104" width="16" height="28" rx="8" className="zeni-suit-sleeve"/>
-            <motion.g style={{transformOrigin:'135px 128px'}} animate={rightForearm} transition={
+            <m.g style={{transformOrigin:'135px 128px'}} animate={rightForearm} transition={
               effectiveGesture==='wave'?{duration:0.46,repeat:Infinity,ease:'easeInOut'}:
               effectiveGesture==='pricing'||effectiveGesture==='explain'?{duration:0.85,repeat:Infinity,ease:'easeInOut'}:gestureSpring
             }>
               <rect x="128" y="124" width="14" height="20" rx="7" className="zeni-suit-sleeve"/>
               <circle cx="135" cy="145" r="7.2" className="zeni-skin"/>
-            </motion.g>
-          </motion.g>
+            </m.g>
+          </m.g>
 
           {/* Torso / Blazer & Shirt */}
           <path d="M62 114c0-10 10-16 38-16s38 6 38 16v38c0 4-3 7-7 7H69c-4 0-7-3-7-7v-38z" className="zeni-suit"/>
@@ -218,7 +218,7 @@ export function AssistantAvatar({mood,gesture,mouthLevelRef,visemeRef,compact=fa
           <rect x="92" y="88" width="16" height="14" rx="6" className="zeni-skin-shadow"/>
 
           {/* Head Group */}
-          <motion.g style={{transformOrigin:'100px 88px'}} animate={headAnimate} transition={headTransition}>
+          <m.g style={{transformOrigin:'100px 88px'}} animate={headAnimate} transition={headTransition}>
             {/* Ears & Compact Wireless Headset */}
             <circle cx="67" cy="64" r="6.8" className="zeni-skin-shadow"/>
             <circle cx="133" cy="64" r="6.8" className="zeni-skin-shadow"/>
@@ -256,8 +256,8 @@ export function AssistantAvatar({mood,gesture,mouthLevelRef,visemeRef,compact=fa
 
             {/* 5-State Audio-Driven Viseme Mouth */}
             <VisemeMouth viseme={viseme} energy={energy}/>
-          </motion.g>
-        </motion.g>
+          </m.g>
+        </m.g>
       </svg>
     </div>
   </div>;

@@ -1,7 +1,7 @@
 'use client';
 
 import {useId,useMemo,useState} from 'react';
-import {motion} from 'framer-motion';
+import {m} from 'framer-motion';
 import Link from 'next/link';
 import {ArrowRight,Calculator,Clock,IndianRupee,Package,RotateCcw,Sparkles} from 'lucide-react';
 import {

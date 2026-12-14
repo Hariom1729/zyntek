@@ -1,11 +1,11 @@
 'use client';
 import {useState} from 'react';
 import Link from 'next/link';
-import {motion} from 'framer-motion';
+import {m} from 'framer-motion';
 import {ArrowRight} from 'lucide-react';
 import {BILLING_CYCLES,applyBillingCycleDiscount,type BillingCycle,type BillingCycleDef} from '@/lib/ui-helpers';
 import type {BillingShowcasePlanConfig} from '@/lib/site-config-shared';
-import {rupees} from '@/lib/space-shared';
+import {rupees} from '@/lib/space-utils';
 import {AnimatedCard,AnimatedCardGrid} from './animated-card';
 import {RollingNumber,useSafeReducedMotion} from './motion-primitives';
 
@@ -73,7 +73,7 @@ export function BillingCycleShowcase({
           return <button key={c.id} type="button" role="tab" aria-selected={active}
             className={'billing-seg-btn'+(active?' is-active':'')}
             onClick={()=>setCycle(c.id)}>
-            {active&&!reduce&&<motion.span layoutId={`billing-pill-${context}`} className="glide-pill" transition={{type:'spring',stiffness:420,damping:32}}/>}
+            {active&&!reduce&&<m.span layoutId={`billing-pill-${context}`} className="glide-pill" transition={{type:'spring',stiffness:420,damping:32}}/>}
             <span className="glide-label">
               {c.label}{c.badge?` (${c.badge})`:''}
             </span>

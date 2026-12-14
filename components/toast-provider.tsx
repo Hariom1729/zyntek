@@ -1,6 +1,6 @@
 'use client';
 import {createContext,useCallback,useContext,useEffect,useRef,useState,type ReactNode} from 'react';
-import {AnimatePresence,motion} from 'framer-motion';
+import {AnimatePresence,m} from 'framer-motion';
 import {useSafeReducedMotion} from './motion-primitives';
 import {AlertCircle,CheckCircle2,Info,X} from 'lucide-react';
 
@@ -158,7 +158,7 @@ export function ToastProvider({children}:{children:ReactNode}) {
       <AnimatePresence initial={false}>
         {toasts.map(toast=>{
           const Icon=toast.tone==='success'?CheckCircle2:toast.tone==='error'?AlertCircle:Info;
-          return <motion.div key={toast.id} layout
+          return <m.div key={toast.id} layout
             className={'toast-card is-'+toast.tone}
             data-toast-tone={toast.tone}
             initial={reduce?false:{opacity:0,y:-12,scale:.97}}
@@ -179,9 +179,9 @@ export function ToastProvider({children}:{children:ReactNode}) {
               <a className="text-link" href={toast.action.href}>{toast.action.label}</a>
             </div>}
             {!reduce&&toast.durationMs>0&&<div className="toast-progress" aria-hidden="true">
-              <motion.span initial={{scaleX:1}} animate={{scaleX:0}} transition={{duration:toast.durationMs/1000,ease:'linear'}}/>
+              <m.span initial={{scaleX:1}} animate={{scaleX:0}} transition={{duration:toast.durationMs/1000,ease:'linear'}}/>
             </div>}
-          </motion.div>;
+          </m.div>;
         })}
       </AnimatePresence>
     </div>
