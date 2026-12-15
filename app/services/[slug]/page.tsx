@@ -2,17 +2,17 @@ import type {Metadata} from 'next';
 import Link from 'next/link';
 import {notFound,permanentRedirect} from 'next/navigation';
 import {ArrowRight} from 'lucide-react';
-import {active,type Row} from '@/lib/db';
-import {cachedEntryGet,cachedEntryList} from '@/lib/public-cache';
-import {amountINR} from '@/lib/commerce';
-import {cataloguePhotos,decorateCatalogue,dedupeServiceVisuals} from '@/lib/catalogue-media';
-import {visuals} from '@/lib/visuals';
-import {AnimatedCard,AnimatedCardGrid} from '@/components/animated-card';
-import {ImageGallery,ImageReveal,RelatedRail} from '@/components/cinematic';
-import {CartAdd} from '@/components/interactive';
-import {CatalogueServiceCard,FAQ,PublicFrame,cleanRows} from '@/components/public';
-import {buildBreadcrumbNode,buildServiceJsonLd} from '@/lib/seo-helpers';
-import {buildCompanySchema,buildRouteMetadata,getRouteShellData,JsonLdScript} from '@/lib/page-loaders';
+import {active,type Row} from '@backend/db/db';
+import {cachedEntryGet,cachedEntryList} from '@backend/api/public-cache';
+import {amountINR} from '@backend/commerce/commerce';
+import {cataloguePhotos,decorateCatalogue,dedupeServiceVisuals} from '@backend/ops/catalogue-media';
+import {visuals} from '@shared/visuals';
+import {AnimatedCard,AnimatedCardGrid} from '@frontend/components/animated-card';
+import {ImageGallery,ImageReveal,RelatedRail} from '@frontend/components/cinematic';
+import {CartAdd} from '@frontend/components/interactive';
+import {CatalogueServiceCard,FAQ,PublicFrame,cleanRows} from '@frontend/components/public';
+import {buildBreadcrumbNode,buildServiceJsonLd} from '@shared/seo-helpers';
+import {buildCompanySchema,buildRouteMetadata,getRouteShellData,JsonLdScript} from '@backend/api/page-loaders';
 
 export const dynamic='force-dynamic';
 

@@ -2,8 +2,8 @@ import {expect,type Page} from '@playwright/test';
 import {randomBytes} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {db,save} from '../lib/db';
-import {asDate,emptyLayout,indiaDate,iso,newPosition,type Layout} from '../lib/space-shared';
+import {db,save} from '@backend/db/db';
+import {asDate,emptyLayout,indiaDate,iso,newPosition,type Layout} from '@shared/space-shared';
 
 try{process.loadEnvFile?.('.env');}catch{}
 

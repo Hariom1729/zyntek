@@ -2,10 +2,10 @@ node_modules/
 .next/
 next-env.d.ts
 *.tsbuildinfo
-data/
+/data/
 .env*
 !.env.example
 playwright-report/
 test-results/
 blob-report/
-data/real-photo-cache/
+/data/real-photo-cache/

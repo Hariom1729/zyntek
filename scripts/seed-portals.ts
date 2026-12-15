@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
-import {hashPassword} from '../lib/crypto';
-import {db} from '../lib/db';
-import {encryptSellerProfileFields} from '../lib/pii';
+import {hashPassword} from '@backend/db/crypto';
+import {db} from '@backend/db/db';
+import {encryptSellerProfileFields} from '@backend/db/pii';
 
 async function main() {
   if(!/^postgresql:\/\/zyntek:zyntek-local@127\.0\.0\.1:54329\/zyntek$/.test(process.env.DATABASE_URL??'')) {

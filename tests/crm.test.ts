@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
-import {blindIndex,hashRateLimitKey} from '../lib/crypto';
-import {db} from '../lib/db';
-import {isPopupExcludedPath} from '../lib/crm-shared';
+import {blindIndex,hashRateLimitKey} from '@backend/db/crypto';
+import {db} from '@backend/db/db';
+import {isPopupExcludedPath} from '@shared/crm-shared';
 
 const base=process.env.TEST_APP_URL??'http://localhost:3000';
 const tag='crm-'+randomBytes(4).toString('hex');

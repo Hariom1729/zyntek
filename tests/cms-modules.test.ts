@@ -1,27 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {db,save} from '../lib/db';
+import {db,save} from '@backend/db/db';
 import {
   CMS_MODULE_KEYS,
   CMS_MODULE_SCHEMAS,
   DEFAULT_CMS_MODULES,
   cloneCmsModule,
   mergeCmsModule,
-} from '../lib/cms-modules-shared';
+} from '@shared/cms-modules-shared';
 import {
   getAllCmsModulesAdmin,
   getCmsModule,
   getCmsModules,
   resetCmsModule,
   saveCmsModule,
-} from '../lib/cms-modules';
-import {evaluateMarketplaceReadiness} from '../lib/readiness-grader';
-import {generateChecklistPdf,resolveChecklistPdfInput} from '../lib/checklist-pdf';
-import {bookDockAppointment} from '../lib/logistics';
-import {translateKey} from '../lib/storefront-i18n';
-import {mergeNetworkHubs,resolvePinCodeReach} from '../lib/storefront-tools';
-import {mergePlaybooksWithCms} from '../lib/playbooks-data';
+} from '@backend/admin/cms-modules';
+import {evaluateMarketplaceReadiness} from '@ml/analytics/readiness-grader';
+import {generateChecklistPdf,resolveChecklistPdfInput} from '@backend/admin/checklist-pdf';
+import {bookDockAppointment} from '@backend/warehouse/logistics';
+import {translateKey} from '@shared/storefront-i18n';
+import {mergeNetworkHubs,resolvePinCodeReach} from '@shared/storefront-tools';
+import {mergePlaybooksWithCms} from '@shared/playbooks-data';
 
 const BASE_URL=process.env.TEST_BASE_URL||'http://127.0.0.1:3000';
 const TEST_ACTOR={id:'test-admin-cms',email:'owner@zyntek.example',role:'super-admin'};

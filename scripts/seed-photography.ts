@@ -1,6 +1,6 @@
-import {db} from '../lib/db';
-import {UNIQUE_MANAGED_MEDIA} from '../lib/media-manifest';
-import photos from '../lib/stock-photography.json';
+import {db} from '@backend/db/db';
+import {UNIQUE_MANAGED_MEDIA} from '@shared/media-manifest';
+import photos from '@shared/stock-photography.json';
 
 export async function seedPhotography() {
   await Promise.all(photos.map(({key,...photo})=>db.entry.upsert({

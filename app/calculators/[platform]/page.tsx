@@ -1,18 +1,18 @@
 import type {Metadata} from 'next';
 import Link from 'next/link';
 import {notFound,permanentRedirect} from 'next/navigation';
-import {PublicFrame} from '@/components/public';
-import {SellerPlatformCalculator} from '@/components/seller-calculator';
-import {MaskedHeadline} from '@/components/motion-primitives';
+import {PublicFrame} from '@frontend/components/public';
+import {SellerPlatformCalculator} from '@frontend/components/seller-calculator';
+import {MaskedHeadline} from '@frontend/components/motion-primitives';
 import {
   CALCULATOR_GROUPS,
   CALCULATOR_PLATFORM_SLUGS,
   resolveCalculatorPlatform,
   resolveCategoryFeeTable,
-} from '@/lib/seller-calculators';
-import {getSiteConfig} from '@/lib/site-config';
-import {buildBreadcrumbNode,resolveAbsoluteUrl} from '@/lib/seo-helpers';
-import {buildCompanySchema,buildRouteMetadata,getRouteShellData,JsonLdScript} from '@/lib/page-loaders';
+} from '@ml/analytics/seller-calculators';
+import {getSiteConfig} from '@backend/admin/site-config';
+import {buildBreadcrumbNode,resolveAbsoluteUrl} from '@shared/seo-helpers';
+import {buildCompanySchema,buildRouteMetadata,getRouteShellData,JsonLdScript} from '@backend/api/page-loaders';
 
 export const dynamic='force-dynamic';
 export const dynamicParams=false;

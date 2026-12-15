@@ -13,8 +13,8 @@ import {
   getCategoryCommissionForPlatform,
   getPlatformsByGroup,
   searchCategories,
-} from '../lib/seller-calculators';
-import {PUBLIC_STATIC_SITEMAP_PATHS} from '../lib/seo-helpers';
+} from '@ml/analytics/seller-calculators';
+import {PUBLIC_STATIC_SITEMAP_PATHS} from '@shared/seo-helpers';
 
 test('registry exposes all 11 platforms across 3 groups and registers all routes in sitemap',()=>{
   assert.equal(CALCULATOR_GROUPS.length,3);

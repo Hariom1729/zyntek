@@ -1,9 +1,9 @@
 import type {Metadata} from 'next';
 import {Inter} from 'next/font/google';
-import {AppProviders} from '@/components/app-providers';
-import {resolveSiteBaseUrl} from '@/lib/seo-helpers';
-import './globals.css';
-import './cinematic.css';
+import {AppProviders} from '@frontend/components/app-providers';
+import {resolveSiteBaseUrl} from '@shared/seo-helpers';
+import '@frontend/styles/globals.css';
+import '@frontend/styles/cinematic.css';
 
 const inter=Inter({
   subsets:['latin'],

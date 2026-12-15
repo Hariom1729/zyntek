@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { createHmac, randomBytes } from 'node:crypto';
 import { after, test } from 'node:test';
-import { db, save } from '../lib/db';
-import { confirmPayment } from '../lib/commerce';
-import { asDate, emptyLayout, indiaDate, iso, newPosition, type Layout } from '../lib/space-shared';
+import { db, save } from '@backend/db/db';
+import { confirmPayment } from '@backend/commerce/commerce';
+import { asDate, emptyLayout, indiaDate, iso, newPosition, type Layout } from '@shared/space-shared';
 import { runNormalizedBackfill } from '../scripts/migrate-entries-to-normalized.mjs';
 
 const base = process.env.TEST_APP_URL ?? 'http://127.0.0.1:3000';

@@ -1,5 +1,5 @@
 import type {MetadataRoute} from 'next';
-import {ROBOTS_DISALLOW_PATHS,resolveAbsoluteUrl} from '@/lib/seo-helpers';
+import {ROBOTS_DISALLOW_PATHS,resolveAbsoluteUrl} from '@shared/seo-helpers';
 
 export default function robots():MetadataRoute.Robots {
   return {

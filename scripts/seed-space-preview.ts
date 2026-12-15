@@ -1,5 +1,5 @@
-import {db,save,transaction} from '../lib/db';
-import {asDate,indiaDate,iso,newPosition,emptyLayout,standardAddons,type Layout} from '../lib/space-shared';
+import {db,save,transaction} from '@backend/db/db';
+import {asDate,indiaDate,iso,newPosition,emptyLayout,standardAddons,type Layout} from '@shared/space-shared';
 
 async function preview() {
   if(process.env.ALLOW_REMOTE_PREVIEW!=='1'&&!/^postgresql:\/\/zyntek:zyntek-local@127\.0\.0\.1:54329\/zyntek$/.test(process.env.DATABASE_URL??''))

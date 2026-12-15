@@ -1,6 +1,6 @@
 import {expect,test} from '@playwright/test';
 import {randomBytes} from 'node:crypto';
-import {db,save} from '../lib/db';
+import {db,save} from '@backend/db/db';
 import {assertZeroHorizontalOverflow,attachStrictErrorListeners,cleanupE2EData,gotoReady,resetE2ERateLimits} from './helpers';
 
 test.describe('Product commerce flow & /track self-service lookup',()=>{

@@ -1,9 +1,10 @@
 import type {Metadata} from 'next';
 import {notFound,redirect} from 'next/navigation';
-import {user} from '@/lib/auth';
-import {isCustomerRole} from '@/lib/portal-shared';
-import {SellerPortalPage} from '@/components/seller-page';
-import {buildRouteMetadata,getWebsiteSettings} from '@/lib/page-loaders';
+import {user} from '@backend/auth/auth';
+import {isCustomerRole} from '@shared/portal-shared';
+import {SellerPortalPage} from '@frontend/components/seller-page';
+import {buildRouteMetadata,getWebsiteSettings} from '@backend/api/page-loaders';
+import {loadSellerPageData} from '@backend/api/portal-loaders';
 
 export const dynamic='force-dynamic';
 
@@ -21,5 +22,5 @@ export default async function SellerSectionPage({params}:Props) {
   const [site,current]=await Promise.all([getWebsiteSettings(),user()]);
   if(!current)redirect('/login?next='+encodeURIComponent(pathname));
   if(isCustomerRole(current.role))redirect('/account?upgrade=seller');
-  return <SellerPortalPage current={current} section={slug[0]??''} brand={site.brand}/>;
+  return <SellerPortalPage data={await loadSellerPageData({current,section:slug[0]??'',brand:site.brand})}/>;
 }

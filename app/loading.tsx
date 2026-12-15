@@ -1,4 +1,4 @@
-import {SkeletonGrid,SkeletonKpi} from '@/components/skeletons';
+import {SkeletonGrid,SkeletonKpi} from '@frontend/components/skeletons';
 
 export function LoadingSkeleton() {
   return <div className="loading-skeleton-stack" aria-hidden="true">

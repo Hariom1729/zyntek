@@ -1,7 +1,7 @@
 import {expect,test} from '@playwright/test';
 import {assertZeroHorizontalOverflow,attachStrictErrorListeners,gotoReady} from './helpers';
-import {blindIndex} from '../lib/crypto';
-import {db} from '../lib/db';
+import {blindIndex} from '@backend/db/crypto';
+import {db} from '@backend/db/db';
 
 const CORE_ROUTES=[
   '/',

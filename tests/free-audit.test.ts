@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import {randomInt} from 'node:crypto';
 import {after,test} from 'node:test';
-import {blindIndex} from '../lib/crypto';
-import {db} from '../lib/db';
-import {freeAuditSubmissionSchema,normalizeAuditIndianPhone} from '../lib/free-audit-shared';
-import {submitFreeAuditLead} from '../lib/crm';
+import {blindIndex} from '@backend/db/crypto';
+import {db} from '@backend/db/db';
+import {freeAuditSubmissionSchema,normalizeAuditIndianPhone} from '@shared/free-audit-shared';
+import {submitFreeAuditLead} from '@backend/admin/crm';
 
 const base=process.env.TEST_APP_URL??'http://127.0.0.1:3000';
 const createdRefs:string[]=[];

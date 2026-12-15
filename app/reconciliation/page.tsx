@@ -1,12 +1,12 @@
 import type {Metadata} from 'next';
 import Link from 'next/link';
 import {permanentRedirect} from 'next/navigation';
-import {PublicFrame} from '@/components/public';
-import {ReconciliationHub} from '@/components/marketplace-network';
-import {MaskedHeadline} from '@/components/motion-primitives';
-import {getCmsModule} from '@/lib/cms-modules';
-import {buildBreadcrumbNode,resolveAbsoluteUrl} from '@/lib/seo-helpers';
-import {buildCompanySchema,buildRouteMetadata,getRouteShellData,JsonLdScript} from '@/lib/page-loaders';
+import {PublicFrame} from '@frontend/components/public';
+import {ReconciliationHub} from '@frontend/components/marketplace-network';
+import {MaskedHeadline} from '@frontend/components/motion-primitives';
+import {getCmsModule} from '@backend/admin/cms-modules';
+import {buildBreadcrumbNode,resolveAbsoluteUrl} from '@shared/seo-helpers';
+import {buildCompanySchema,buildRouteMetadata,getRouteShellData,JsonLdScript} from '@backend/api/page-loaders';
 
 export const dynamic='force-dynamic';
 

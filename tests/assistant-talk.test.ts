@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {answerLocale,detectSpokenLocale} from '../lib/assistant-language';
-import {pickBestVoice,splitSpeechSentences} from '../lib/assistant-voice-client';
+import {answerLocale,detectSpokenLocale} from '@ml/analytics/assistant-language';
+import {pickBestVoice,splitSpeechSentences} from '@ml/client/assistant-voice-client';
 import {
   ALLOWED_VOICE_NAV_PATHS,
   inferCityMention,
   resolveVoiceUiCommand,
   sanitizeUiAction,
   toSpokenText,
-} from '../lib/assistant-brain';
+} from '@ml/server/assistant-brain';
 
 const origin=process.env.TEST_APP_URL??'http://localhost:3000';
 

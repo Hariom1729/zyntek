@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {randomBytes,createHmac} from 'node:crypto';
-import {db,get,list,save} from '../lib/db';
-import {getSiteConfig} from '../lib/site-config';
-import {applyRefundUpdate,dayInIndia,openCheckout,quoteBooking,quoteCart,quoteToken,refundPayment} from '../lib/commerce';
-import {handle} from '../lib/api';
-import {analytics} from '../lib/admin';
+import {db,get,list,save} from '@backend/db/db';
+import {getSiteConfig} from '@backend/admin/site-config';
+import {applyRefundUpdate,dayInIndia,openCheckout,quoteBooking,quoteCart,quoteToken,refundPayment} from '@backend/commerce/commerce';
+import {handle} from '@backend/api/api';
+import {analytics} from '@backend/admin/admin';
 const origin=process.env.TEST_APP_URL??'http://localhost:3000';
 const tag='check-'+randomBytes(5).toString('hex');
 const json={'content-type':'application/json',origin};

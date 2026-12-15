@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict';
 import {after,test} from 'node:test';
 import {randomUUID} from 'node:crypto';
-import {db,save} from '../lib/db';
-import {generateChecklistPdf} from '../lib/checklist-pdf';
-import {calculatePalletStack,generateStackedBoxPositions,parseCartonDimensionsFromSpec} from '../lib/pallet-stacking';
-import {buildGraderContactHref,evaluateMarketplaceReadiness} from '../lib/readiness-grader';
+import {db,save} from '@backend/db/db';
+import {generateChecklistPdf} from '@backend/admin/checklist-pdf';
+import {calculatePalletStack,generateStackedBoxPositions,parseCartonDimensionsFromSpec} from '@ml/analytics/pallet-stacking';
+import {buildGraderContactHref,evaluateMarketplaceReadiness} from '@ml/analytics/readiness-grader';
 import {
   convertBetweenSpaceUnits,
   convertSqFtToUnit,
   formatRatePerSpaceUnit,
   formatSpaceArea,
   formatSpaceDimensions,
-} from '../lib/space-shared';
+} from '@shared/space-shared';
 
 const origin=process.env.TEST_APP_URL??'http://localhost:3000';
 

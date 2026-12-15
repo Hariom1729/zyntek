@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import {after,test} from 'node:test';
 import {createHmac,randomBytes} from 'node:crypto';
-import {handle} from '../lib/api';
-import {db,get,save} from '../lib/db';
-import {signLocalSandboxPayment} from '../lib/razorpay-server';
-import {asDate,emptyLayout,indiaDate,iso,newPosition,type Layout} from '../lib/space-shared';
+import {handle} from '@backend/api/api';
+import {db,get,save} from '@backend/db/db';
+import {signLocalSandboxPayment} from '@backend/commerce/razorpay-server';
+import {asDate,emptyLayout,indiaDate,iso,newPosition,type Layout} from '@shared/space-shared';
 
 const base=process.env.TEST_APP_URL??'http://localhost:3000';
 const runId=randomBytes(4).toString('hex');

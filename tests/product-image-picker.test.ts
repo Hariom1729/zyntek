@@ -4,10 +4,10 @@ import {unlink} from 'node:fs/promises';
 import {join} from 'node:path';
 import {test} from 'node:test';
 import sharp from 'sharp';
-import {db,get} from '../lib/db';
-import {createSessionRecord,sessionName} from '../lib/auth';
-import {hashPassword} from '../lib/crypto';
-import {assertSafeRemoteImageUrl,unwrapGoogleImageUrl} from '../lib/media-import';
+import {db,get} from '@backend/db/db';
+import {createSessionRecord,sessionName} from '@backend/auth/auth';
+import {hashPassword} from '@backend/db/crypto';
+import {assertSafeRemoteImageUrl,unwrapGoogleImageUrl} from '@backend/ops/media-import';
 
 const origin=process.env.TEST_APP_URL??'http://localhost:3000';
 const tag='media-test-'+randomBytes(4).toString('hex');

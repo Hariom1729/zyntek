@@ -3,9 +3,9 @@ import { randomBytes } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { db, get, save } from '../lib/db';
-import { quoteCart } from '../lib/commerce';
-import { getSiteConfig, saveSiteConfig } from '../lib/site-config';
+import { db, get, save } from '@backend/db/db';
+import { quoteCart } from '@backend/commerce/commerce';
+import { getSiteConfig, saveSiteConfig } from '@backend/admin/site-config';
 import {
   computeOrderShippingPaise,
   DEFAULT_SITE_CONFIG,
@@ -13,13 +13,13 @@ import {
   resolveEffectiveGstPct,
   siteConfigSchema,
   type SiteConfig,
-} from '../lib/site-config-shared';
-import { priceSpaces } from '../lib/warehouse-spaces';
-import { getWorkspaceCurrentCharges } from '../lib/billing-engine';
-import { calculate3plSavings, calculateFulfillmentBundle } from '../lib/storefront-tools';
-import { resolveCalculatorPlatform, resolveCategoryFeeTable } from '../lib/seller-calculators';
-import { applyBillingCycleDiscount } from '../lib/ui-helpers';
-import { asDate, emptyLayout, indiaDate, iso, newPosition, type Layout } from '../lib/space-shared';
+} from '@shared/site-config-shared';
+import { priceSpaces } from '@backend/warehouse/warehouse-spaces';
+import { getWorkspaceCurrentCharges } from '@backend/commerce/billing-engine';
+import { calculate3plSavings, calculateFulfillmentBundle } from '@shared/storefront-tools';
+import { resolveCalculatorPlatform, resolveCategoryFeeTable } from '@ml/analytics/seller-calculators';
+import { applyBillingCycleDiscount } from '@frontend/lib/ui-helpers';
+import { asDate, emptyLayout, indiaDate, iso, newPosition, type Layout } from '@shared/space-shared';
 
 const base = process.env.TEST_APP_URL ?? 'http://127.0.0.1:3000';
 const runId = randomBytes(4).toString('hex');
@@ -303,9 +303,14 @@ test('strict client/server import boundary: zero "use client" files import serve
     /from\s+['"]next\/headers['"]/,
     /from\s+['"]pdf-lib['"]/,
     /from\s+['"]node:crypto['"]/,
+    /from\s+['"](?:@backend\/|@ml\/server\/)/,
     /from\s+['"](?:@\/lib\/|\.\.?\/(?:lib\/)?)(?:db|auth|commerce|site-config|cms-modules|checklist-pdf|bulk-pricing|receipt-pdf|invoice-snapshot|normalized-commerce)['"]/,
   ];
-  const dirs = [join(process.cwd(), 'components'), join(process.cwd(), 'app')];
+  const dirs = [
+    join(process.cwd(), 'frontend'),
+    join(process.cwd(), 'ml', 'client'),
+    join(process.cwd(), 'app'),
+  ];
   const violations: string[] = [];
 
   function walk(dir: string) {

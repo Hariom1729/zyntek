@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import {randomInt} from 'node:crypto';
 import {after,test} from 'node:test';
-import {blindIndex,hashAuthToken} from '../lib/crypto';
-import {db} from '../lib/db';
+import {blindIndex,hashAuthToken} from '@backend/db/crypto';
+import {db} from '@backend/db/db';
 import {
   normalizeIndianPhoneStrict,
   safeReturnTo,
   sendPhoneLoginOtp,
   startGoogleOAuth,
-} from '../lib/dynamic-auth';
+} from '@backend/auth/dynamic-auth';
 
 const base=process.env.TEST_APP_URL??'http://127.0.0.1:3000';
 

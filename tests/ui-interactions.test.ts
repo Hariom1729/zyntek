@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {test} from 'node:test';
-import {areas} from '../lib/admin-config';
-import {ADMIN_SIDEBAR_SUBLABELS,FIELD_HINTS,getFieldHint,getInfoTip,getSectionGuide,INFO_TIPS,SECTION_GUIDES} from '../lib/dashboard-help';
-import {applyBillingCycleDiscount,filterCommandItems,optimisticToggleCodes,type CommandItem} from '../lib/ui-helpers';
+import {areas} from '@shared/admin-config';
+import {ADMIN_SIDEBAR_SUBLABELS,FIELD_HINTS,getFieldHint,getInfoTip,getSectionGuide,INFO_TIPS,SECTION_GUIDES} from '@frontend/lib/dashboard-help';
+import {applyBillingCycleDiscount,filterCommandItems,optimisticToggleCodes,type CommandItem} from '@frontend/lib/ui-helpers';
 
 const sampleItems:CommandItem[]=[
   {id:'pub',title:'Warehouse Directory',subtitle:'Ranchi, Bangalore hubs',href:'/warehouses',category:'Warehouses',keywords:['ranchi','map']},
@@ -86,10 +86,10 @@ test('dashboard What & Why clarity dictionary covers all portals, admin areas, t
   assert.ok(Object.keys(SECTION_GUIDES).length>=50);
 
   // Verify no 'use client' component imports server-only modules
-  const compDir=join(process.cwd(),'components');
+  const compDir=join(process.cwd(),'frontend','components');
   for(const file of readdirSync(compDir).filter(f=>f.endsWith('.tsx')||f.endsWith('.ts'))) {
     const src=readFileSync(join(compDir,file),'utf8');
     if(!/^['"]use client['"]/m.test(src.slice(0,80)))continue;
-    assert.ok(!/from\s+['"](?:@\/lib\/commerce|@\/lib\/auth|lib\/auth|next\/headers)['"]/.test(src),`Client boundary violation in ${file}`);
+    assert.ok(!/from\s+['"](?:@backend\/|@ml\/server\/|@\/lib\/commerce|@\/lib\/auth|lib\/auth|next\/headers)/.test(src),`Client boundary violation in ${file}`);
   }
 });

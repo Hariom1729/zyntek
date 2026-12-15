@@ -1,11 +1,12 @@
 import type {Metadata} from 'next';
 import {notFound,permanentRedirect} from 'next/navigation';
-import {Problem} from '@/lib/auth';
-import {cachedEntryGet} from '@/lib/public-cache';
-import {PublicFrame} from '@/components/public';
-import {WarehousePublic} from '@/components/warehouse-public-pages';
-import {buildBreadcrumbNode,buildWarehouseJsonLd} from '@/lib/seo-helpers';
-import {buildCompanySchema,buildRouteMetadata,getRouteShellData,JsonLdScript} from '@/lib/page-loaders';
+import {Problem} from '@backend/auth/auth';
+import {cachedEntryGet} from '@backend/api/public-cache';
+import {PublicFrame} from '@frontend/components/public';
+import {WarehousePublic} from '@frontend/components/warehouse-public-pages';
+import {buildBreadcrumbNode,buildWarehouseJsonLd} from '@shared/seo-helpers';
+import {buildCompanySchema,buildRouteMetadata,getRouteShellData,JsonLdScript} from '@backend/api/page-loaders';
+import {loadWarehousePublicData} from '@backend/api/portal-loaders';
 
 export const dynamic='force-dynamic';
 
@@ -31,7 +32,7 @@ export default async function WarehouseDetailPage({params,searchParams}:Props) {
   if(seo?.redirect&&seo.redirect!==pathname&&/^\/(?!\/)[^\\\s]+$/.test(seo.redirect))permanentRedirect(seo.redirect);
 
   try {
-    const view=await WarehousePublic({path:['warehouses',id],query,current});
+    const viewData=await loadWarehousePublicData({path:['warehouses',id],query,current});
     return <PublicFrame site={site} signedIn={!!current} userRole={current?.role} assistant={assistant} checkoutPage>
       <JsonLdScript items={[
         ...buildCompanySchema(site),
@@ -45,7 +46,7 @@ export default async function WarehouseDetailPage({params,searchParams}:Props) {
           openingHours:facility.openingHours,
         })]:[]),
       ]}/>
-      {view}
+      <WarehousePublic data={viewData}/>
     </PublicFrame>;
   } catch(error) {
     if(error instanceof Problem&&error.status===404)notFound();

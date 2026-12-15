@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
-import { db, save } from '../lib/db';
-import { getSiteConfig, saveSiteConfig } from '../lib/site-config';
-import type { SiteConfig } from '../lib/site-config-shared';
+import { db, save } from '@backend/db/db';
+import { getSiteConfig, saveSiteConfig } from '@backend/admin/site-config';
+import type { SiteConfig } from '@shared/site-config-shared';
 import {
   assertZeroHorizontalOverflow,
   attachStrictErrorListeners,

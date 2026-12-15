@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {canInitializeWarehouseWebGL,canLoadWarehouseScene} from '../lib/warehouse-hero-policy';
-import {canAutoAdvance,SLIDE_INTERVAL_MS,wrapSlide} from '../lib/slideshow-policy';
-import {HERO_3D_SLIDES,HERO_SLIDES,OPERATIONS_SLIDES,homepageHeroSlides} from '../lib/hero-media';
-import existingCatalogue from '../lib/stock-photography.json';
+import {canInitializeWarehouseWebGL,canLoadWarehouseScene} from '@frontend/lib/warehouse-hero-policy';
+import {canAutoAdvance,SLIDE_INTERVAL_MS,wrapSlide} from '@frontend/lib/slideshow-policy';
+import {HERO_3D_SLIDES,HERO_SLIDES,OPERATIONS_SLIDES,homepageHeroSlides} from '@shared/hero-media';
+import existingCatalogue from '@shared/stock-photography.json';
 import {access,readFile} from 'node:fs/promises';
 
 test('warehouse hero preserves the photo on motion-reduced, data-saving and constrained devices',()=>{

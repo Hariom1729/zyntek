@@ -1,0 +1,1294 @@
+{
+  "version": "1.0.0",
+  "threshold": 0.28,
+  "description": "ZYNTEK Zeni bilingual (en-IN / hi-IN / Hinglish) 28-intent training corpus for Text Chat & Voice Mode.",
+  "intents": [
+    {
+      "intent": "greeting",
+      "link": "/services",
+      "action": "page",
+      "responses": {
+        "en-IN": {
+          "answer": "Hello! I am {assistantName}, ZYNTEK’s operations assistant. I can help you with marketplace account management, live 2D and 3D warehouse bay booking, quick commerce dark-store prep, fee calculators, and our 50 packaging supplies.",
+          "spoken": "Hello! I am {assistantName} from ZYNTEK. Ask me about marketplace services, warehouse bay booking, quick commerce, or packaging supplies."
+        },
+        "hi-IN": {
+          "answer": "नमस्ते! मैं {assistantName} हूँ, ZYNTEK की असिस्टेंट। मैं मार्केटप्लेस अकाउंट मैनेजमेंट, लाइव गोदाम स्लॉट बुकिंग, क्विक कॉमर्स और पैकेजिंग सप्लाई में आपकी मदद कर सकती हूँ।",
+          "spoken": "नमस्ते! मैं ZYNTEK से {assistantName} हूँ। आप मुझसे गोदाम बुकिंग, मार्केटप्लेस सेवाओं या पैकेजिंग प्रोडक्ट्स के बारे में पूछ सकते हैं।"
+        }
+      },
+      "patterns": [
+        "hi",
+        "hello zeni",
+        "hey there good morning",
+        "good afternoon zeni are you online",
+        "good evening team zyntek",
+        "helo anyone there",
+        "hlo zeni need some help",
+        "hi zeni what all can you help me with",
+        "what can you do for my ecommerce business",
+        "tell me your capabilities zeni",
+        "namaste zeni",
+        "namaskar ji kaise ho",
+        "kem cho namaste",
+        "zeni aap kya kya kar sakte ho",
+        "mujhe thodi madad chahiye hello",
+        "नमस्ते ज़ेनी",
+        "हेलो आप मेरी क्या मदद कर सकती हैं",
+        "सुप्रभात ज़िन्टेक असिस्टेंट",
+        "नमस्कार मुझे जानकारी चाहिए",
+        "hey zeni i am new here guide me",
+        "yo hello assistant",
+        "hello zeni good morning",
+        "hi zyntek assistant are you there",
+        "hey zeni how are you today",
+        "hello ji namaste zeni",
+        "hii zeni kya haal hai",
+        "नमस्ते ज़ेनी कैसी हो",
+        "हेलो ज़िन्टेक असिस्टेंट नमस्कार",
+        "हाय ज़ेनी गुड मॉर्निंग"
+      ]
+    },
+    {
+      "intent": "thanks_goodbye",
+      "responses": {
+        "en-IN": {
+          "answer": "You are very welcome! Feel free to open chat or tap the microphone anytime you need help with warehouse slots, marketplace growth, or packaging orders.",
+          "spoken": "You are welcome! Reach out anytime you need help with warehouse bookings, marketplace growth, or orders."
+        },
+        "hi-IN": {
+          "answer": "आपका बहुत धन्यवाद! जब भी गोदाम स्लॉट, मार्केटप्लेस ग्रोथ या ऑर्डर में मदद चाहिए हो, बेझिझक पूछिए।",
+          "spoken": "आपका स्वागत है! जब भी गोदाम बुकिंग या ऑर्डर में मदद चाहिए तो बताइए।"
+        }
+      },
+      "patterns": [
+        "thank you so much zeni",
+        "thanks a lot that solved it",
+        "thx bye for now",
+        "awesome thanks goodbye",
+        "great help appreciate it bye",
+        "ok got it thank u",
+        "perfect thanks have a nice day",
+        "bye zeni see you later",
+        "thats all i needed thanks",
+        "nothing else thank you",
+        "shukriya zeni bahut madad mili",
+        "dhanyawad ji ab samajh aa gaya",
+        "theek hai thanks bye",
+        "bahut badiya shukriya",
+        "chalo dhanyavad phir milte hain",
+        "धन्यवाद ज़ेनी",
+        "शुक्रिया आपकी मदद के लिए",
+        "ठीक है बहुत बहुत धन्यवाद अलविदा",
+        "बस यही जानना था शुक्रिया",
+        "tysm zeni good night",
+        "cool thanks talk soon",
+        "thank you zeni goodbye",
+        "thanks a ton appreciate your help",
+        "many thanks zeni see ya",
+        "thank u ji shukriya bye",
+        "dhanyawad zeni bahut accha laga",
+        "बहुत बहुत धन्यवाद ज़ेनी अलविदा",
+        "शुक्रिया जी अब मैं चलता हूँ",
+        "थैंक यू सो मच बाय"
+      ]
+    },
+    {
+      "intent": "about_zyntek",
+      "link": "/about",
+      "action": "page",
+      "responses": {
+        "en-IN": {
+          "answer": "ZYNTEK is an integrated Indian e-commerce operations and 3PL warehousing partner headquartered in Ranchi with pan-India fulfillment hubs. We combine marketplace account management, quick-commerce dark-store replenishment, fee reconciliation, and commercial packaging supplies under one roof.",
+          "spoken": "ZYNTEK is an Indian ecommerce operations and 3PL warehousing partner combining marketplace management, quick commerce prep, reconciliation, and packaging supplies."
+        },
+        "hi-IN": {
+          "answer": "ZYNTEK एक भारतीय ई-कॉमर्स ऑपरेशंस और 3PL वेयरहाउसिंग पार्टनर है जिसका मुख्यालय रांची में है। हम मार्केटप्लेस अकाउंट मैनेजमेंट, क्विक कॉमर्स डार्क-स्टोर सप्लाई, पेआउट रिकन्सिलिएशन और पैकेजिंग सामग्री एक ही प्लेटफॉर्म पर देते हैं।",
+          "spoken": "ZYNTEK ई-कॉमर्स ब्रांड्स के लिए मार्केटप्लेस मैनेजमेंट, 3PL वेयरहाउसिंग, रिकन्सिलिएशन और पैकेजिंग सप्लाई एक साथ उपलब्ध कराता है।"
+        }
+      },
+      "patterns": [
+        "what is zyntek",
+        "tell me about zyntek company",
+        "who owns zyntek and what does your company do",
+        "give me an overview of zyntek business model",
+        "why should our brand choose zyntek over an agency",
+        "is zyntek an agency or a physical warehouse company",
+        "about your company and leadership team",
+        "where is zyntek headquarters based",
+        "what makes zyntek different from other 3pl providers",
+        "explain zyntek in simple words",
+        "zyntek kya hai aur kya kaam karta hai",
+        "aapki company kis cheez mein deal karti hai",
+        "zyntek ke baare mein bataiye",
+        "kya zyntek agency aur warehouse dono ek saath chalata hai",
+        "zyntek company kahan ki hai",
+        "ज़िन्टेक कंपनी क्या करती है",
+        "ज़िन्टेक के बारे में पूरी जानकारी दें",
+        "आपकी कंपनी अन्य एजेंसियों से अलग कैसे है",
+        "ज़िन्टेक का हेडक्वार्टर कहाँ है",
+        "abt zyntek operations company profile",
+        "who are you guys at zyntek",
+        "who is zyntek and what is your mission",
+        "tell me about zyntek fulfillment and ecommerce company",
+        "company background of zyntek india",
+        "zyntek kis type ki company hai batao",
+        "zyntek company profile aur ranchi hq ki jankari",
+        "ज़िन्टेक कंपनी का परिचय और काम बताइए",
+        "ज़िन्टेक क्या है और कब शुरू हुई",
+        "आपकी कंपनी ज़िन्टेक क्या सेवाएं देती है परिचय दें"
+      ]
+    },
+    {
+      "intent": "how_it_works",
+      "link": "/how-it-works",
+      "action": "page",
+      "responses": {
+        "en-IN": {
+          "answer": "Getting started with ZYNTEK follows three clear stages: first we audit compliance, catalog readiness, and SKU master dimensions; second we launch marketplace growth, pick-pack SLAs, and weekly fee audits; third we scale you across regional 3PL bays and 10-minute quick-commerce hubs.",
+          "spoken": "We start with a catalog and operations audit, align your marketplace listings or warehouse bays, and run daily dispatch and weekly payout checks."
+        },
+        "hi-IN": {
+          "answer": "ZYNTEK के साथ काम करने की प्रक्रिया तीन चरणों में होती है: पहले कैटलॉग व कंप्लायंस सेटअप, फिर रोज़ाना डिस्पैच SLA और विज्ञापन ग्रोथ, और तीसरे चरण में पैन-इंडिया हब व क्विक कॉमर्स विस्तार।",
+          "spoken": "हम पहले आपके अकाउंट और कैटलॉग का ऑडिट करते हैं, फिर वेयरहाउस स्लॉट और रोज़ाना ऑर्डर डिस्पैच व ग्रोथ संभालते हैं।"
+        }
+      },
+      "patterns": [
+        "how does zyntek work step by step",
+        "walk me through your onboarding workflow",
+        "how do we start working with zyntek",
+        "what happens after i sign up as a brand",
+        "explain the end to end process from receiving to dispatch",
+        "steps to onboard my brand with zyntek",
+        "how it works for new ecommerce sellers",
+        "what is your 3 step growth and fulfillment operating system",
+        "how long does onboarding take from start to go live",
+        "show me the operational workflow",
+        "zyntek ke saath kaam kaise shuru kare",
+        "onboarding ka pura process kya hota hai",
+        "aapka kaam karne ka tarika step by step samjhao",
+        "naya brand zyntek ke saath kaise jud sakta hai",
+        "shuruat kaise karni hogi process batao",
+        "ज़िन्टेक कैसे काम करता है",
+        "आपके साथ काम शुरू करने की प्रक्रिया क्या है",
+        "ऑनबोर्डिंग से डिस्पैच तक का पूरा प्रोसेस बताइए",
+        "नए सेलर कैसे जुड़ सकते हैं",
+        "hw does zyntek onboarding wrk",
+        "process to get started with ur team",
+        "how does the zyntek onboarding process work step by step",
+        "explain your 3 stage operating workflow",
+        "step by step guide to start working with zyntek",
+        "zyntek ka step by step working process samjhao",
+        "aapke saath onboarding se dispatch tak kaam kaise chalta hai",
+        "ज़िन्टेक के साथ काम करने का स्टेप बाय स्टेप तरीका",
+        "ऑनबोर्डिंग प्रक्रिया कैसे काम करती है समझाइए",
+        "शुरुआत से ऑर्डर डिस्पैच तक की कार्यप्रणाली"
+      ]
+    },
+    {
+      "intent": "contact_human_support",
+      "link": "/contact",
+      "action": "page",
+      "responses": {
+        "en-IN": {
+          "answer": "You can reach our seller operations desk via the Contact page, request a WhatsApp callback, or raise a direct support ticket right here in chat. Our multi-language specialists respond in English, Hindi, and major Indian regional languages.",
+          "spoken": "You can reach our operations desk through the Contact page, chat on WhatsApp, or ask me to open a support ticket with your email or phone."
+        },
+        "hi-IN": {
+          "answer": "आप हमारे कॉन्टैक्ट पेज, व्हाट्सएप सपोर्ट या यहीं चैट में सपोर्ट टिकट खोलकर हमारी टीम से बात कर सकते हैं। हमारी टीम हिंदी और अंग्रेजी दोनों में सहायता देती है।",
+          "spoken": "आप कॉन्टैक्ट पेज या व्हाट्सएप से हमारी टीम से जुड़ सकते हैं, या यहीं चैट में सपोर्ट टिकट बनवा सकते हैं।"
+        }
+      },
+      "patterns": [
+        "how can i contact your support team",
+        "give me customer care phone number or email",
+        "i want to talk to a real operations manager",
+        "can someone from your sales desk call me back",
+        "what are your support hours and contact details",
+        "need urgent help from a human specialist",
+        "where do i raise a support ticket or enquiry",
+        "do you have hindi speaking account managers",
+        "schedule a consultation call with zyntek team",
+        "how to reach zyntek office team",
+        "mujhe aapki team se baat karni hai",
+        "customer support ka contact number ya email milega",
+        "kisi real insaan ya manager se call par baat karwao",
+        "callback request kaise daale",
+        "hindi mein baat karne ke liye support hai kya",
+        "आपकी सपोर्ट टीम से संपर्क कैसे करें",
+        "मुझे किसी ऑपरेशंस मैनेजर से बात करनी है",
+        "कस्टमर केयर नंबर और ईमेल बताइए",
+        "कॉल बैक के लिए कहाँ रिक्वेस्ट करें",
+        "cntact details nd support timings pls",
+        "need a callback frm zyntek sales",
+        "give me zyntek phone number email and support contact",
+        "connect me with a human support executive or sales manager",
+        "how do i call or email zyntek customer support desk",
+        "zyntek support team ka phone number aur email id do",
+        "human executive se baat karni hai contact kaise kare",
+        "ज़िन्टेक कस्टमर सपोर्ट फोन नंबर और ईमेल आईडी",
+        "आपकी टीम से फोन या व्हाट्सएप पर बात कैसे होगी",
+        "सपोर्ट डेस्क से संपर्क करने का तरीका"
+      ]
+    },
+    {
+      "intent": "marketplace_management",
+      "link": "/marketplace-management",
+      "action": "page",
+      "responses": {
+        "en-IN": {
+          "answer": "ZYNTEK manages end-to-end daily seller operations across Amazon India, Flipkart, Myntra, Meesho, Ajio, Nykaa, JioMart, Tata Cliq, and FirstCry. We handle onboarding, listing hygiene, pricing updates, seller cases, buy-box protection, and SLA monitoring.",
+          "spoken": "We manage daily seller accounts across Amazon, Flipkart, Myntra, Meesho, Ajio, Nykaa, and JioMart including listings, cases, and SLA health."
+        },
+        "hi-IN": {
+          "answer": "ZYNTEK Amazon, Flipkart, Myntra, Meesho, Ajio, Nykaa और JioMart पर आपके सेलर अकाउंट का रोज़ाना संचालन संभालता है। इसमें लिस्टिंग अपडेट, प्राइसिंग, सेलर केस और अकाउंट हेल्थ शामिल हैं।",
+          "spoken": "हम Amazon, Flipkart, Myntra, Meesho और JioMart पर आपके सेलर अकाउंट की लिस्टिंग, केस और रोज़ाना ऑपरेशंस संभालते हैं।"
+        }
+      },
+      "patterns": [
+        "do you manage amazon and flipkart seller accounts",
+        "tell me about marketplace account management services",
+        "can you run my myntra ajio and nykaa seller central daily",
+        "meesho and jiomart seller account handling support",
+        "which indian ecommerce marketplaces do you support",
+        "full service seller central account management",
+        "need an agency to handle daily amazon flipkart operations",
+        "tata cliq and firstcry brand account operations",
+        "monthly retainer plans for marketplace account ops",
+        "who will handle seller support cases and daily hygiene",
+        "amazon aur flipkart account manage karwana hai",
+        "kya aap meesho aur myntra seller account sambhalte ho",
+        "marketplace account management mein kya kya milta hai",
+        "kaun kaun se online platforms par aap support dete hain",
+        "roz ka seller central kaam aapki team dekhegi kya",
+        "अमेज़न और फ्लिपकार्ट सेलर अकाउंट मैनेजमेंट सेवा",
+        "क्या आप मीशो और मिंत्रा अकाउंट भी संभालते हैं",
+        "मार्केटप्लेस अकाउंट मैनेजमेंट में क्या शामिल है",
+        "ऑनलाइन सेलिंग प्लेटफॉर्म्स के लिए अकाउंट सपोर्ट",
+        "amazn flipkrt acount managment service",
+        "manage my ecommerce seller accounts daily",
+        "end to end amazon flipkart myntra meesho account management",
+        "dedicated account manager for daily seller central operations",
+        "manage my jiomart ajio nykaa marketplace seller accounts",
+        "amazon flipkart meesho seller account roz manage karwana hai",
+        "myntra ajio jiomart account handling agency service",
+        "अमेज़न फ्लिपकार्ट मीशो सेलर अकाउंट मैनेजमेंट",
+        "डेली सेलर सेंट्रल अकाउंट संचालन सेवा",
+        "मिंत्रा जियोमार्ट और नायका अकाउंट हैंडलिंग"
+      ]
+    },
+    {
+      "intent": "catalog_seo_aplus",
+      "link": "/services/product-listing-and-catalog-management",
+      "action": "page",
+      "responses": {
+        "en-IN": {
+          "answer": "Our Catalog & Listing SEO team creates keyword-indexed titles, bullet copy, HSN/GST attribute feeds, and Amazon A+ / Flipkart Rich Content modules. Clean attribute mapping lifts organic search rank and prevents listing suppressions.",
+          "spoken": "We build keyword-optimized product listings, accurate HSN and attribute feeds, and Amazon A plus graphics to improve organic search conversion."
+        },
+        "hi-IN": {
+          "answer": "हमारी कैटलॉग और SEO टीम कीवर्ड-ऑप्टिमाइज़्ड टाइटल, बुलेट पॉइंट्स, सही HSN/GST मैपिंग और Amazon A+ कंटेंट तैयार करती है जिससे ऑर्गेनिक रैंकिंग और बिक्री बढ़ती है।",
+          "spoken": "हम कीवर्ड SEO के साथ प्रोडक्ट लिस्टिंग, सटीक HSN एट्रिब्यूट्स और Amazon A प्लस कंटेंट तैयार करते हैं।"
+        }
+      },
+      "patterns": [
+        "product listing and catalog management service",
+        "can you create amazon a+ content and brand story",
+        "improve my product titles bullet points and backend keywords",
+        "marketplace listing seo and keyword optimization",
+        "bulk flat file catalog upload for flipkart and myntra",
+        "my product listings are suppressed due to missing attributes",
+        "fix catalog errors hsn codes and variant parent child mapping",
+        "flipkart rich product description rpd and listing quality score",
+        "help me write high converting ecommerce product descriptions",
+        "catalog syndication across multiple marketplaces",
+        "product listing aur a plus content banwana hai",
+        "amazon listing seo kaise improve kare",
+        "flipkart meesho par bulk catalog upload karwana hai",
+        "meri listing suppress ho gayi hai theek kar doge",
+        "keyword research aur bullet points likhne ki service",
+        "प्रोडक्ट लिस्टिंग और कैटलॉग मैनेजमेंट सर्विस",
+        "अमेज़न ए प्लस कंटेंट और एसईओ कौन करेगा",
+        "लिस्टिंग की रैंकिंग और क्वालिटी कैसे सुधारें",
+        "बल्क प्रोडक्ट कैटलॉग अपलोड करवाना है",
+        "catalogue listing seo nd aplus graphics",
+        "parent child variation listing setup amazon",
+        "amazon a plus content listing seo and keyword bullet writing",
+        "catalog management flat file upload and suppressed listing fix",
+        "optimize product titles backend search terms and rpd graphics",
+        "amazon a+ content aur listing keyword seo karwana hai",
+        "product catalog listing upload aur title optimization service",
+        "प्रोडक्ट लिस्टिंग एसईओ और अमेज़न ए प्लस कंटेंट",
+        "कैटलॉग अपलोड और कीवर्ड टाइटल ऑप्टिमाइजेशन",
+        "सप्रेस्ड लिस्टिंग और एचएसएन एट्रिब्यूट सुधारें"
+      ]
+    },
+    {
+      "intent": "ppc_ads_growth",
+      "link": "/services/ppc-advertising-management",
+      "action": "page",
+      "responses": {
+        "en-IN": {
+          "answer": "ZYNTEK runs ROAS-disciplined PPC and retail media campaigns across Amazon Sponsored Products/Brands, Flipkart PLA/PCA, Meesho Ads, and Quick-Commerce ad consoles. We cap ACOS by SKU contribution margin and harvest negative keywords weekly.",
+          "spoken": "We manage Amazon Sponsored Ads, Flipkart PLA, and quick commerce ad campaigns with strict ACOS caps and weekly negative keyword optimization."
+        },
+        "hi-IN": {
+          "answer": "ZYNTEK Amazon Sponsored Ads, Flipkart PLA और क्विक-कॉमर्स प्लेटफॉर्म्स पर मुनाफे और ROAS को ध्यान में रखकर विज्ञापन कैंपेन चलाता है। हम हर हफ्ते बेकार खर्च वाले कीवर्ड हटाकर ACOS नियंत्रित रखते हैं।",
+          "spoken": "हम Amazon और Flipkart पर कम ACOS और बेहतर ROAS के लिए PPC विज्ञापन कैंपेन सेटअप व ऑप्टिमाइज़ करते हैं।"
+        }
+      },
+      "patterns": [
+        "ppc advertising management for amazon and flipkart",
+        "my amazon acos is too high how do you improve roas",
+        "manage sponsored products and sponsored brands campaigns",
+        "flipkart pla pca ad campaign optimization",
+        "blinkit zepto instamart quick commerce ads management",
+        "reduce wasted ad spend with negative keyword harvesting",
+        "ecommerce growth strategy and promotional event planning",
+        "festive sale big billion days great indian festival ad scaling",
+        "buy box win rate and pricing elasticity growth service",
+        "paid ads management to boost marketplace sales velocity",
+        "amazon ppc ads chalana hai aur acos kam karna hai",
+        "flipkart ads mein paisa kharch ho raha par sale nahi aa rahi",
+        "roas badhane ke liye advertising service hai kya",
+        "sponsored ads aur festive sale growth strategy",
+        "sales badhane ke liye paid campaign manage karoge",
+        "अमेज़न और फ्लिपकार्ट पीपीसी विज्ञापन मैनेजमेंट",
+        "विज्ञापन खर्च कम करके आरओएएस और बिक्री कैसे बढ़ाएं",
+        "स्पॉन्सर्ड ऐड्स कैंपेन कौन संभालेगा",
+        "ई-कॉमर्स ग्रोथ और प्रमोशन स्ट्रैटेजी",
+        "amazn ppc acos optimization roas growth",
+        "marketplace sponsored ads managment",
+        "amazon ppc sponsored ads and flipkart pla roas optimization",
+        "lower my acos with negative keyword harvesting and bid management",
+        "retail media ad campaigns to scale marketplace sales",
+        "amazon ppc aur flipkart pla ads chala kar roas badhana hai",
+        "acos kam karne aur sponsored ads optimize karne ki service",
+        "अमेज़न पीपीसी और फ्लिपकार्ट पीएलए विज्ञापन कैंपेन",
+        "कम एसीओएस और ज्यादा आरओएएस के लिए स्पॉन्सर्ड ऐड्स",
+        "मार्केटप्लेस पेड ऐड्स और बिक्री ग्रोथ कैंपेन"
+      ]
+    },
+    {
+      "intent": "account_health_brand_registry",
+      "link": "/growth-services",
+      "action": "page",
+      "responses": {
+        "en-IN": {
+          "answer": "We protect your Account Health against late-dispatch defects, ODR spikes, policy warnings, and category gating. Our team also assists with Amazon Brand Registry, trademark authorization, and Plan of Action appeals for suspended listings.",
+          "spoken": "We monitor account health metrics, clear category gating, set up Amazon Brand Registry, and draft appeals for policy warnings."
+        },
+        "hi-IN": {
+          "answer": "हम आपके सेलर अकाउंट की हेल्थ, ODR और लेट-डिस्पैच मेट्रिक्स की निगरानी करते हैं ताकि अकाउंट सस्पेंड न हो। साथ ही ब्रांड रजिस्ट्री, कैटेगरी अनगेटिंग और प्लान ऑफ एक्शन अपील में मदद करते हैं।",
+          "spoken": "हम सेलर अकाउंट हेल्थ, ब्रांड रजिस्ट्री, कैटेगरी अप्रूवल और सस्पेंशन अपील में पूरी मदद करते हैं।"
+        }
+      },
+      "patterns": [
+        "amazon brand registry setup and trademark enrollment",
+        "my seller account got suspended need plan of action poa",
+        "account health monitoring odr and late shipment rate",
+        "how to ungate restricted categories on amazon india",
+        "protect my buy box from unauthorized hijackers and counterfeits",
+        "policy violation warning on seller central need reinstatement",
+        "category approval and brand authorization letter help",
+        "gst compliance and fssai bis certification mapping for listings",
+        "prevent seller account deactivation during high volume sales",
+        "grade my marketplace account health readiness",
+        "mera amazon seller account suspend ho gaya hai chalu karwao",
+        "brand registry aur category ungating kaise hogi",
+        "account health kharab ho rahi hai odr kaise sudhare",
+        "plan of action likhne mein madad chahiye",
+        "fake sellers mere listing par baithe hain kaise hataye",
+        "अमेज़न ब्रांड रजिस्ट्री और ट्रेडमार्क अप्रूवल",
+        "सेलर अकाउंट सस्पेंड हो गया है रीइंस्टेट कैसे करें",
+        "अकाउंट हेल्थ और ओडीआर को सुरक्षित कैसे रखें",
+        "कैटेगरी अनगेटिंग और ब्रांड अप्रूवल सहायता",
+        "acount health suspension appeal poa amazon",
+        "brand registery nd hijacker protection",
+        "amazon brand registry trademark enrollment and category ungating",
+        "seller account suspension appeal plan of action and odr protection",
+        "remove listing hijackers and resolve seller policy warnings",
+        "amazon brand registry aur suspended account reinstate plan of action",
+        "odr account health bachane aur category ungate karne ki madad",
+        "अमेज़न ब्रांड रजिस्ट्री और सस्पेंडेड अकाउंट अपील",
+        "अकाउंट हेल्थ ओडीआर सुरक्षा और प्लान ऑफ एक्शन",
+        "कैटेगरी अनगेटिंग और पॉलिसी वार्निंग समाधान"
+      ]
+    },
+    {
+      "intent": "international_expansion",
+      "link": "/services/all-online-platforms",
+      "action": "page",
+      "responses": {
+        "en-IN": {
+          "answer": "ZYNTEK helps Indian brands expand cross-border onto Amazon.ae, Noon UAE, Amazon Global Selling, eBay, and Etsy. We assist with export carton prep, UAE VAT/margin modeling, international catalog localization, and courier handover.",
+          "spoken": "We support cross-border expansion onto Amazon UAE, Noon, Etsy, and eBay with export prep, catalog setup, and international fee calculators."
+        },
+        "hi-IN": {
+          "answer": "ZYNTEK भारतीय ब्रांड्स को Amazon UAE, Noon, Amazon Global, eBay और Etsy पर अंतरराष्ट्रीय बिक्री शुरू करने में मदद करता है। इसमें एक्सपोर्ट पैकिंग, UAE VAT कैलकुलेशन और ग्लोबल लिस्टिंग सेटअप शामिल है।",
+          "spoken": "हम भारतीय ब्रांड्स को Amazon UAE, Noon, Etsy और eBay पर एक्सपोर्ट पैकिंग और ग्लोबल लिस्टिंग के साथ लॉन्च करवाते हैं।"
+        }
+      },
+      "patterns": [
+        "how can i sell my indian products in dubai uae",
+        "onboarding onto amazon ae and noon uae from india",
+        "cross border ecommerce expansion to etsy and ebay",
+        "amazon global selling export compliance and prep",
+        "international marketplace launch for indian d2c brand",
+        "export master carton prep for middle east and global orders",
+        "uae vat and cross border margin modeling support",
+        "do you manage noon uae and amazon middle east accounts",
+        "selling handicrafts overseas on etsy and ebay from india",
+        "global ecommerce expansion services",
+        "india se dubai amazon uae aur noon par kaise beche",
+        "international selling etsy aur ebay onboarding karwate ho kya",
+        "videsh mein apne products export karke online kaise sell kare",
+        "cross border ecommerce launch mein kya help milegi",
+        "uae marketplace par brand launch karna hai",
+        "भारत से दुबई अमेज़न यूएई और नून पर सामान कैसे बेचें",
+        "इंटरनेशनल ई-कॉमर्स और ग्लोबल सेलिंग सपोर्ट",
+        "एट्सी और ईबे पर विदेश में बिक्री कैसे शुरू करें",
+        "क्रॉस बॉर्डर एक्सपोर्ट फुलफिलमेंट सेवा",
+        "sell on amazon uae noon etsy frm india",
+        "intl cross border marketplace expansion",
+        "expand indian brand to amazon uae noon dubai etsy and ebay",
+        "cross border global selling and middle east export onboarding",
+        "international marketplace launch in uae usa uk from india",
+        "dubai amazon uae noon aur etsy ebay par international selling",
+        "india se global cross border ecommerce export kaise shuru kare",
+        "दुबई अमेज़न यूएई नून और एट्सी पर ग्लोबल सेलिंग",
+        "भारत से विदेश में ऑनलाइन एक्सपोर्ट बिक्री शुरू करें",
+        "इंटरनेशनल मार्केटप्लेस विस्तार और यूएई लॉन्च"
+      ]
+    },
+    {
+      "intent": "fulfillment_3pl_services",
+      "link": "/fulfillment",
+      "action": "page",
+      "responses": {
+        "en-IN": {
+          "answer": "Our 3PL fulfillment floor covers barcode-verified inbound receiving, rack and bin inventory tracking, SOP-driven pick and pack, same-day carrier dispatch handover, and 24-hour return QC grading so salvageable stock returns to sellable inventory fast.",
+          "spoken": "Our 3PL floor handles barcode receiving, live inventory tracking, pick and pack, carrier dispatch, and 24-hour return quality checks."
+        },
+        "hi-IN": {
+          "answer": "हमारी 3PL फुलफिलमेंट सेवा में बारकोड रिसीविंग, लाइव इन्वेंटरी ट्रैकिंग, पिक-एंड-पैक, सेम-डे कूरियर डिस्पैच और रिटर्न प्रोडक्ट्स की क्वालिटी चेकिंग शामिल है।",
+          "spoken": "हम बारकोड रिसीविंग, इन्वेंटरी ट्रैकिंग, पिक एंड पैक, कूरियर डिस्पैच और रिटर्न क्वालिटी चेक की पूरी 3PL सेवा देते हैं।"
+        }
+      },
+      "patterns": [
+        "what 3pl fulfillment services do you provide",
+        "pick and pack order fulfillment service for d2c and marketplaces",
+        "how do you handle inbound receiving dispatch and carrier handover",
+        "return management and rto quality check grading service",
+        "fba prep fnsku barcode labeling and kitting bundle service",
+        "flipkart fbf prep and warehouse order processing",
+        "same day dispatch sla and packing station workflow",
+        "outsourced ecommerce order fulfillment in india",
+        "can you store pick pack and ship my daily orders",
+        "build a custom fulfillment bundle with pick fee estimate",
+        "3pl pick and pack aur order dispatch kaise hota hai",
+        "kya aap hamare daily orders pack karke courier ko dete ho",
+        "rto return aane par quality check aur restock kaise karte hain",
+        "amazon fba prep aur fnsku labeling karwate ho kya",
+        "warehouse fulfillment aur inventory management service",
+        "पिक एंड पैक और ऑर्डर फुलफिलमेंट सेवा क्या है",
+        "रिटर्न मैनेजमेंट और क्वालिटी चेक कैसे होता है",
+        "क्या आप रोज़ाना के ऑर्डर पैक करके डिस्पैच करते हैं",
+        "3PL वेयरहाउस फुलफिलमेंट सेवाओं की जानकारी",
+        "3pl pick pack ship nd return qc service",
+        "complete ecommerce order fulfilment india",
+        "3pl warehouse pick and pack courier dispatch and return qc",
+        "outsourced ecommerce order fulfillment fba prep and fnsku labeling",
+        "barcode verified receiving inventory management and same day shipping",
+        "3pl pick pack ship aur rto return quality check fulfillment",
+        "roz ke ecommerce orders pack aur courier dispatch karwana hai",
+        "3PL पिक एंड पैक कूरियर डिस्पैच और रिटर्न क्यूसी",
+        "ई-कॉमर्स ऑर्डर फुलफिलमेंट और एफबीए प्रेप सर्विस",
+        "बारकोड रिसीविंग और सेम डे ऑर्डर शिपिंग सेवा"
+      ]
+    },
+    {
+      "intent": "warehouse_booking_howto",
+      "link": "/warehouse-booking",
+      "action": "booking",
+      "responses": {
+        "en-IN": {
+          "answer": "On our Warehouse Booking page, choose your facility and dates, inspect live vacant pallets, racks, shelves, or bins on the interactive 2D/3D floor map, pick a receiving dock slot, and confirm online with transparent GST pricing or an optional deposit.",
+          "spoken": "Open Warehouse Booking, select your dates, pick exact open bays on our live 2D or 3D floor map, choose a receiving slot, and confirm online."
+        },
+        "hi-IN": {
+          "answer": "वेयरहाउस बुकिंग पेज पर अपना गोदाम और तारीख चुनें, लाइव 2D या 3D फ्लोर मैप पर खाली पैलेट या रैक चुनें, रिसीविंग स्लॉट सिलेक्ट करें और पारदर्शी GST बिलिंग के साथ ऑनलाइन कन्फर्म करें।",
+          "spoken": "वेयरहाउस बुकिंग पेज पर तारीख चुनें, लाइव 2D या 3D मैप से खाली बे सिलेक्ट करें और रिसीविंग स्लॉट के साथ ऑनलाइन बुक करें।"
+        }
+      },
+      "patterns": [
+        "how do i book warehouse storage space online",
+        "explain the 2d and 3d floor map bay booking process",
+        "how to reserve pallet positions or racks on your map",
+        "can i choose exact storage bays and bins myself",
+        "use the volumetric space calculator to know how many pallets i need",
+        "can i book storage for short term daily or monthly commitment",
+        "difference between pallet rack shelf bin and locker units",
+        "minimum booking days for warehouse storage",
+        "how to calculate required square feet or pallet bays for cartons",
+        "steps to book a warehouse slot on zyntek",
+        "online warehouse space ya pallet kaise book kare",
+        "3d map par apनी pasand ka rack ya bay kaise select hota hai",
+        "mujhe kitne pallet jagah lagegi kaise calculate karu",
+        "godam mein jagah kiraye par lene ka tarika batao",
+        "daily ya monthly hisab se storage book kar sakte hain kya",
+        "ऑनलाइन गोदाम या पैलेट स्लॉट कैसे बुक करें",
+        "लाइव 3D फ्लोर मैप पर रैक चुनने का तरीका बताइए",
+        "कम दिनों या महीने के हिसाब से स्टोरेज कैसे लें",
+        "मेरे कार्टन के लिए कितने पैलेट लगेंगे कैसे पता करें",
+        "warehose boking proces on 3d floor map",
+        "how to reserve palet bays online",
+        "how to book pallet bays and racks on the 2d 3d warehouse floor map",
+        "step by step online warehouse space booking and volumetric calculator",
+        "select storage positions dates and billing cycle online",
+        "2d 3d floor map par warehouse pallet slot online kaise book kare",
+        "volumetric space calculator se pallet गिनकर godam book karna",
+        "2D और 3D फ्लोर मैप पर ऑनलाइन गोदाम पैलेट कैसे बुक करें",
+        "वेयरहाउस स्टोरेज स्पेस ऑनलाइन बुक करने का तरीका",
+        "फ्लोर मैप से खाली रैक और बिन चुनकर बुकिंग करें"
+      ]
+    },
+    {
+      "intent": "warehouse_hold_gatepass_dock",
+      "link": "/warehouse-booking",
+      "action": "booking",
+      "responses": {
+        "en-IN": {
+          "answer": "When you select bays on the floor map, ZYNTEK locks those exact positions with a 10-minute hold while you review itemized totals and complete checkout. Once confirmed, you receive an HMAC-signed QR Gate Pass PDF and a scheduled loading-dock window for smooth truck unloading.",
+          "spoken": "Selected bays stay locked on a 10-minute hold during checkout, and confirmed bookings generate a digital QR Gate Pass and dock appointment."
+        },
+        "hi-IN": {
+          "answer": "मैप पर बे चुनते ही वे 10 मिनट के लिए आपके नाम पर होल्ड हो जाते हैं ताकि कोई और उन्हें बुक न कर सके। पेमेंट पूरा होते ही आपको सुरक्षित QR गेट पास PDF और ट्रक अनलोडिंग के लिए डॉक अपॉइंटमेंट समय मिल जाता है।",
+          "spoken": "चेकआउट के दौरान आपके चुने हुए स्लॉट 10 मिनट होल्ड रहते हैं, और बुकिंग कन्फर्म होते ही QR गेट पास और डॉक टाइम मिल जाता है।"
+        }
+      },
+      "patterns": [
+        "how does the 10 minute position hold work during checkout",
+        "what happens if my 10 minute warehouse hold expires",
+        "tell me how the ten minute slot hold and qr gate pass work",
+        "how do i get a qr gate pass for my delivery truck",
+        "how are inbound loading dock appointments scheduled",
+        "can two people double book the same warehouse bay at once",
+        "where do i enter vehicle number on my gate pass",
+        "gate verification and receiving dock check in process",
+        "reschedule or cancel a confirmed warehouse receiving slot",
+        "deposit option vs full payment when holding warehouse bays",
+        "10 minute slot hold aur qr gate pass kaise kaam karta hai",
+        "meri gadi warehouse gate par aayegi toh entry pass kaise milega",
+        "agar 10 minute ka hold khatam ho jaye toh kya hoga",
+        "dock appointment aur truck unloading time kaise book hota hai",
+        "gate pass mein truck vehicle number kaise update kare",
+        "10 मिनट स्लॉट होल्ड और क्यूआर गेट पास क्या है",
+        "गोदाम पर ट्रक भेजने के लिए डॉक अपॉइंटमेंट और गेट पास कैसे मिलेगा",
+        "क्या एक ही रैक दो लोग एक साथ बुक कर सकते हैं",
+        "रिसीविंग स्लॉट का समय कैसे बदलें",
+        "qr gatepass nd 10 min bay hold protection",
+        "loading dock window check in qr token",
+        "10 minute bay hold protection qr gate pass and loading dock slot",
+        "hmac signed truck gate pass pdf and inbound dock appointment window",
+        "prevent double booking with ten minute checkout position hold",
+        "10 minute position hold qr gate pass aur truck dock appointment",
+        "checkout hold aur delivery gadi ke liye digital qr gate pass",
+        "10 मिनट पोजीशन होल्ड और ट्रक क्यूआर गेट पास सुविधा",
+        "लोडिंग डॉक अपॉइंटमेंट और डिजिटल गेट पास पीडीएफ",
+        "चेकआउट के दौरान 10 मिनट स्लॉट लॉक सुरक्षा"
+      ]
+    },
+    {
+      "intent": "warehouse_locations_network",
+      "link": "/warehouses",
+      "action": "page",
+      "responses": {
+        "en-IN": {
+          "answer": "ZYNTEK operates its primary floor-mapped fulfillment hub in Ranchi alongside regional partner staging across major Indian metro clusters including Delhi NCR, Mumbai, Bengaluru, Hyderabad, and Kolkata so you can split inventory closer to buyer pin codes.",
+          "spoken": "Our primary live-mapped hub is in Ranchi, supported by regional partner fulfillment across Delhi NCR, Mumbai, Bengaluru, Hyderabad, and Kolkata."
+        },
+        "hi-IN": {
+          "answer": "ZYNTEK का मुख्य लाइव फ्लोर-मैप्ड फुलफिलमेंट हब रांची में है, और इसके साथ दिल्ली NCR, मुंबई, बेंगलुरु, हैदराबाद व कोलकाता सहित प्रमुख क्लस्टर्स में रीजनल पार्टनर नेटवर्क उपलब्ध है।",
+          "spoken": "हमारा मुख्य लाइव-मैप्ड हब रांची में है और दिल्ली, मुंबई, बेंगलुरु, हैदराबाद व कोलकाता में रीजनल पार्टनर नेटवर्क उपलब्ध है।"
+        }
+      },
+      "patterns": [
+        "which cities do you have warehouse hubs in india",
+        "where are zyntek fulfillment centers located",
+        "show me your pan india 3pl hub network",
+        "multi city inventory split to reduce national shipping cost",
+        "regional warehouse staging across north west south east india",
+        "list of all zyntek warehouse locations and opening hours",
+        "do you have regional partner hubs near metro cities",
+        "can i tour or inspect your warehouse facilities online",
+        "mother warehouse vs regional dark store spoke network",
+        "warehouse directory and facility details",
+        "aapke godam india mein kahan kahan par hain",
+        "kaun kaun se cities mein zyntek warehouse network hai",
+        "multi hub inventory split karke shipping kharcha kaise bachaye",
+        "warehouse locations aur timing kahan dekh sakte hain",
+        "pan india fulfillment hubs ki list batao",
+        "भारत में आपके गोदाम किन-किन शहरों में हैं",
+        "ज़िन्टेक वेयरहाउस नेटवर्क और लोकेशन की जानकारी",
+        "अलग-अलग ज़ोन में स्टॉक रखकर शिपिंग खर्च कैसे कम करें",
+        "गोदामों के खुलने का समय और पता कहाँ मिलेगा",
+        "whr are ur warehouses located across india",
+        "all fulfillment hub locations list",
+        "list of zyntek warehouse hub cities ranchi delhi mumbai bengaluru",
+        "where are your fulfillment centers and regional 3pl hubs in india",
+        "pan india multi city warehouse network directory and addresses",
+        "zyntek ke warehouse hubs kaun kaun se shahron mein located hain",
+        "ranchi delhi mumbai bangalore pan india godam network locations",
+        "ज़िन्टेक के गोदाम भारत में किन-किन शहरों में स्थित हैं",
+        "रांची दिल्ली मुंबई बेंगलुरु वेयरहाउस नेटवर्क लोकेशन",
+        "पैन इंडिया फुलफिलमेंट हब डायरेक्टरी और शहर"
+      ]
+    },
+    {
+      "intent": "quick_commerce_onboarding",
+      "link": "/quick-commerce",
+      "action": "page",
+      "responses": {
+        "en-IN": {
+          "answer": "ZYNTEK onboards D2C and FMCG brands onto 10-minute quick-commerce networks including Blinkit, Zepto, Swiggy Instamart, Flipkart Minutes, Amazon Now, and JioMart Quick. We support brand pitch decks, SKU assortment selection, PO activation, and mother-hub buffer staging.",
+          "spoken": "We onboard brands onto Blinkit, Zepto, Swiggy Instamart, Flipkart Minutes, and Amazon Now with catalog setup, PO management, and mother-hub staging."
+        },
+        "hi-IN": {
+          "answer": "ZYNTEK आपके ब्रांड को Blinkit, Zepto, Swiggy Instamart, Flipkart Minutes और Amazon Now जैसे 10-मिनट क्विक-कॉमर्स प्लेटफॉर्म्स पर ऑनबोर्ड करवाता है और मदर-वेयरहाउस बफर स्टॉक व PO सप्लाई संभालता है।",
+          "spoken": "हम Blinkit, Zepto, Swiggy Instamart और Flipkart Minutes पर आपके ब्रांड की ऑनबोर्डिंग और मदर-हब सप्लाई संभालते हैं।"
+        }
+      },
+      "patterns": [
+        "how do i launch my brand on blinkit zepto and swiggy instamart",
+        "quick commerce onboarding for d2c fmcg snacks and beauty",
+        "sell on 10 minute delivery dark stores in india",
+        "flipkart minutes and amazon now seller onboarding support",
+        "help me get listed on zepto and blinkit vendor portal",
+        "quick commerce hub services and dark store expansion",
+        "how does mother warehouse staging help quick commerce brands",
+        "po fill rate optimization for blinkit and instamart",
+        "requirements to list products on quick commerce apps",
+        "10 minute delivery channel onboarding partner",
+        "blinkit zepto aur instamart par apna product kaise list kare",
+        "quick commerce onboarding mein aap kya help karte ho",
+        "10 minute delivery apps par brand launch karwana hai",
+        "flipkart minutes aur blinkit vendor kaise bane",
+        "dark store supply ke liye mother warehouse kaise kaam aata hai",
+        "ब्लिंकिट जेप्टो और स्विगी इंस्टामार्ट पर ब्रांड कैसे लॉन्च करें",
+        "क्विक कॉमर्स ऑनबोर्डिंग सेवा की जानकारी दें",
+        "10 मिनट डिलीवरी ऐप्स पर सामान कैसे बेचें",
+        "डार्क स्टोर सप्लाई और पीओ फिल रेट सपोर्ट",
+        "blinkit zepto instamart darkstore onbording",
+        "launch fmcg brand on qcommerce",
+        "onboard d2c brand onto blinkit zepto swiggy instamart flipkart minutes",
+        "10 minute quick commerce dark store vendor registration and launch",
+        "get listed on blinkit zepto amazon now and jiomart quick",
+        "blinkit zepto swiggy instamart par 10 minute delivery onboarding",
+        "quick commerce apps par vendor registration aur brand launch",
+        "ब्लिंकिट जेप्टो और स्विगी इंस्टामार्ट पर वेंडर ऑनबोर्डिंग",
+        "10 मिनट क्विक कॉमर्स डार्क स्टोर पर ब्रांड लॉन्च",
+        "फ्लिपकार्ट मिनट्स और ब्लिंकिट पर लिस्टिंग कैसे करें"
+      ]
+    },
+    {
+      "intent": "quick_commerce_fefo_asn",
+      "link": "/quick-commerce",
+      "action": "page",
+      "responses": {
+        "en-IN": {
+          "answer": "To prevent dark-store rejections and aging penalties on Blinkit, Zepto, and Instamart, ZYNTEK enforces strict FEFO batch and expiry tracking, GS1/EAN barcode verification, carton-level MRP/shelf-life checks, and scheduled ASN appointment deliveries.",
+          "spoken": "We enforce FEFO batch and expiry tracking, barcode verification, and scheduled ASN deliveries to avoid dark-store rejections and aging penalties."
+        },
+        "hi-IN": {
+          "answer": "Blinkit, Zepto और Instamart के डार्क-स्टोर रिजेक्शन व एजिंग पेनल्टी से बचने के लिए ZYNTEK सख्त FEFO बैच/एक्सपायरी ट्रैकिंग, बारकोड जांच और समय पर ASN अपॉइंटमेंट डिलीवरी सुनिश्चित करता है।",
+          "spoken": "डार्क-स्टोर रिजेक्शन और एजिंग पेनल्टी रोकने के लिए हम सख्त FEFO एक्सपायरी ट्रैकिंग और बारकोड-वेरिफाइड ASN डिलीवरी करते हैं।"
+        }
+      },
+      "patterns": [
+        "how do you prevent dark store aging penalties and po rejections",
+        "fefo batch and expiry date tracking for skincare and food skus",
+        "weekly asn dark store replenishment for blinkit zepto",
+        "minimum remaining shelf life compliance for quick commerce pos",
+        "create and track inbound asn shipments in seller portal",
+        "gs1 ean barcode mrp label verification before dark store dispatch",
+        "why are my blinkit purchase orders getting rejected at inwarding",
+        "appointment slot booking for quick commerce mother warehouses",
+        "batch wise inventory and expiry management in warehouse",
+        "avoid short supply penalties on instamart and zepto pos",
+        "fefo expiry tracking aur dark store asn replenishment kaise hota hai",
+        "blinkit po inwarding par stock reject kyun hota hai aur kaise roke",
+        "aging penalty se bachne ke liye zyntek kya karta hai",
+        "batch number aur shelf life check karke dispatch karte ho kya",
+        "asn create karke warehouse mein maal bhejne ka tarika",
+        "डार्क स्टोर एजिंग पेनल्टी और पीओ रिजेक्शन से कैसे बचें",
+        "एफईएफओ बैच और एक्सपायरी ट्रैकिंग कैसे काम करती है",
+        "ब्लिंकिट और जेप्टो के लिए साप्ताहिक एएसएन रीप्लेनिशमेंट",
+        "शेल्फ लाइफ और बारकोड जांच की सुविधा",
+        "fefo batch expiry asn replenishment qcomm",
+        "stop darkstore inwarding rejection aging fees",
+        "fefo batch expiry tracking and weekly dark store asn replenishment",
+        "prevent blinkit zepto po inwarding rejections and aging penalties",
+        "shelf life mrp barcode check for dark store purchase orders",
+        "fefo batch expiry tracking se dark store aging penalty aur po rejection roke",
+        "blinkit zepto weekly asn appointment aur shelf life compliance",
+        "एफईएफओ बैच एक्सपायरी ट्रैकिंग और डार्क स्टोर एएसएन सप्लाई",
+        "ब्लिंकिट जेप्टो पीओ रिजेक्शन और एजिंग पेनल्टी रोकथाम",
+        "शेल्फ लाइफ जांच और साप्ताहिक डार्क स्टोर रीप्लेनिशमेंट"
+      ]
+    },
+    {
+      "intent": "reconciliation_claims",
+      "link": "/reconciliation",
+      "action": "page",
+      "responses": {
+        "en-IN": {
+          "answer": "ZYNTEK’s weekly Settlement & Claim Reconciliation service matches every order ID against bank UTR payouts, flags courier weight-slab overcharges, tracks missing or damaged returns, and files Amazon SAFE-T, Flipkart SPF, and Myntra claim disputes within marketplace deadlines.",
+          "spoken": "We audit every order against settlement UTRs, dispute courier weight overcharges, and file Amazon SAFE-T and Flipkart SPF reimbursement claims."
+        },
+        "hi-IN": {
+          "answer": "ZYNTEK की साप्ताहिक पेआउट रिकन्सिलिएशन सेवा हर ऑर्डर को बैंक UTR से मिलाती है, गलत वज़न स्लैब कटौती पकड़ती है और खोए या टूटे रिटर्न पर Amazon SAFE-T व Flipkart SPF क्लेम समय पर फाइल करती है।",
+          "spoken": "हम हर ऑर्डर और बैंक UTR का मिलान करते हैं, वज़न की अतिरिक्त कटौती पकड़ते हैं और SAFE-T व SPF क्लेम फाइल करके पैसा रिकवर कराते हैं।"
+        }
+      },
+      "patterns": [
+        "payment reconciliation and marketplace claim recovery service",
+        "amazon safe-t claim and flipkart spf claim filing support",
+        "courier weight discrepancy and shipping overcharge dispute",
+        "match order level settlements against bank utr payouts",
+        "recover money for damaged fake or missing customer returns",
+        "myntra ajio meesho payment deduction and commission audit",
+        "are marketplaces deducting extra commission or hidden fees",
+        "how much leakage can weekly payout reconciliation recover",
+        "unpaid orders and lost fba warehouse inventory reimbursement",
+        "account reconciliation and fee leakage audit",
+        "payment reconciliation aur safet spf claim kaise file karte ho",
+        "amazon flipkart se kam payout aa raha hai hisab check karwana hai",
+        "fake ya toota hua return aane par claim ka paisa wapas kaise milega",
+        "courier wale galat weight lagakar zyada shipping kaat rahe hain",
+        "order aur bank utr settlement match karne ki service",
+        "पेमेंट रिकन्सिलिएशन और सेफ-टी एसपीएफ क्लेम रिकवरी",
+        "गलत कूरियर वज़न कटौती और डैमेज रिटर्न का पैसा कैसे वापस पाएं",
+        "मार्केटप्लेस पेआउट और बैंक यूटीआर का पूरा हिसाब जांचें",
+        "हिडन फीस और कमीशन कटौती का ऑडिट",
+        "reconcilation payout mismatch safet spf claims",
+        "weight overcharge nd missing return claim recovery",
+        "weekly payout utr reconciliation amazon safe-t and flipkart spf claims",
+        "recover courier weight overcharge deductions and damaged return claims",
+        "audit marketplace settlement leakage and unpaid order reimbursements",
+        "bank utr payout reconciliation safet spf claim aur weight dispute recovery",
+        "galat shipping weight deduction aur damaged return ka claim paisa wapas",
+        "पेमेंट रिकन्सिलिएशन सेफ-टी और एसपीएफ क्लेम रिकवरी सेवा",
+        "बैंक यूटीआर मिलान और कूरियर वज़न ओवरचार्ज क्लेम फाइल करें",
+        "डैमेज या गायब रिटर्न पर मार्केटप्लेस क्लेम रिकवरी"
+      ]
+    },
+    {
+      "intent": "seller_fee_calculators",
+      "link": "/calculators",
+      "action": "page",
+      "responses": {
+        "en-IN": {
+          "answer": "Our free Multi-Platform Seller Profit & Fee Calculators cover 11 channels — Amazon India, Flipkart, Meesho, JioMart, Blinkit, Zepto, Swiggy Instamart, Amazon UAE, Noon UAE, eBay, and Etsy — across 42 product categories with weight slabs, closing fees, and GST/VAT net margin breakdowns.",
+          "spoken": "You can model exact commission, shipping weight slabs, GST or VAT, and net profit across 11 marketplaces and quick-commerce apps on our Calculators page."
+        },
+        "hi-IN": {
+          "answer": "हमारे मुफ़्त सेलर प्रॉफिट और फीस कैलकुलेटर पर आप Amazon, Flipkart, Meesho, JioMart, Blinkit, Zepto, Instamart, Amazon UAE, Noon, eBay और Etsy के 42 कैटेगरी कमीशन, शिपिंग स्लैब और GST के बाद शुद्ध मुनाफा तुरंत देख सकते हैं।",
+          "spoken": "हमारे कैलकुलेटर पेज पर आप 11 मार्केटप्लेस और क्विक-कॉमर्स प्लेटफॉर्म्स की कमीशन फीस, शिपिंग और शुद्ध मुनाफा तुरंत कैलकुलेट कर सकते हैं।"
+        }
+      },
+      "patterns": [
+        "where can i calculate amazon and flipkart seller fees and net profit",
+        "free marketplace commission and margin calculator",
+        "blinkit zepto swiggy instamart margin and inwarding fee calculator",
+        "how much referral fee closing fee and shipping does amazon charge",
+        "meesho zero commission profit and rto margin calculator",
+        "amazon uae noon ebay etsy international seller profit calculator",
+        "calculate net roi after gst referral fee and weight slab",
+        "compare unit economics across marketplaces before setting mrp",
+        "3pl vs self fulfillment cost savings calculator",
+        "seller profit and fee calculators for 42 categories",
+        "amazon flipkart commission aur profit calculate karne wala tool",
+        "blinkit aur zepto par kitना margin bachega kaise check kare",
+        "product bechne par kitni fee kategi aur kitna munafa hoga",
+        "seller fee calculator kahan milega",
+        "shipping weight slab aur gst ke baad net profit nikalna hai",
+        "अमेज़न और फ्लिपकार्ट सेलर फीस व प्रॉफिट कैलकुलेटर",
+        "ब्लिंकिट और जेप्टो पर कमीशन काटकर कितना मुनाफा बचेगा",
+        "मार्केटप्लेस फीस और मार्जिन कैलकुलेट करने का टूल",
+        "जीएसटी और शिपिंग के बाद नेट प्रॉफिट कैसे निकालें",
+        "amazn flipkrt commision profit calculater",
+        "qcommerce margin nd fee calculator tool",
+        "free seller profit commission and shipping fee calculator for 11 platforms",
+        "calculate net margin roi across amazon flipkart blinkit zepto and uae",
+        "42 category referral fee closing fee weight slab and gst calculator",
+        "amazon flipkart blinkit zepto fee aur net profit margin calculator tool",
+        "42 categories mein commission gst aur shipping kaat kar munafa jode",
+        "अमेज़न फ्लिपकार्ट ब्लिंकिट सेलर फीस और नेट प्रॉफिट कैलकुलेटर",
+        "कमीशन शिपिंग वज़न और जीएसटी काटकर मुनाफा कैलकुलेट करें",
+        "11 प्लेटफॉर्म्स के लिए मुफ़्त मार्जिन और आरओआई कैलकुलेटर"
+      ]
+    },
+    {
+      "intent": "free_48h_audit",
+      "link": "/services#services-free-audit",
+      "action": "page",
+      "responses": {
+        "en-IN": {
+          "answer": "ZYNTEK offers a complimentary 48-Hour Seller Account & Fee Audit where our analysts review your listing SEO gaps, ad ACOS wastage, return leakage, and national shipping split opportunities. Submit the Free Audit form on our homepage or Services page to receive your report within 48 hours.",
+          "spoken": "You can request our free 48-hour account and fee audit on the homepage or Services page to uncover listing gaps, ad waste, and fee leakage."
+        },
+        "hi-IN": {
+          "answer": "ZYNTEK मुफ़्त 48-घंटे का सेलर अकाउंट और फीस ऑडिट प्रदान करता है जिसमें हम आपकी लिस्टिंग SEO, विज्ञापन खर्च, रिटर्न नुकसान और शिपिंग बचत की रिपोर्ट देते हैं। आप होमपेज या सर्विसेज़ पेज से इसे बुक कर सकते हैं।",
+          "spoken": "आप होमपेज या सर्विसेज़ पेज से हमारा मुफ़्त 48-घंटे का अकाउंट और फीस ऑडिट बुक कर सकते हैं।"
+        }
+      },
+      "patterns": [
+        "how do i book the free 48 hour account and fee audit",
+        "is the 48 hour marketplace audit really free",
+        "what is included in your free seller account audit report",
+        "can your team audit my amazon and flipkart store before i sign up",
+        "get a free review of my listing seo acos and payout leakage",
+        "how fast is the turnaround on the free account audit",
+        "request free 48h ecommerce growth and reconciliation audit",
+        "where is the free audit form on the website",
+        "audit my seller central health and fee deductions for free",
+        "complimentary 48 hour store audit",
+        "free 48 hour account audit kaise karwaye",
+        "kya aap pehle mere amazon account ka free audit karke report doge",
+        "free audit mein kya kya check kiya jata hai",
+        "48 ghante wala muft seller audit book karna hai",
+        "bina paise diye store aur fee leakage check karwa sakte hain kya",
+        "मुफ़्त 48 घंटे वाला सेलर अकाउंट ऑडिट कैसे बुक करें",
+        "फ्री अकाउंट और फीस ऑडिट रिपोर्ट में क्या मिलता है",
+        "क्या आप साइन अप से पहले मेरे स्टोर का फ्री ऑडिट करेंगे",
+        "48 घंटे में स्टोर ऑडिट करवाने का फॉर्म कहाँ है",
+        "book free 48hr seller acount audit",
+        "free marketplace health nd fee audit",
+        "request complimentary free 48 hour seller account and fee leakage audit",
+        "book free 48h store review for listing seo acos and payout gaps",
+        "get a free 2 day diagnostic audit report of my marketplace account",
+        "muft 48 hour seller account aur fee leakage audit report book kare",
+        "48 ghante mein free amazon flipkart store diagnostic audit karwana hai",
+        "मुफ़्त 48 घंटे का सेलर अकाउंट और फीस लीकेज ऑडिट बुक करें",
+        "48 घंटे में फ्री स्टोर एसईओ और विज्ञापन ऑडिट रिपोर्ट पाएं",
+        "निःशुल्क सेलर अकाउंट हेल्थ और पेआउट ऑडिट"
+      ]
+    },
+    {
+      "intent": "packaging_storefront",
+      "link": "/products",
+      "action": "catalogue",
+      "responses": {
+        "en-IN": {
+          "answer": "Our Product Catalogue carries 50 commercial fulfillment supplies across corrugated cartons, tamper-evident POD polybags, thermal labels, BOPP and gummed tapes, bubble and honeycomb cushioning, barcode scanners, thermal printers, scales, and warehouse pallets—all available with instant online GST checkout. Ask me for any specific item name to check its live price and stock!",
+          "spoken": "Our catalogue stocks 50 packaging, barcoding, and warehouse hardware supplies with instant GST checkout. Ask me any item name to check its live price."
+        },
+        "hi-IN": {
+          "answer": "हमारे प्रोडक्ट कैटलॉग में कॉरुगेटेड कार्टन, टैम्पर-प्रूफ कूरियर बैग, थर्मल लेबल, टेप, बबल रैप, बारकोड स्कैनर, थर्मल प्रिंटर और वेयरहाउस हार्डवेयर सहित 50 सप्लाई उपलब्ध हैं। किसी भी खास आइटम का नाम पूछकर आप लाइव कीमत और स्टॉक जान सकते हैं।",
+          "spoken": "हमारे कैटलॉग में पैकेजिंग, बारकोड लेबल और वेयरहाउस हार्डवेयर के 50 प्रोडक्ट्स तुरंत GST चेकआउट के साथ उपलब्ध हैं।"
+        }
+      },
+      "patterns": [
+        "what packaging supplies and warehouse products do you sell",
+        "browse all 50 commercial packaging and fulfillment supplies",
+        "do you sell shipping boxes courier bags and bubble wrap online",
+        "where can i buy warehouse hardware barcode scanners and label printers",
+        "can i compare packaging products side by side on your store",
+        "are your corrugated cartons and polybags marketplace compliant",
+        "ecommerce packaging materials with gst invoice online",
+        "what categories of supplies are in the zyntek product catalogue",
+        "protective void fill tapes strapping and material handling equipment",
+        "shop fulfillment supplies and packing station gear",
+        "aapke product store par kaun kaun sa packaging saman milta hai",
+        "online packing box courier polybag aur tape kharidna hai",
+        "kya aap barcode scanner printer aur warehouse equipment bhi bechte ho",
+        "zyntek ke 50 packaging products ki list kahan dekhe",
+        "ecommerce packing material gst bill ke saath mil jayega kya",
+        "आपके स्टोर पर कौन-कौन सी पैकेजिंग सामग्री मिलती है",
+        "कोरूगेटेड बॉक्स कूरियर बैग और पैकिंग सामान खरीदना है",
+        "प्रोडक्ट कैटलॉग में क्या-क्या वेयरहाउस हार्डवेयर उपलब्ध है",
+        "जीएसटी बिल के साथ ऑनलाइन पैकिंग मटेरियल ऑर्डर करें",
+        "packaging suplies nd warehouse hardware store",
+        "what products are in ur 50 sku catalog",
+        "shop 50 packaging supplies cartons pod polybags thermal labels scanners",
+        "buy corrugated boxes bubble wrap bopp tape and warehouse hardware online",
+        "packaging storefront catalogue with instant online gst checkout",
+        "50 packaging supplies carton polybag thermal label scanner online kharide",
+        "zyntek store se packing material tape bubble wrap gst bill sahit mangwaye",
+        "50 पैकेजिंग सप्लाई कार्टन पॉलीबैग थर्मल लेबल ऑनलाइन खरीदें",
+        "बारकोड स्कैनर प्रिंटर और पैकिंग मटेरियल स्टोर कैटलॉग",
+        "तुरंत जीएसटी चेकआउट के साथ पैकेजिंग सामान ऑर्डर करें"
+      ]
+    },
+    {
+      "intent": "bulk_packaging_quote",
+      "link": "/contact",
+      "action": "quote",
+      "responses": {
+        "en-IN": {
+          "answer": "Yes—for high-volume wholesale orders, custom-printed brand cartons, or recurring monthly packaging replenishment, you can request a B2B bulk quote from any product page or our Contact desk with GST input-tax-credit invoicing.",
+          "spoken": "We offer wholesale B2B pricing and custom-branded packaging quotes with full GST invoicing through our product quote form or Contact page."
+        },
+        "hi-IN": {
+          "answer": "जी हाँ, थोक (Wholesale) पैकेजिंग ऑर्डर, कस्टम ब्रांडेड प्रिंटेड बॉक्स या मासिक सप्लाई के लिए आप प्रोडक्ट पेज या कॉन्टैक्ट पेज से B2B बल्क कोटेशन और GST इनवॉइस प्राप्त कर सकते हैं।",
+          "spoken": "थोक पैकेजिंग ऑर्डर और कस्टम प्रिंटेड कार्टन के लिए आप कॉन्टैक्ट पेज से B2B बल्क कोटेशन ले सकते हैं।"
+        }
+      },
+      "patterns": [
+        "do you offer wholesale discount on bulk carton and polybag orders",
+        "request a b2b quote for 5000 corrugated boxes",
+        "can i get custom logo printed shipping boxes and branded tape",
+        "wholesale packaging contract for 10000 orders per month",
+        "bulk pricing on pallets hand pallet trucks and picking crates",
+        "how to request a custom commercial quote for heavy warehouse gear",
+        "corporate procurement quote with gst input credit for packaging",
+        "minimum order quantity moq for custom branded mailer boxes",
+        "recurring monthly packaging supply agreement for our warehouse",
+        "bulk order discount on fulfillment supplies",
+        "bulk mein hazaron packing box lene par wholesale discount milega kya",
+        "apne brand logo wale custom printed cartons banwane hain",
+        "bada order hai wholesale b2b quotation kaise milegi",
+        "har mahine bulk courier bags aur rolls ki supply chahiye",
+        "custom size ke boxes ke liye quote kahan se mange",
+        "थोक में पैकिंग बॉक्स खरीदने पर होलसेल डिस्काउंट मिलेगा क्या",
+        "कस्टम ब्रांड लोगो प्रिंटेड कार्टन और टेप का कोटेशन चाहिए",
+        "बड़े बी2बी ऑर्डर के लिए बल्क प्राइस कोट कैसे लें",
+        "मासिक पैकेजिंग सप्लाई कॉन्ट्रैक्ट की जानकारी",
+        "wholesale bulk quote custom printed cartons",
+        "b2b discount on large packaging order",
+        "b2b wholesale bulk packaging quote and custom logo printed cartons",
+        "volume discount on 5000 boxes pallets and monthly supply contract",
+        "request commercial procurement quotation for custom branded packaging",
+        "thok wholesale bulk cartons aur custom brand logo printed box quotation",
+        "bade b2b packaging order par bulk discount quote kaise le",
+        "थोक बी2बी बल्क पैकेजिंग कोटेशन और कस्टम लोगो प्रिंटेड बॉक्स",
+        "हजारों कार्टन और मासिक पैकेजिंग कॉन्ट्रैक्ट पर होलसेल डिस्काउंट",
+        "कस्टम ब्रांडेड पैकिंग बॉक्स के लिए बल्क प्राइस कोट"
+      ]
+    },
+    {
+      "intent": "track_order_booking",
+      "link": "/track",
+      "action": "page",
+      "responses": {
+        "en-IN": {
+          "answer": "Open the Track Order & Booking page and enter your `ZO-...` order ID or `ZB-...` booking reference along with your registered email or the last 4 digits of your phone number. You will see live milestones, masked customer details, carrier AWB status, and your downloadable receipt PDF.",
+          "spoken": "Visit our Track page and enter your booking or order reference with your email or last 4 phone digits to check live milestones and download receipts."
+        },
+        "hi-IN": {
+          "answer": "ट्रैक पेज पर जाकर अपना `ZO-...` ऑर्डर नंबर या `ZB-...` बुकिंग रेफरेंस और रजिस्टर्ड ईमेल या फोन के आखिरी 4 अंक डालें। वहाँ आपको लाइव स्टेटस, कूरियर ट्रैकिंग और डाउनलोड करने योग्य PDF रसीद मिल जाएगी।",
+          "spoken": "ट्रैक पेज पर अपना ऑर्डर या बुकिंग नंबर और ईमेल या फोन के आखिरी 4 अंक डालकर लाइव स्टेटस और रसीद देखें।"
+        }
+      },
+      "patterns": [
+        "how can i track my packaging order or warehouse booking",
+        "where do i check live status of my shipment without logging in",
+        "track order using reference number and last 4 digits of phone",
+        "check courier awb tracking code and delivery milestones",
+        "download my booking receipt from the public track page",
+        "where is my order delivery status update",
+        "how to verify if my warehouse booking is confirmed",
+        "check whether my order has been packed or shipped yet",
+        "lookup booking status with zb or zo reference id",
+        "public order and warehouse booking tracker",
+        "apna order ya warehouse booking kaise track kare",
+        "bina login kiye order ka live status kahan check hoga",
+        "mera parcel ship hua ya nahi kaise pata chalega",
+        "phone ke last 4 digit se booking track karne wala page",
+        "courier awb tracking aur receipt pdf kahan se dekhe",
+        "अपना ऑर्डर या वेयरहाउस बुकिंग लाइव कैसे ट्रैक करें",
+        "मेरा पार्सल कब तक पहुंचेगा स्टेटस कहाँ देखें",
+        "रेफरेंस नंबर और फोन के आखिरी 4 अंकों से ट्रैकिंग",
+        "कूरियर ट्रैकिंग और रसीद डाउनलोड पेज",
+        "trk my order nd booking status live",
+        "where to check zo or zb reference status",
+        "track live order or warehouse booking status using zo zb reference id",
+        "public shipment tracker with email or last 4 phone digits and pdf receipt",
+        "check courier awb delivery milestones without signing in",
+        "zo order ya zb booking reference aur last 4 phone digit se live track kare",
+        "mera order ship hua ya kahan pahuncha public tracking page par dekhe",
+        "जेडओ ऑर्डर या जेडबी बुकिंग नंबर से लाइव स्टेटस ट्रैक करें",
+        "फोन के आखिरी 4 अंकों से पार्सल और बुकिंग ट्रैकिंग पेज",
+        "बिना लॉगिन किए कूरियर एडब्ल्यूबी और रसीद ट्रैक करें"
+      ]
+    },
+    {
+      "intent": "payment_razorpay_gst",
+      "link": "/warehouse-booking",
+      "action": "page",
+      "responses": {
+        "en-IN": {
+          "answer": "ZYNTEK processes online payments securely via Razorpay supporting UPI, credit/debit cards, and NetBanking. Every captured order or warehouse booking freezes an immutable GST tax invoice snapshot (CGST+SGST for intra-state Jharkhand or IGST for inter-state) with instant PDF download.",
+          "spoken": "We accept UPI, cards, and NetBanking through Razorpay, and every verified payment generates an instant GST tax invoice PDF."
+        },
+        "hi-IN": {
+          "answer": "ZYNTEK पर UPI, डेबिट/क्रेडिट कार्ड और नेटबैंकिंग के ज़रिए सुरक्षित Razorpay पेमेंट उपलब्ध है। पेमेंट कन्फर्म होते ही CGST/SGST या IGST ब्रेकअप के साथ पक्का GST टैक्स इनवॉइस PDF तुरंत डाउनलोड के लिए तैयार हो जाता है।",
+          "spoken": "हम Razorpay से UPI, कार्ड और नेटबैंकिंग स्वीकार करते हैं और पेमेंट होते ही पक्का GST टैक्स इनवॉइस PDF तुरंत मिल जाता है।"
+        }
+      },
+      "patterns": [
+        "what payment methods do you accept at checkout",
+        "can i pay via upi netbanking or corporate credit card on razorpay",
+        "will i get a gst compliant tax invoice with input tax credit",
+        "how is cgst sgst vs igst calculated on invoices",
+        "where can i add my company gstin during checkout",
+        "download commercial gst invoice pdf and payment receipt",
+        "what is your refund and cancellation policy for orders and bookings",
+        "my razorpay payment was deducted how is it verified",
+        "can i apply a promo coupon code before paying",
+        "committed quarterly and annual billing cycle discounts",
+        "payment kaise kar sakte hain upi aur card chalta hai kya",
+        "kya har order aur booking par pakka gst bill milta hai",
+        "company gstin daalkar input credit wala invoice kaise milega",
+        "refund aur cancellation ka kya rule hai",
+        "quarterly ya annual plan lene par kitna discount milta hai",
+        "पेमेंट के कौन-कौन से तरीके उपलब्ध हैं यूपीआई या कार्ड",
+        "क्या मुझे पक्का जीएसटी टैक्स इनवॉइस पीडीएफ मिलेगा",
+        "रिफंड और कैंसिलेशन पॉलिसी क्या है",
+        "चेकआउट में कूपन कोड और कंपनी जीएसटीआईएन कैसे डालें",
+        "razorpay upi payment nd gst tax invoce pdf",
+        "cgst sgst igst billing receipt download",
+        "razorpay online checkout upi cards netbanking and gst tax invoice pdf",
+        "cgst sgst igst input tax credit invoice coupon code and refund policy",
+        "download immutable commercial gst receipt after razorpay payment",
+        "razorpay upi card netbanking payment aur pakka cgst igst gst invoice pdf",
+        "checkout coupon code refund rule aur company gstin tax credit bill",
+        "रेज़रपे यूपीआई कार्ड पेमेंट और पक्का जीएसटी टैक्स इनवॉइस पीडीएफ",
+        "सीजीएसटी एसजीएसटी इनपुट टैक्स क्रेडिट बिल और रिफंड नियम",
+        "ऑनलाइन पेमेंट रसीद और कमर्शियल जीएसटी बिल डाउनलोड"
+      ]
+    },
+    {
+      "intent": "seller_onboarding_kyc",
+      "link": "/seller",
+      "action": "page",
+      "responses": {
+        "en-IN": {
+          "answer": "To join as a marketplace seller or 3PL brand on ZYNTEK, register a Seller account, open the Seller Hub, and submit your business GSTIN, PAN, and encrypted bank details for KYC verification. Once verified by our admin desk, you can publish SKUs, book inbound ASNs, and manage workspace team members.",
+          "spoken": "Register a Seller account and submit your GSTIN, PAN, and bank details in the Seller Hub for KYC verification to publish SKUs and manage inventory."
+        },
+        "hi-IN": {
+          "answer": "ZYNTEK पर सेलर बनने के लिए सेलर अकाउंट रजिस्टर करें और सेलर हब में अपना GSTIN, PAN और बैंक विवरण KYC वेरिफिकेशन के लिए सबमिट करें। वेरिफाई होते ही आप अपने प्रोडक्ट्स लिस्ट कर सकते हैं और ASN व इन्वेंटरी मैनेज कर सकते हैं।",
+          "spoken": "सेलर अकाउंट बनाकर सेलर हब में अपना GSTIN, PAN और बैंक विवरण सबमिट करें; KYC अप्रूव होते ही आप प्रोडक्ट्स और इन्वेंटरी मैनेज कर सकते हैं।"
+        }
+      },
+      "patterns": [
+        "how do i register as a seller on zyntek platform",
+        "documents required for seller kyc verification gstin pan",
+        "upgrade my customer account to a seller hub workspace",
+        "how can i list and sell my own packaging or b2b products on zyntek",
+        "how long does seller kyc approval take",
+        "invite team members and assign roles in seller workspace",
+        "generate api keys or webhooks in seller saas settings",
+        "why is my seller profile showing pending verification",
+        "upload product photos drag drop or import image in seller portal",
+        "seller hub onboarding and kyc requirements",
+        "zyntek par seller banne ke liye kaise register kare",
+        "seller kyc verification mein kaun kaun se documents lagte hain",
+        "apne customer account ko seller account mein kaise upgrade kare",
+        "seller portal par apna product kaise add aur publish kare",
+        "workspace mein apni team ke staff ko kaise add kare",
+        "ज़िन्टेक पर सेलर के रूप में कैसे रजिस्टर करें",
+        "सेलर केवाईसी वेरिफिकेशन के लिए जीएसटीआईएन और पैन कहाँ अपलोड करें",
+        "सेलर हब में अपना प्रोडक्ट कैसे लिस्ट करें",
+        "टीम मेंबर्स और वर्कस्पेस सेटिंग्स कैसे मैनेज करें",
+        "seller registraton kyc gstin pan verification",
+        "how to become a verified seller on zyntek",
+        "register seller hub account submit gstin pan bank kyc verification",
+        "upgrade customer to verified seller workspace publish skus and invite team",
+        "seller portal onboarding documents approval and workspace api keys",
+        "seller hub registration gstin pan kyc verification aur product listing",
+        "verified seller bankar apni team aur products seller portal par jode",
+        "सेलर हब रजिस्ट्रेशन और जीएसटीआईएन पैन केवाईसी वेरिफिकेशन",
+        "वेरिफाइड सेलर बनकर अपने प्रोडक्ट्स और टीम वर्कस्पेस जोड़ें",
+        "सेलर पोर्टल ऑनबोर्डिंग दस्तावेज और केवाईसी अप्रूवल"
+      ]
+    },
+    {
+      "intent": "seller_payouts_commission_tcs",
+      "link": "/seller/billing",
+      "action": "page",
+      "responses": {
+        "en-IN": {
+          "answer": "ZYNTEK’s Marketplace Settlement Ledger snapshots commission, 18% GST on commission, and statutory TCS in integer paise at payment capture. Funds remain in escrow (`PENDING_HOLD`) during the post-delivery return hold window, promote automatically to `ELIGIBLE`, and settle via UTR or Razorpay Route with a downloadable Commission Tax Invoice PDF.",
+          "spoken": "Seller earnings stay in escrow during the post-delivery return window, then become eligible for UTR or Razorpay Route payout with a downloadable tax statement."
+        },
+        "hi-IN": {
+          "answer": "ZYNTEK के सेटलमेंट लेजर में ऑर्डर पेमेंट के समय कमीशन, कमीशन पर 18% GST और TCS लॉक हो जाता है। डिलीवरी के बाद रिटर्न होल्ड अवधि पूरी होने पर राशि `ELIGIBLE` हो जाती है और बैंक UTR या Razorpay Route से सेटल होकर PDF स्टेटमेंट मिल जाता है।",
+          "spoken": "डिलीवरी और रिटर्न होल्ड अवधि पूरी होने पर सेलर पेआउट UTR या Razorpay Route से आपके बैंक खाते में सेटल होता है और PDF स्टेटमेंट मिलता है।"
+        }
+      },
+      "patterns": [
+        "how do seller payouts commission and tcs deduction work",
+        "when does my escrow hold balance become eligible for payout",
+        "explain pending hold vs eligible vs settled seller ledger status",
+        "how much marketplace commission gst and tcs does zyntek deduct",
+        "where do i add my encrypted bank account and ifsc for seller payouts",
+        "razorpay route linked account vs manual utr settlement",
+        "what happens to seller payout if an order is refunded after settlement",
+        "how does clawback adjustment work on partial refunds",
+        "download my seller payout settlement statement and commission tax invoice pdf",
+        "why are payouts blocked until seller kyc is verified",
+        "seller payout kab aur kaise bank account mein aata hai",
+        "commission gst aur tcs kitna kat-ta hai seller order par",
+        "escrow return hold kitne din ka hota hai payout se pehle",
+        "seller billing mein bank account ifsc aur utr statement kahan dekhe",
+        "settle hone ke baad refund aaya toh clawback kaise adjust hoga",
+        "सेलर पेआउट कमीशन और टीसीएस कटौती कैसे काम करती है",
+        "एस्क्रो होल्ड का पैसा कब बैंक खाते में सेटल होता है",
+        "सेलर पेआउट स्टेटमेंट और कमीशन टैक्स इनवॉइस पीडीएफ कहाँ से डाउनलोड करें",
+        "सेलर बैंक खाता और आईएफएससी कहाँ सुरक्षित सेव करें",
+        "seler payouts commision tcs nd escrow hold days",
+        "utr settlement batch statement pdf seller billing",
+        "seller settlement ledger escrow hold release commission gst and tcs",
+        "utr or razorpay route seller payout batch statement and clawback rules",
+        "encrypted seller bank ifsc payout eligibility after return hold days",
+        "seller payout ledger commission 18% gst tcs aur escrow hold settlement",
+        "return hold ke baad bank utr ya razorpay route payout pdf statement",
+        "सेलर पेआउट सेटलमेंट लेजर कमीशन जीएसटी और टीसीएस नियम",
+        "एस्क्रो रिटर्न होल्ड के बाद बैंक यूटीआर या रेज़रपे रूट पेआउट",
+        "सेलर कमीशन टैक्स इनवॉइस पीडीएफ और क्लॉबैक एडजस्टमेंट"
+      ]
+    },
+    {
+      "intent": "customer_account_cart",
+      "link": "/account",
+      "action": "page",
+      "responses": {
+        "en-IN": {
+          "answer": "You can sign in cleanly via Email & Password, Google OAuth, or 6-digit Phone OTP. Inside your Account Portal (`/account`), you can manage saved shipping addresses, inspect cart and past orders, download GST receipts and QR gate passes, view live stored inventory, and enable two-factor security.",
+          "spoken": "Sign in with password, Google, or Phone OTP to access your Account Portal for orders, saved addresses, warehouse bookings, receipts, and security settings."
+        },
+        "hi-IN": {
+          "answer": "आप ईमेल-पासवर्ड, Google या 6-अंकों के फोन OTP से साइन इन कर सकते हैं। अकाउंट पोर्टल में आप अपने ऑर्डर, सेव किए गए पते, गोदाम बुकिंग, GST रसीदें, स्टोर की गई इन्वेंटरी और पासवर्ड सुरक्षा मैनेज कर सकते हैं।",
+          "spoken": "ईमेल, Google या फोन OTP से लॉगिन करके आप अकाउंट पोर्टल में अपने ऑर्डर, गोदाम बुकिंग और GST रसीदें देख सकते हैं।"
+        }
+      },
+      "patterns": [
+        "how do i sign in or create a customer account",
+        "can i login with phone otp or google account instead of password",
+        "i forgot my password how do i reset it",
+        "where do i see all my past orders receipts and warehouse bookings",
+        "update my profile saved shipping address and gst number",
+        "how to view items in my shopping cart and proceed to checkout",
+        "where can i upload supporting documents in my account portal",
+        "manage two factor authentication and active login sessions",
+        "check my stored warehouse inventory and inbound dispatches in account",
+        "customer portal login and account settings",
+        "login kaise kare phone otp ya google se sign in hota hai kya",
+        "apna password bhool gaya hoon reset kaise karu",
+        "mere purane orders aur receipts account mein kahan dikhenge",
+        "cart mein rakha saman aur shipping address kaise edit kare",
+        "account security aur active sessions kahan se manage kare",
+        "अकाउंट में लॉगिन या नया रजिस्ट्रेशन कैसे करें",
+        "फोन ओटीपी या गूगल से साइन इन कैसे होता है",
+        "पासवर्ड भूल गए हैं तो रीसेट कैसे करें",
+        "मेरे पुराने ऑर्डर और बुकिंग की रसीदें अकाउंट में कहाँ मिलेंगी",
+        "forgot pasword login with phone otp account",
+        "manage my cart addresses nd order history",
+        "customer login via phone otp google oauth password reset and account portal",
+        "manage saved addresses shopping cart order history and 2fa security",
+        "sign in to customer dashboard to view receipts bookings and documents",
+        "phone otp google login password reset aur customer account order history",
+        "shopping cart saved shipping address aur 2fa security settings manage kare",
+        "फोन ओटीपी या गूगल से कस्टमर लॉगिन और पासवर्ड रीसेट",
+        "अकाउंट पोर्टल में शॉपिंग कार्ट सेव किए पते और पुराने ऑर्डर देखें",
+        "कस्टमर प्रोफाइल टू-फैक्टर सुरक्षा और दस्तावेज़ अपलोड"
+      ]
+    },
+    {
+      "intent": "playbooks_blog_faq",
+      "link": "/blog",
+      "action": "page",
+      "responses": {
+        "en-IN": {
+          "answer": "Explore our Seller Playbooks (`/blog`) and Smart FAQ (`/faq`) for step-by-step operational guides on Amazon & Flipkart scaling, Quick-Commerce dark-store readiness, fee reconciliation, and packaging SOPs—complete with free downloadable PDF checklists.",
+          "spoken": "Visit our Resources and FAQ pages for step-by-step ecommerce playbooks, downloadable PDF checklists, and answers to common operational questions."
+        },
+        "hi-IN": {
+          "answer": "आप हमारे रिसोर्सेज (`/blog`) और FAQ (`/faq`) पेज पर Amazon/Flipkart ग्रोथ, क्विक-कॉमर्स तैयारी, पेआउट रिकन्सिलिएशन और पैकेजिंग SOP की विस्तृत गाइड व मुफ़्त PDF चेकलिस्ट डाउनलोड कर सकते हैं।",
+          "spoken": "ई-कॉमर्स प्लेबुक्स, मुफ़्त PDF चेकलिस्ट और आम सवालों के जवाबों के लिए हमारा ब्लॉग और FAQ पेज देखें।"
+        }
+      },
+      "patterns": [
+        "do you have seller playbooks guides or downloadable pdf checklists",
+        "where can i read articles and sop guides for indian ecommerce sellers",
+        "download marketplace launch and warehouse readiness checklist pdf",
+        "frequently asked questions about zyntek services and policies",
+        "case studies of brands that scaled with zyntek",
+        "educational resources for quick commerce and rto reduction",
+        "read seller playbooks on blog page",
+        "where is your faq section for common questions",
+        "operational checklists for festive sale readiness",
+        "show me brand success stories and playbooks",
+        "seller playbooks aur free pdf checklist kahan se download kare",
+        "ecommerce guides aur articles padhne ke liye blog hai kya",
+        "aam sawalon ke jawab faq page par milenge kya",
+        "zyntek ke brand case studies aur results dikhao",
+        "rto kam karne aur festive sale tayari ki playbook",
+        "सेलर प्लेबुक्स और मुफ़्त पीडीएफ चेकलिस्ट कहाँ मिलेंगी",
+        "अक्सर पूछे जाने वाले सवालों का एफएक्यू पेज",
+        "ई-कॉमर्स गाइड्स और ब्रांड केस स्टडीज कहाँ पढ़ें",
+        "फेस्टिव सेल और क्विक कॉमर्स तैयारी की गाइड",
+        "downloadable seller playbook checklist pdfs",
+        "read ecommerce guides blog nd faqs",
+        "read seller playbooks operational blog guides smart faq and case studies",
+        "download free pdf ecommerce checklists and brand scaling stories",
+        "resources hub articles sop checklists and frequently asked questions",
+        "seller playbooks blog articles free pdf checklist aur smart faq padhe",
+        "indian brands ke case studies aur operational sop guides download kare",
+        "सेलर प्लेबुक्स ब्लॉग गाइड्स स्मार्ट एफएक्यू और केस स्टडीज",
+        "मुफ़्त ई-कॉमर्स एसओपी पीडीएफ चेकलिस्ट और लेख पढ़ें",
+        "अक्सर पूछे जाने वाले प्रश्न और ब्रांड सफलता की कहानियां"
+      ]
+    },
+    {
+      "intent": "out_of_scope",
+      "responses": {
+        "en-IN": {
+          "answer": "I specialize strictly in ZYNTEK’s e-commerce marketplace operations, 3PL warehousing, quick commerce, calculators, and packaging supplies.",
+          "spoken": "I only handle ZYNTEK marketplace services, warehouse bookings, calculators, and packaging supplies."
+        },
+        "hi-IN": {
+          "answer": "मैं केवल ZYNTEK की मार्केटप्लेस सेवाओं, गोदाम बुकिंग, कैलकुलेटर और पैकेजिंग सप्लाई से जुड़े सवालों में मदद करती हूँ।",
+          "spoken": "मैं केवल ZYNTEK की गोदाम बुकिंग, मार्केटप्लेस सेवाओं और पैकेजिंग प्रोडक्ट्स में मदद कर सकती हूँ।"
+        }
+      },
+      "patterns": [
+        "what is the weather forecast in mumbai tomorrow",
+        "who won yesterday ipl cricket match",
+        "give me a recipe to cook paneer butter masala at home",
+        "write a python program for binary search tree",
+        "tell me a funny joke or riddle",
+        "which bollywood movie released this friday",
+        "should i buy bitcoin dogecoin or nifty options today",
+        "who is the prime minister or president right now",
+        "solve this calculus integral homework problem for me",
+        "book a flight ticket and hotel room to goa",
+        "what medicine should i take for fever and headache",
+        "tell me my daily astrology horoscope for aries",
+        "write a romantic poem for my friend birthday",
+        "how to hack wifi password",
+        "aaj mausam kaisa rahega barish hogi kya",
+        "kal cricket match mein kaun jeeta score batao",
+        "biryani banane ki recipe bataiye",
+        "ek accha sa chutkula ya joke sunao",
+        "आज का मौसम कैसा है और क्रिकेट स्कोर क्या है",
+        "पनीर बनाने की रेसिपी और कोई मजेदार चुटकुला सुनाओ",
+        "शेयर बाजार और बिटकॉइन में पैसा लगाऊं या नहीं",
+        "play a song on youtube for me",
+        "translate french homework essay into spanish",
+        "what is the distance between earth and mars",
+        "who will win fifa world cup football tournament tonight",
+        "explain quantum mechanics relativity and black holes",
+        "give me gym workout diet plan for weight loss",
+        "recommend top tourist hotels and beaches in bali",
+        "how to fix my washing machine and air conditioner motor",
+        "kal konsi nayi web series netflix par aa rahi hai",
+        "vajan kam karne ke liye gym diet chart batao",
+        "क्रिकेट वर्ल्ड कप कौन जीतेगा और आज की ताज़ा राजनीतिक खबरें"
+      ]
+    }
+  ]
+}

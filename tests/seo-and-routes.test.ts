@@ -13,7 +13,7 @@ import {
   PUBLIC_STATIC_SITEMAP_PATHS,
   ROBOTS_DISALLOW_PATHS,
   serializeJsonLd,
-} from '../lib/seo-helpers';
+} from '@shared/seo-helpers';
 
 function collectTsFiles(dir:string):string[] {
   const out:string[]=[];
@@ -76,8 +76,8 @@ test('robots.ts and sitemap.ts output valid crawl directives and live public URL
 });
 
 test('zero "use client" components import server-only modules',()=>{
-  const forbidden=/from\s+['"](@\/lib\/commerce|@\/lib\/auth|@\/lib\/page-loaders|next\/headers|@prisma\/client|pdf-lib)['"]/;
-  const roots=['components','app'].filter(d=>{try{return statSync(d).isDirectory();}catch{return false;}});
+  const forbidden=/from\s+['"](@backend\/[^'"]+|@ml\/server\/[^'"]+|@\/lib\/commerce|@\/lib\/auth|@\/lib\/page-loaders|next\/headers|@prisma\/client|pdf-lib)['"]/;
+  const roots=['frontend','ml/client','app'].filter(d=>{try{return statSync(d).isDirectory();}catch{return false;}});
   const violations:string[]=[];
   for(const root of roots) {
     for(const file of collectTsFiles(root)) {

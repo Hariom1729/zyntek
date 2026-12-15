@@ -1,10 +1,10 @@
-import { hashPassword } from '../lib/crypto';
-import {db} from '../lib/db';
-import {PRODUCT_GALLERY_MEDIA,PRODUCT_MEDIA_KEYS,WAREHOUSE_MEDIA_KEYS} from '../lib/media-manifest';
-import {EXTENDED_CATALOG_PRODUCTS} from '../lib/product-catalog-seed';
-import {settings,services,faqs} from '../lib/seed-data';
-import {DEFAULT_SITE_CONFIG} from '../lib/site-config-shared';
-import {asDate,emptyLayout,indiaDate,iso,newPosition,standardAddons,type Layout} from '../lib/space-shared';
+import { hashPassword } from '@backend/db/crypto';
+import {db} from '@backend/db/db';
+import {PRODUCT_GALLERY_MEDIA,PRODUCT_MEDIA_KEYS,WAREHOUSE_MEDIA_KEYS} from '@shared/media-manifest';
+import {EXTENDED_CATALOG_PRODUCTS} from '@shared/product-catalog-seed';
+import {settings,services,faqs} from '@shared/seed-data';
+import {DEFAULT_SITE_CONFIG} from '@shared/site-config-shared';
+import {asDate,emptyLayout,indiaDate,iso,newPosition,standardAddons,type Layout} from '@shared/space-shared';
 import {seedPhotography} from './seed-photography';
 
 const productMedia=(slug:string)=>(PRODUCT_GALLERY_MEDIA[slug]??[]).map(item=>item.mediaKey);

@@ -1,11 +1,11 @@
 import type {Metadata} from 'next';
 import {permanentRedirect} from 'next/navigation';
-import {active,db} from '@/lib/db';
-import {cachedEntryList} from '@/lib/public-cache';
-import {decorateCatalogue} from '@/lib/catalogue-media';
-import {ProductIndex,PublicFrame} from '@/components/public';
-import {buildBreadcrumbNode} from '@/lib/seo-helpers';
-import {buildCompanySchema,buildRouteMetadata,getRouteShellData,JsonLdScript} from '@/lib/page-loaders';
+import {active,db} from '@backend/db/db';
+import {cachedEntryList} from '@backend/api/public-cache';
+import {decorateCatalogue} from '@backend/ops/catalogue-media';
+import {ProductIndex,PublicFrame} from '@frontend/components/public';
+import {buildBreadcrumbNode} from '@shared/seo-helpers';
+import {buildCompanySchema,buildRouteMetadata,getRouteShellData,JsonLdScript} from '@backend/api/page-loaders';
 
 export const dynamic='force-dynamic';
 

@@ -1,10 +1,11 @@
 import type {Metadata} from 'next';
 import {notFound,redirect} from 'next/navigation';
-import {Problem,user} from '@/lib/auth';
-import {homePathForRole,isAdminRole} from '@/lib/portal-shared';
-import {Dashboard} from '@/components/admin-page';
-import {WarehouseAdmin} from '@/components/warehouse-admin-pages';
-import {buildRouteMetadata,getWebsiteSettings} from '@/lib/page-loaders';
+import {Problem,user} from '@backend/auth/auth';
+import {homePathForRole,isAdminRole} from '@shared/portal-shared';
+import {Dashboard} from '@frontend/components/admin-page';
+import {WarehouseAdmin} from '@frontend/components/warehouse-admin-pages';
+import {buildRouteMetadata,getWebsiteSettings} from '@backend/api/page-loaders';
+import {loadAdminDashboardData,loadWarehouseAdminData} from '@backend/api/portal-loaders';
 
 export const dynamic='force-dynamic';
 
@@ -31,7 +32,7 @@ export default async function AdminSectionPage({params,searchParams}:Props) {
     if(!current)redirect('/login?next='+encodeURIComponent(pathname));
     if(!isAdminRole(current.role))redirect(homePathForRole(current.role));
     try {
-      return await WarehouseAdmin({path:fullPath,query,current,brand:site.brand});
+      return <WarehouseAdmin data={await loadWarehouseAdminData({path:fullPath,query,current,brand:site.brand})}/>;
     } catch(error) {
       if(error instanceof Problem&&error.status===404)notFound();
       throw error;
@@ -41,5 +42,5 @@ export default async function AdminSectionPage({params,searchParams}:Props) {
   if(slug.length>1)notFound();
   if(!current)redirect('/login?next='+encodeURIComponent(pathname));
   if(!isAdminRole(current.role))redirect(homePathForRole(current.role));
-  return <Dashboard current={current} area={first==='booking-calendar'?'calendar':first} query={query} brand={site.brand}/>;
+  return <Dashboard data={await loadAdminDashboardData({current,area:first==='booking-calendar'?'calendar':first,query,brand:site.brand})}/>;
 }

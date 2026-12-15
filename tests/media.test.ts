@@ -3,13 +3,13 @@ import {test} from 'node:test';
 import {access,readFile,unlink} from 'node:fs/promises';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
-import {active,db,get,list} from '../lib/db';
-import {cropBox,publicMedia,resolvedVisual} from '../lib/media';
-import {cataloguePhotos,decorateCatalogue,dedupeServiceVisuals} from '../lib/catalogue-media';
-import {collectStaticRegistryEntries,normalizeMediaSrc,SITE_SLOT_DEFAULT_MEDIA_KEYS} from '../lib/media-manifest';
-import {BRAND_CASE_STUDIES} from '../lib/storefront-tools';
-import {visuals} from '../lib/visuals';
-import type {Row} from '../lib/db';
+import {active,db,get,list} from '@backend/db/db';
+import {cropBox,publicMedia,resolvedVisual} from '@backend/ops/media';
+import {cataloguePhotos,decorateCatalogue,dedupeServiceVisuals} from '@backend/ops/catalogue-media';
+import {collectStaticRegistryEntries,normalizeMediaSrc,SITE_SLOT_DEFAULT_MEDIA_KEYS} from '@shared/media-manifest';
+import {BRAND_CASE_STUDIES} from '@shared/storefront-tools';
+import {visuals} from '@shared/visuals';
+import type {Row} from '@backend/db/db';
 
 const origin=process.env.TEST_APP_URL??'http://localhost:3000';
 test('crop focal points stay within the image bounds',()=>{

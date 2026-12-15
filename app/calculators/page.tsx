@@ -1,13 +1,13 @@
 import type {Metadata} from 'next';
 import {permanentRedirect} from 'next/navigation';
-import {PageIntro,PublicFrame} from '@/components/public';
-import {SellerCalculatorsHub} from '@/components/seller-calculator';
+import {PageIntro,PublicFrame} from '@frontend/components/public';
+import {SellerCalculatorsHub} from '@frontend/components/seller-calculator';
 import {
   resolveAllCalculatorPlatforms,
   resolveCategoryFeeTable,
-} from '@/lib/seller-calculators';
-import {buildBreadcrumbNode,resolveAbsoluteUrl} from '@/lib/seo-helpers';
-import {buildCompanySchema,buildRouteMetadata,getRouteShellData,JsonLdScript} from '@/lib/page-loaders';
+} from '@ml/analytics/seller-calculators';
+import {buildBreadcrumbNode,resolveAbsoluteUrl} from '@shared/seo-helpers';
+import {buildCompanySchema,buildRouteMetadata,getRouteShellData,JsonLdScript} from '@backend/api/page-loaders';
 
 export const dynamic='force-dynamic';
 

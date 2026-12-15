@@ -6,7 +6,7 @@
 import {existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import sharp from 'sharp';
-import {EXTENDED_CATALOG_PRODUCTS} from '../lib/product-catalog-seed';
+import {EXTENDED_CATALOG_PRODUCTS} from '@shared/product-catalog-seed';
 
 const W=960,H=720;
 const OUT_DIR=join(process.cwd(),'public','images','products');

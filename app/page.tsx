@@ -1,12 +1,12 @@
 import type {Metadata} from 'next';
 import {permanentRedirect} from 'next/navigation';
-import type {Row} from '@/lib/db';
-import {cachedCmsModules,cachedEntryList,cachedMappedFacilities} from '@/lib/public-cache';
-import {resolvedVisual} from '@/lib/media';
-import {decorateCatalogue,dedupeServiceVisuals} from '@/lib/catalogue-media';
-import {visuals} from '@/lib/visuals';
-import {Home,PublicFrame,cleanRows} from '@/components/public';
-import {buildCompanySchema,buildRouteMetadata,getRouteShellData,JsonLdScript} from '@/lib/page-loaders';
+import type {Row} from '@backend/db/db';
+import {cachedCmsModules,cachedEntryList,cachedMappedFacilities} from '@backend/api/public-cache';
+import {resolvedVisual} from '@backend/ops/media';
+import {decorateCatalogue,dedupeServiceVisuals} from '@backend/ops/catalogue-media';
+import {visuals} from '@shared/visuals';
+import {Home,PublicFrame,cleanRows} from '@frontend/components/public';
+import {buildCompanySchema,buildRouteMetadata,getRouteShellData,JsonLdScript} from '@backend/api/page-loaders';
 
 export const dynamic='force-dynamic';
 

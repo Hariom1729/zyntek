@@ -34,8 +34,8 @@ async function main() {
     return;
   }
 
-  const { db } = await import('../lib/db');
-  const { runAllMaintenanceJobs } = await import('../lib/jobs');
+  const { db } = await import('../backend/db/db');
+  const { runAllMaintenanceJobs } = await import('../backend/ops/jobs');
   try {
     const report = await runAllMaintenanceJobs();
     console.log(JSON.stringify(report, null, 2));

@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import {createHmac,randomBytes} from 'node:crypto';
 import {test} from 'node:test';
-import {handle} from '../lib/api';
-import {getWorkspaceCurrentCharges,recordInvoicePayment} from '../lib/billing-engine';
-import {db,save} from '../lib/db';
-import {getSiteConfig} from '../lib/site-config';
-import {dispatchWorkspaceNotification,retryFailedNotification} from '../lib/notifications';
-import {computeStorageCharge} from '../lib/saas-shared';
-import {asDate,indiaDate,iso} from '../lib/space-shared';
+import {handle} from '@backend/api/api';
+import {getWorkspaceCurrentCharges,recordInvoicePayment} from '@backend/commerce/billing-engine';
+import {db,save} from '@backend/db/db';
+import {getSiteConfig} from '@backend/admin/site-config';
+import {dispatchWorkspaceNotification,retryFailedNotification} from '@backend/ops/notifications';
+import {computeStorageCharge} from '@shared/saas-shared';
+import {asDate,indiaDate,iso} from '@shared/space-shared';
 
 const base=process.env.TEST_APP_URL??'http://localhost:3000';
 const tag='saas-'+randomBytes(4).toString('hex');

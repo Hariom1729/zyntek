@@ -17,12 +17,12 @@ import {
   isEncrypted,
   resetCryptoCacheForTests,
   verifyPassword,
-} from '../lib/crypto';
-import { db, get, save } from '../lib/db';
-import { submitFreeAuditLead } from '../lib/crm';
-import { sendPhoneLoginOtp } from '../lib/dynamic-auth';
-import { writeAuditLog } from '../lib/normalized-commerce';
-import { sendTransactionalNotification } from '../lib/notifications';
+} from '@backend/db/crypto';
+import { db, get, save } from '@backend/db/db';
+import { submitFreeAuditLead } from '@backend/admin/crm';
+import { sendPhoneLoginOtp } from '@backend/auth/dynamic-auth';
+import { writeAuditLog } from '@backend/commerce/normalized-commerce';
+import { sendTransactionalNotification } from '@backend/ops/notifications';
 import {
   decryptCrmCustomer,
   decryptCustomerAddress,
@@ -33,9 +33,9 @@ import {
   decryptWarehouseBookingPii,
   decryptWebhookSecret,
   decryptWorkspacePii,
-} from '../lib/pii';
-import { verifyCustomerContact } from '../lib/portals';
-import { createWorkspaceWebhook, emitWorkspaceWebhookEvent } from '../lib/webhooks';
+} from '@backend/db/pii';
+import { verifyCustomerContact } from '@backend/admin/portals';
+import { createWorkspaceWebhook, emitWorkspaceWebhookEvent } from '@backend/ops/webhooks';
 import { runEncryptionBackfill } from '../scripts/encrypt-sensitive-records.mjs';
 
 const base = process.env.TEST_APP_URL ?? 'http://127.0.0.1:3000';
@@ -765,8 +765,12 @@ test('(f) runEncryptionBackfill encrypts legacy plaintext rows on pass 1 and is 
 // ============================================================================
 
 test('(g) zero "use client" files import lib/crypto, lib/pii, node:crypto, or bcryptjs', () => {
-  const roots = [join(process.cwd(), 'app'), join(process.cwd(), 'components')];
-  const forbidden = /(?:from\s+['"]|require\(\s*['"])(?:@\/lib\/crypto|\.\.?\/(?:.*\/)?crypto|@\/lib\/pii|\.\.?\/(?:.*\/)?pii|node:crypto|crypto|bcryptjs)['"]/;
+  const roots = [
+    join(process.cwd(), 'app'),
+    join(process.cwd(), 'frontend'),
+    join(process.cwd(), 'ml', 'client'),
+  ];
+  const forbidden = /(?:from\s+['"]|require\(\s*['"])(?:@backend\/|@ml\/server\/|@\/lib\/crypto|\.\.?\/(?:.*\/)?crypto|@\/lib\/pii|\.\.?\/(?:.*\/)?pii|node:crypto|crypto|bcryptjs)(?:['"\/])/;
   const violations: string[] = [];
 
   function walk(dir: string) {

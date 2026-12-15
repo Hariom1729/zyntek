@@ -6,13 +6,13 @@ function isTsxLoaded() {
 }
 
 export async function runNormalizedBackfill() {
-  const { db, flatten } = await import('../lib/db');
+  const { db, flatten } = await import('../backend/db/db');
   const {
     syncOrderRecord,
     syncPaymentTransactionRecord,
     syncWarehouseBookingRecord,
     writeAuditLog,
-  } = await import('../lib/normalized-commerce');
+  } = await import('../backend/commerce/normalized-commerce');
 
   const summary = {
     ordersUpserted: 0,
@@ -116,7 +116,7 @@ async function main() {
     return;
   }
 
-  const { db } = await import('../lib/db');
+  const { db } = await import('../backend/db/db');
   try {
     const summary = await runNormalizedBackfill();
     console.log(JSON.stringify({ ok: true, summary }, null, 2));

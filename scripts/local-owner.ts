@@ -1,7 +1,7 @@
 import {randomBytes} from 'node:crypto';
 import {access,writeFile} from 'node:fs/promises';
-import {hashPassword} from '../lib/crypto';
-import {db} from '../lib/db';
+import {hashPassword} from '@backend/db/crypto';
+import {db} from '@backend/db/db';
 async function setup() {
   if (!/^postgresql:\/\/zyntek:zyntek-local@127\.0\.0\.1:54329\/zyntek$/.test(process.env.DATABASE_URL??'')) {
     throw new Error('This command is for the isolated local preview database only.');

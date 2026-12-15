@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { after, before, test } from 'node:test';
-import { Problem } from '../lib/auth';
+import { Problem } from '@backend/auth/auth';
 import {
   applyBulkPricingUpdate,
   listBulkPricingBatches,
   previewBulkPricingUpdate,
   rollbackBulkPricingBatch,
-} from '../lib/bulk-pricing';
-import { db, get, save } from '../lib/db';
-import { emptyLayout, newPosition, type Layout } from '../lib/space-shared';
+} from '@backend/admin/bulk-pricing';
+import { db, get, save } from '@backend/db/db';
+import { emptyLayout, newPosition, type Layout } from '@shared/space-shared';
 
 const runId = randomBytes(4).toString('hex');
 const catName = `BulkTestCat-${runId}`;

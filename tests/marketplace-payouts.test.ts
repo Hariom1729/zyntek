@@ -3,20 +3,20 @@ import {randomBytes} from 'node:crypto';
 import {readdir,readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {test} from 'node:test';
-import {applyRefundUpdate,confirmPayment,openCheckout,quoteCart,quoteToken} from '../lib/commerce';
-import {hashPassword,isEncrypted} from '../lib/crypto';
-import {db} from '../lib/db';
-import {createSessionRecord,sessionName} from '../lib/auth';
-import {runEscrowEligibilityRelease} from '../lib/jobs';
+import {applyRefundUpdate,confirmPayment,openCheckout,quoteCart,quoteToken} from '@backend/commerce/commerce';
+import {hashPassword,isEncrypted} from '@backend/db/crypto';
+import {db} from '@backend/db/db';
+import {createSessionRecord,sessionName} from '@backend/auth/auth';
+import {runEscrowEligibilityRelease} from '@backend/ops/jobs';
 import {
   attemptRouteTransfersForOrder,
   reverseOrderSellerPayouts,
   settleSellerPayouts,
-} from '../lib/marketplace-payouts';
-import {computeSellerItemSplit,resolveCommissionRateBps} from '../lib/marketplace-payouts-shared';
-import {syncOrderRecord} from '../lib/normalized-commerce';
-import {setRouteAdapterForTests} from '../lib/razorpay-server';
-import {getSiteConfig,saveSiteConfig} from '../lib/site-config';
+} from '@backend/commerce/marketplace-payouts';
+import {computeSellerItemSplit,resolveCommissionRateBps} from '@shared/marketplace-payouts-shared';
+import {syncOrderRecord} from '@backend/commerce/normalized-commerce';
+import {setRouteAdapterForTests} from '@backend/commerce/razorpay-server';
+import {getSiteConfig,saveSiteConfig} from '@backend/admin/site-config';
 
 const origin=process.env.TEST_APP_URL??'http://localhost:3000';
 const tag='mktpay-'+randomBytes(4).toString('hex');
@@ -85,15 +85,22 @@ test('pure commission precedence and integer-paise split math hold with zero flo
 });
 
 test('static security boundary: zero use-client files import server payout, crypto, pii, or pdf-lib modules',async()=>{
-  const compDir=join(process.cwd(),'components');
-  const files=(await readdir(compDir)).filter(f=>f.endsWith('.tsx')||f.endsWith('.ts'));
-  const forbidden=/@\/lib\/(?:marketplace-payouts(?=['"])|payout-statement-pdf|crypto|pii|razorpay-server)|pdf-lib|@prisma\/client/;
-  for(const file of files) {
-    const src=await readFile(join(compDir,file),'utf8');
-    if(/^['"]use client['"]/.test(src.trimStart())) {
-      assert.equal(forbidden.test(src),false,`Client component ${file} must not import server/crypto/pdf modules`);
+  const scanDirs=[join(process.cwd(),'frontend','components'),join(process.cwd(),'frontend','lib'),join(process.cwd(),'ml','client')];
+  const forbidden=/@backend\/|@ml\/server\/|@\/lib\/(?:marketplace-payouts(?=['"])|payout-statement-pdf|crypto|pii|razorpay-server)|pdf-lib|@prisma\/client/;
+  async function checkDir(dir:string):Promise<void> {
+    const entries=await readdir(dir,{withFileTypes:true});
+    for(const entry of entries) {
+      const full=join(dir,entry.name);
+      if(entry.isDirectory())await checkDir(full);
+      else if(entry.name.endsWith('.tsx')||entry.name.endsWith('.ts')) {
+        const src=await readFile(full,'utf8');
+        if(/^['"]use client['"]/.test(src.trimStart())) {
+          assert.equal(forbidden.test(src),false,`Client component ${entry.name} must not import server/crypto/pdf modules`);
+        }
+      }
     }
   }
+  for(const dir of scanDirs)await checkDir(dir);
 });
 
 test('Hybrid marketplace commission capture, historical immutability, refund reversals, cumulative clawback cap, escrow release, atomic settle, Route adapter, and bank encryption',async()=>{

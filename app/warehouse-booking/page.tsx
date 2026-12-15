@@ -2,15 +2,16 @@ import type {Metadata} from 'next';
 import Link from 'next/link';
 import {permanentRedirect,redirect} from 'next/navigation';
 import {ArrowRight} from 'lucide-react';
-import {dayInIndia,paymentMode} from '@/lib/commerce';
-import {cachedEntryList,cachedMappedFacilities} from '@/lib/public-cache';
-import {visuals} from '@/lib/visuals';
-import {ImageGallery} from '@/components/cinematic';
-import {BookingForm,ContactForm} from '@/components/interactive';
-import {PageIntro,PublicFrame,cleanRows} from '@/components/public';
-import {WarehousePublic} from '@/components/warehouse-public-pages';
-import {buildBreadcrumbNode} from '@/lib/seo-helpers';
-import {buildCompanySchema,buildRouteMetadata,getRouteShellData,JsonLdScript} from '@/lib/page-loaders';
+import {dayInIndia,paymentMode} from '@backend/commerce/commerce';
+import {cachedEntryList,cachedMappedFacilities} from '@backend/api/public-cache';
+import {visuals} from '@shared/visuals';
+import {ImageGallery} from '@frontend/components/cinematic';
+import {BookingForm,ContactForm} from '@frontend/components/interactive';
+import {PageIntro,PublicFrame,cleanRows} from '@frontend/components/public';
+import {WarehousePublic} from '@frontend/components/warehouse-public-pages';
+import {buildBreadcrumbNode} from '@shared/seo-helpers';
+import {buildCompanySchema,buildRouteMetadata,getRouteShellData,JsonLdScript} from '@backend/api/page-loaders';
+import {loadWarehousePublicData} from '@backend/api/portal-loaders';
 
 export const dynamic='force-dynamic';
 
@@ -34,7 +35,7 @@ export default async function WarehouseBookingPage({searchParams}:{searchParams:
     }
     return <PublicFrame site={site} signedIn={!!current} userRole={current?.role} assistant={assistant} checkoutPage>
       <JsonLdScript items={[...buildCompanySchema(site),buildBreadcrumbNode([{name:'Home',path:'/'},{name:'Warehouse Slot Booking',path:'/warehouse-booking'}])]}/>
-      {await WarehousePublic({path:['warehouse-booking'],query,current,preloadedMapped:mapped})}
+      <WarehousePublic data={await loadWarehousePublicData({path:['warehouse-booking'],query,current,preloadedMapped:mapped})}/>
     </PublicFrame>;
   }
 

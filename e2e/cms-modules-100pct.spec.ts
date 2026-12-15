@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
-import { db } from '../lib/db';
-import { CMS_MODULE_KEYS } from '../lib/cms-modules-shared';
-import { resetCmsModule } from '../lib/cms-modules';
+import { db } from '@backend/db/db';
+import { CMS_MODULE_KEYS } from '@shared/cms-modules-shared';
+import { resetCmsModule } from '@backend/admin/cms-modules';
 import {
   assertZeroHorizontalOverflow,
   attachStrictErrorListeners,

@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {randomUUID} from 'node:crypto';
-import {db,save} from '../lib/db';
-import {dayInIndia,legacyCapacity} from '../lib/commerce';
-import {emptyLayout,newPosition,asDate} from '../lib/space-shared';
-import {assistantSpeech,assistantVoiceSession,signedSpeech,verifySpeech} from '../lib/assistant-speech';
-import {amplitudeToViseme,createSpeechLipSync,gestureForText,vocalBandEnergy,VOICE_DEMOS,wordToVisemeFrames} from '../lib/assistant-demos';
-import {mappedAvailability} from '../lib/warehouse-spaces';
-import {playAssistantAudio} from '../components/assistant-audio';
-import {requestAssistantCompletion} from '../lib/api';
+import {db,save} from '@backend/db/db';
+import {dayInIndia,legacyCapacity} from '@backend/commerce/commerce';
+import {emptyLayout,newPosition,asDate} from '@shared/space-shared';
+import {assistantSpeech,assistantVoiceSession,signedSpeech,verifySpeech} from '@ml/server/assistant-speech';
+import {amplitudeToViseme,createSpeechLipSync,gestureForText,vocalBandEnergy,VOICE_DEMOS,wordToVisemeFrames} from '@ml/analytics/assistant-demos';
+import {mappedAvailability} from '@backend/warehouse/warehouse-spaces';
+import {playAssistantAudio} from '@ml/client/assistant-audio';
+import {requestAssistantCompletion} from '@backend/api/api';
 
 const origin=process.env.TEST_APP_URL??'http://localhost:3000';
 

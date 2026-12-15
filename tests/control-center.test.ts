@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
 import {test} from 'node:test';
-import {buildAuditDiff,schemas} from '../lib/admin';
-import {db,get} from '../lib/db';
-import {PRODUCT_GALLERY_MEDIA,PRODUCT_MEDIA_KEYS} from '../lib/media-manifest';
-import {EXTENDED_CATALOG_PRODUCTS} from '../lib/product-catalog-seed';
-import {services} from '../lib/seed-data';
-import {calculateWarehousePreview,emptyLayout,newPosition,standardAddons,type Layout} from '../lib/space-shared';
+import {buildAuditDiff,schemas} from '@backend/admin/admin';
+import {db,get} from '@backend/db/db';
+import {PRODUCT_GALLERY_MEDIA,PRODUCT_MEDIA_KEYS} from '@shared/media-manifest';
+import {EXTENDED_CATALOG_PRODUCTS} from '@shared/product-catalog-seed';
+import {services} from '@shared/seed-data';
+import {calculateWarehousePreview,emptyLayout,newPosition,standardAddons,type Layout} from '@shared/space-shared';
 
 const origin=process.env.TEST_APP_URL??'http://localhost:3000';
 const tag='cc-'+randomBytes(4).toString('hex');

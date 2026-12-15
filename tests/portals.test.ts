@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {randomBytes} from 'node:crypto';
-import {blindIndex} from '../lib/crypto';
-import {db} from '../lib/db';
-import {homePathForRole,isPathAllowedForRole} from '../lib/portal-shared';
+import {blindIndex} from '@backend/db/crypto';
+import {db} from '@backend/db/db';
+import {homePathForRole,isPathAllowedForRole} from '@shared/portal-shared';
 
 const base=process.env.TEST_APP_URL??'http://localhost:3000';
 const tag='portal-'+randomBytes(4).toString('hex');

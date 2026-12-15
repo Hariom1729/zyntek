@@ -1,10 +1,11 @@
 import type {Metadata} from 'next';
 import {permanentRedirect} from 'next/navigation';
-import {cachedEntryList,cachedMappedFacilities} from '@/lib/public-cache';
-import {PublicFrame,cleanRows} from '@/components/public';
-import {WarehousePublic} from '@/components/warehouse-public-pages';
-import {buildBreadcrumbNode,buildWarehouseJsonLd} from '@/lib/seo-helpers';
-import {buildCompanySchema,buildRouteMetadata,getRouteShellData,JsonLdScript} from '@/lib/page-loaders';
+import {cachedEntryList,cachedMappedFacilities} from '@backend/api/public-cache';
+import {PublicFrame,cleanRows} from '@frontend/components/public';
+import {WarehousePublic} from '@frontend/components/warehouse-public-pages';
+import {buildBreadcrumbNode,buildWarehouseJsonLd} from '@shared/seo-helpers';
+import {buildCompanySchema,buildRouteMetadata,getRouteShellData,JsonLdScript} from '@backend/api/page-loaders';
+import {loadWarehousePublicData} from '@backend/api/portal-loaders';
 
 export const dynamic='force-dynamic';
 
@@ -40,6 +41,6 @@ export default async function WarehousesPage({searchParams}:{searchParams:Promis
       buildBreadcrumbNode([{name:'Home',path:'/'},{name:'Warehouse Directory',path:'/warehouses'}]),
       ...warehouseSchemas,
     ]}/>
-    {await WarehousePublic({path:['warehouses'],query,current,preloadedMapped:facilities})}
+    <WarehousePublic data={await loadWarehousePublicData({path:['warehouses'],query,current,preloadedMapped:facilities})}/>
   </PublicFrame>;
 }

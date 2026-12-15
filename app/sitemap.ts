@@ -1,7 +1,7 @@
 import type {MetadataRoute} from 'next';
-import {active} from '@/lib/db';
-import {cachedEntryList,cachedMappedFacilities} from '@/lib/public-cache';
-import {PUBLIC_STATIC_SITEMAP_PATHS,resolveAbsoluteUrl} from '@/lib/seo-helpers';
+import {active} from '@backend/db/db';
+import {cachedEntryList,cachedMappedFacilities} from '@backend/api/public-cache';
+import {PUBLIC_STATIC_SITEMAP_PATHS,resolveAbsoluteUrl} from '@shared/seo-helpers';
 
 export const dynamic='force-dynamic';
 

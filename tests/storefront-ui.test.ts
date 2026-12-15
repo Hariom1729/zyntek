@@ -15,7 +15,7 @@ import {
   toggleCompareSelection,
   WORKFLOW_COMPARISON_ROWS,
   type StorefrontCompareItem,
-} from '../lib/storefront-tools';
+} from '@shared/storefront-tools';
 
 test('pin-code reachability resolves metro, tier-1, regional and invalid pins cleanly',()=>{
   const facilities=[{key:'ranchi-layout-preview',title:'Ranchi Fulfillment Hub',mapped:true,openingHours:'08:00 - 18:00'}];
@@ -134,12 +134,12 @@ test('smart FAQ topic classification, search filtering, case studies and workflo
   }
 
   // Enforce client-boundary hygiene on all new storefront modules
-  const storefrontSrc=readFileSync(join(process.cwd(),'lib','storefront-tools.ts'),'utf8');
-  assert.ok(!/from\s+['"](?:@\/lib\/commerce|@\/lib\/auth|next\/headers)['"]/.test(storefrontSrc));
+  const storefrontSrc=readFileSync(join(process.cwd(),'shared','storefront-tools.ts'),'utf8');
+  assert.ok(!/from\s+['"](?:@backend\/|@ml\/server\/|@\/lib\/commerce|@\/lib\/auth|next\/headers)/.test(storefrontSrc));
   for(const file of ['hub-network-map.tsx','savings-calculator.tsx','fulfillment-configurator.tsx','quick-view-drawer.tsx','compare-tray.tsx','impact-wall.tsx','workflow-comparison.tsx','smart-faq.tsx']){
-    const src=readFileSync(join(process.cwd(),'components',file),'utf8');
+    const src=readFileSync(join(process.cwd(),'frontend','components',file),'utf8');
     assert.ok(/^['"]use client['"]/.test(src),`${file} must start with 'use client'`);
-    assert.ok(!/from\s+['"](?:@\/lib\/commerce|@\/lib\/auth|next\/headers)['"]/.test(src),`${file} client boundary violation`);
+    assert.ok(!/from\s+['"](?:@backend\/|@ml\/server\/|@\/lib\/commerce|@\/lib\/auth|next\/headers)/.test(src),`${file} client boundary violation`);
   }
   void readdirSync;
 });

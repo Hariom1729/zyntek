@@ -27,7 +27,7 @@ export async function runEncryptionBackfill(options = {}) {
   const rotate = Boolean(options.rotate);
   const dryRun = Boolean(options.dryRun);
 
-  const { db } = await import('../lib/db');
+  const { db } = await import('../backend/db/db');
   const {
     blindIndex,
     decryptField,
@@ -37,9 +37,9 @@ export async function runEncryptionBackfill(options = {}) {
     getCiphertextVersion,
     isEncrypted,
     isEncryptedJsonEnvelope,
-  } = await import('../lib/crypto');
-  const { encryptEntrySensitiveData } = await import('../lib/pii');
-  const { logger } = await import('../lib/logger');
+  } = await import('../backend/db/crypto');
+  const { encryptEntrySensitiveData } = await import('../backend/db/pii');
+  const { logger } = await import('../backend/ops/logger');
 
   const activeVersion = getActiveEncryptionVersion();
   const needsEncrypt = (val) => {
@@ -591,7 +591,7 @@ async function main() {
   const args = new Set(process.argv.slice(2));
   const rotate = args.has('--rotate');
   const dryRun = args.has('--dry-run');
-  const { db } = await import('../lib/db');
+  const { db } = await import('../backend/db/db');
   try {
     const summary = await runEncryptionBackfill({ rotate, dryRun });
     console.log(JSON.stringify({ ok: true, summary }, null, 2));

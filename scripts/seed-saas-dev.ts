@@ -1,8 +1,8 @@
 import {randomUUID} from 'node:crypto';
 import {PrismaClient} from '@prisma/client';
-import {hashPassword} from '../lib/crypto';
-import {encryptWorkspacePiiFields} from '../lib/pii';
-import {ensureBookingQrRef} from '../lib/receiving';
+import {hashPassword} from '@backend/db/crypto';
+import {encryptWorkspacePiiFields} from '@backend/db/pii';
+import {ensureBookingQrRef} from '@backend/warehouse/receiving';
 
 const db=new PrismaClient();
 

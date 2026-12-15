@@ -1,4 +1,4 @@
-import {handle} from '@/lib/api';
+import {handle} from '@backend/api/api';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 type Context={params:Promise<{path:string[]}>};

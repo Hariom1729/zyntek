@@ -41,7 +41,7 @@ function loadDotEnv() {
 
 loadDotEnv();
 
-const {testRazorpayConnection}=await import('../lib/razorpay-server');
+const {testRazorpayConnection}=await import('../backend/commerce/razorpay-server');
 
 const result=await testRazorpayConnection();
 const d=result.diagnostics;

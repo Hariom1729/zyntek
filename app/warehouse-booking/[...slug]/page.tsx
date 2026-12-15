@@ -1,10 +1,11 @@
 import type {Metadata} from 'next';
 import {notFound,permanentRedirect} from 'next/navigation';
-import {Problem} from '@/lib/auth';
-import {PublicFrame} from '@/components/public';
-import {WarehousePublic} from '@/components/warehouse-public-pages';
-import {buildBreadcrumbNode} from '@/lib/seo-helpers';
-import {buildCompanySchema,buildRouteMetadata,getRouteShellData,JsonLdScript} from '@/lib/page-loaders';
+import {Problem} from '@backend/auth/auth';
+import {PublicFrame} from '@frontend/components/public';
+import {WarehousePublic} from '@frontend/components/warehouse-public-pages';
+import {buildBreadcrumbNode} from '@shared/seo-helpers';
+import {buildCompanySchema,buildRouteMetadata,getRouteShellData,JsonLdScript} from '@backend/api/page-loaders';
+import {loadWarehousePublicData} from '@backend/api/portal-loaders';
 
 export const dynamic='force-dynamic';
 
@@ -29,10 +30,10 @@ export default async function WarehouseBookingSubPage({params,searchParams}:Prop
   if(seo?.redirect&&seo.redirect!==pathname&&/^\/(?!\/)[^\\\s]+$/.test(seo.redirect))permanentRedirect(seo.redirect);
 
   try {
-    const body=await WarehousePublic({path:fullPath,query,current});
+    const viewData=await loadWarehousePublicData({path:fullPath,query,current});
     return <PublicFrame site={site} signedIn={!!current} userRole={current?.role} assistant={assistant} checkoutPage>
       <JsonLdScript items={[...buildCompanySchema(site),buildBreadcrumbNode([{name:'Home',path:'/'},{name:'Warehouse Slot Booking',path:'/warehouse-booking'},{name:slug.join(' / '),path:pathname}])]}/>
-      {body}
+      <WarehousePublic data={viewData}/>
     </PublicFrame>;
   } catch(error) {
     if(error instanceof Problem&&error.status===404)notFound();

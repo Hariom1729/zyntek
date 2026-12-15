@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import {createHmac,randomUUID} from 'node:crypto';
 import {test} from 'node:test';
-import {db,get} from '../lib/db';
+import {db,get} from '@backend/db/db';
 import {
   getRazorpayDiagnostics,
   signLocalSandboxPayment,
   testRazorpayConnection,
   verifyLocalSandboxPayment,
   verifyRazorpayHmac,
-} from '../lib/razorpay-server';
+} from '@backend/commerce/razorpay-server';
 import {
   buildOrderOrBookingWhatsAppMessage,
   buildProductWhatsAppMessage,
@@ -16,8 +16,8 @@ import {
   buildWhatsAppUrl,
   formatWhatsAppE164,
   normalizeWhatsAppDigits,
-} from '../lib/whatsapp-shared';
-import {sendWhatsAppMessage} from '../lib/whatsapp-server';
+} from '@shared/whatsapp-shared';
+import {sendWhatsAppMessage} from '@backend/ops/whatsapp-server';
 
 const origin=process.env.TEST_APP_URL??'http://localhost:3000';
 
