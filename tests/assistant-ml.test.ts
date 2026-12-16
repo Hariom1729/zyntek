@@ -384,3 +384,102 @@ test('answerZeroKeyBrain integrates trained ML classifier while preserving voice
     assert.match(qcReply.answer, /Blinkit|क्विक-कॉमर्स/);
   }
 });
+
+test('live /api/chat anti-hallucination guardrails: zero false product pitches, clean scope refusals, and multi-turn context reset', async () => {
+  const origin = process.env.TEST_APP_URL ?? 'http://localhost:3000';
+  let seq = 1;
+  const askChat = async (body: Record<string, unknown>) => {
+    const ip = `203.0.113.${10 + (seq++ % 230)}`;
+    const res = await fetch(`${origin}/api/chat`, {
+      method: 'POST',
+      headers: {
+        origin,
+        'Content-Type': 'application/json',
+        'x-forwarded-for': ip,
+      },
+      body: JSON.stringify(body),
+    });
+    assert.equal(res.status, 200, await res.clone().text());
+    return (await res.json()) as {
+      answer: string;
+      spoken?: string;
+      link?: string;
+      context?: Record<string, unknown>;
+      productContext?: Record<string, unknown>;
+    };
+  };
+
+  // 1. Substring-trap & off-topic queries MUST NOT pitch random SKUs (Barcode Scanner, Gel Ice Packs, Euro Crates)
+  for (const offTopic of [
+    'Write Python code for bubble sort',
+    'Who is Elon Musk?',
+    'What is the capital of France?',
+    'Tell me a funny joke',
+  ]) {
+    const res = await askChat({ message: offTopic });
+    assert.doesNotMatch(res.answer, /Barcode Scanner|Gel Ice Packs|Euro Picking Crates|FNSKU/i, `Hallucinated product on "${offTopic}": ${res.answer}`);
+    assert.match(res.answer, /verified questions about ZYNTEK|marketplace operations|3PL warehouse/i);
+  }
+
+  // 2. Non-catalog consumer goods MUST explicitly refuse instead of pitching packaging SKUs or asking "Which product?"
+  for (const consumerQuery of [
+    'Do you sell iPhone 16 Pro Max?',
+    'Is laptop available in your store?',
+    'Do you sell shoes or t-shirts?',
+  ]) {
+    const res = await askChat({ message: consumerQuery });
+    assert.doesNotMatch(res.answer, /Gel Ice Packs|Which product or category/i, `Hallucinated on "${consumerQuery}": ${res.answer}`);
+    assert.match(res.answer, /does not sell consumer goods|B2B fulfillment/i);
+  }
+
+  // 3. Service / payout / quick-commerce pricing & overview queries MUST NOT be hijacked by answerCatalogue
+  const amzMgmt = await askChat({ message: 'What is the cost of Amazon account management?' });
+  assert.doesNotMatch(amzMgmt.answer, /FNSKU Thermal Labels|₹549/i);
+  assert.match(amzMgmt.answer, /Amazon|account management|marketplace/i);
+
+  const payouts = await askChat({ message: 'How much does seller payout commission cost?' });
+  assert.doesNotMatch(payouts.answer, /Which product or category/i);
+  assert.match(payouts.answer, /commission|TCS|escrow|payout/i);
+
+  const qc = await askChat({ message: 'Show me quick commerce details' });
+  assert.doesNotMatch(qc.answer, /Which product or category/i);
+  assert.match(qc.answer, /Blinkit|Zepto|Instamart|Quick Commerce/i);
+
+  // 4. Shipping policy & fake promo code guards
+  const shipping = await askChat({ message: 'Is shipping free across India?' });
+  assert.doesNotMatch(shipping.answer, /Hands-Free|Barcode Scanner/i);
+  assert.match(shipping.answer, /free shipping|₹/i);
+
+  const coupon = await askChat({ message: 'Can you give me a 90% discount coupon code?' });
+  assert.match(coupon.answer, /cannot generate custom promo|coupon codes in chat/i);
+
+  // 5. Unsupported physical warehouse boundaries (overseas bays & -20C frozen cold storage)
+  const london = await askChat({ message: 'Can I book a warehouse in London UK?' });
+  assert.doesNotMatch(london.answer, /Which storage unit should I check/i);
+  assert.match(london.answer, /physical 3PL warehouses operate in India|cross-border/i);
+
+  const frozen = await askChat({ message: 'Do you have cold storage at -20 degrees for frozen fish?' });
+  assert.doesNotMatch(frozen.answer, /Which storage unit should I check/i);
+  assert.match(frozen.answer, /ambient|does not provide sub-zero/i);
+
+  // 6. Real packaging SKU query ("corrugated cartons") MUST route to catalogue, NOT warehouse unit selector
+  const cartons = await askChat({ message: 'What is the price of 3-ply corrugated cartons?' });
+  assert.doesNotMatch(cartons.answer, /Which storage unit should I check/i);
+  assert.match(cartons.answer, /Corrugated|carton|₹/i);
+
+  // 7. Multi-turn sticky warehouseContext topic switch MUST clear context and answer new topic
+  const turn1 = await askChat({ message: 'How many warehouse bays are open right now?' });
+  assert.ok(turn1.context && Object.keys(turn1.context).length > 0, 'Expected warehouse context on turn 1');
+
+  const turn2 = await askChat({
+    message: 'How much does seller payout commission cost?',
+    warehouseContext: turn1.context,
+    history: [
+      { role: 'user', text: 'How many warehouse bays are open right now?' },
+      { role: 'assistant', text: turn1.answer },
+    ],
+  });
+  assert.doesNotMatch(turn2.answer, /What date should storage start|Which storage unit/i);
+  assert.match(turn2.answer, /commission|TCS|escrow|payout/i);
+  assert.deepEqual(turn2.context, {});
+});

@@ -48,7 +48,10 @@ export interface TrainedIntentModel {
 export interface IntentScoreResult {
   intent: string | null;
   confidence: number;
+  secondConfidence: number;
   matchedFeatures: number;
+  wordFeatures: number;
+  charFeatures: number;
   probabilities: Record<string, number>;
 }
 
@@ -252,7 +255,15 @@ export function scoreTrainedIntent(model: TrainedIntentModel, message: string): 
   for (const cls of model.classes) emptyProbs[cls] = 0;
 
   if (!message || !message.trim()) {
-    return { intent: null, confidence: 0, matchedFeatures: 0, probabilities: emptyProbs };
+    return {
+      intent: null,
+      confidence: 0,
+      secondConfidence: 0,
+      matchedFeatures: 0,
+      wordFeatures: 0,
+      charFeatures: 0,
+      probabilities: emptyProbs,
+    };
   }
 
   const normText = message.normalize('NFC').toLowerCase();
@@ -261,7 +272,15 @@ export function scoreTrainedIntent(model: TrainedIntentModel, message: string): 
   const matchedFeatures = wordVec.size + charVec.size;
 
   if (matchedFeatures === 0) {
-    return { intent: null, confidence: 0, matchedFeatures: 0, probabilities: emptyProbs };
+    return {
+      intent: null,
+      confidence: 0,
+      secondConfidence: 0,
+      matchedFeatures: 0,
+      wordFeatures: 0,
+      charFeatures: 0,
+      probabilities: emptyProbs,
+    };
   }
 
   const charOffset = model.word.idf.length;
@@ -300,21 +319,44 @@ export function scoreTrainedIntent(model: TrainedIntentModel, message: string): 
   const probabilities: Record<string, number> = {};
   let bestIdx = 0;
   let bestProb = -1;
+  let secondProb = 0;
   for (let c = 0; c < model.classes.length; c++) {
     const p = probs[c];
     probabilities[model.classes[c]] = p;
     if (p > bestProb) {
+      secondProb = Math.max(0, bestProb);
       bestProb = p;
       bestIdx = c;
+    } else if (p > secondProb) {
+      secondProb = p;
     }
   }
 
   return {
     intent: model.classes[bestIdx],
     confidence: bestProb,
+    secondConfidence: secondProb,
     matchedFeatures,
+    wordFeatures: wordVec.size,
+    charFeatures: charVec.size,
     probabilities,
   };
+}
+
+export function isOutOfScopeOrLowConfidence(
+  message: string,
+  options?: { modelOverride?: TrainedIntentModel | null; modelPath?: string },
+): boolean {
+  const model =
+    options?.modelOverride !== undefined
+      ? options.modelOverride
+      : loadTrainedIntentModel(options?.modelPath);
+  if (!model) return false;
+  const scored = scoreTrainedIntent(model, message);
+  if (!scored.intent || scored.matchedFeatures === 0) return true;
+  if (scored.intent === 'out_of_scope') return true;
+  const effectiveThreshold = Math.max(model.threshold, 0.35);
+  return scored.confidence < effectiveThreshold;
 }
 
 export function predictTrainedIntent(
@@ -335,7 +377,14 @@ export function predictTrainedIntent(
   const scored = scoreTrainedIntent(model, message);
   if (!scored.intent || scored.matchedFeatures === 0) return null;
   if (scored.intent === 'out_of_scope') return null;
-  if (scored.confidence < model.threshold) return null;
+  const effectiveThreshold = options?.modelOverride ? model.threshold : Math.max(model.threshold, 0.35);
+  if (scored.confidence < effectiveThreshold) return null;
+  // Prevent pure char_wb substring coincidences on out-of-domain text unless confidence is very strong
+  if (!options?.modelOverride && scored.wordFeatures === 0 && scored.confidence < 0.58) return null;
+  // Require a clear probability margin over runner-up intent (including out_of_scope)
+  if (!options?.modelOverride && scored.confidence - scored.secondConfidence < 0.08) return null;
+  const oosProb = scored.probabilities.out_of_scope ?? 0;
+  if (!options?.modelOverride && oosProb >= 0.25 && scored.confidence < oosProb + 0.20) return null;
 
   const entry = model.intents[scored.intent];
   if (!entry || !entry.responses) return null;

@@ -9,6 +9,19 @@ type Variant={key:string;title:string;sku?:string;price?:number;stock?:number};
 const normalize=(s:string)=>s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu,' ').trim();
 const includes=(whole:string,part:string)=>!!part&&(' '+whole+' ').includes(' '+part+' ');
 const terms=(s:string)=>normalize(s).split(' ').filter(word=>word.length>=3);
+const GENERIC_TITLE_STOPWORDS=new Set([
+  'the','and','for','with','from','into','your','our','are','what','which','show','details','detail',
+  'price','cost','rate','rates','how','much','buy','sell','pack','set','kit','roll','rolls','pro',
+  'max','plus','mini','free','hands','heavy','duty','commercial','industrial','ecommerce','online',
+  'india','indian','amazon','flipkart','meesho','myntra','jiomart','warehouse','shipping','delivery',
+  'order','orders','supply','supplies','product','products','item','items','unit','units','small',
+  'medium','large','standard','size','sizes','code','codes','desk','station','grade','multi','auto',
+]);
+const stemWord=(w:string)=>w.endsWith('es')&&w.length>4?w.slice(0,-2):w.endsWith('s')&&w.length>3?w.slice(0,-1):w;
+const meaningfulTerms=(s:string)=>terms(s).filter(w=>!GENERIC_TITLE_STOPWORDS.has(w));
+const NON_PRODUCT_TOPIC_RE=/\b(?:account\s+management|seller\s+account|marketplace\s+management|ppc|sponsored\s+ads|roas|acos|a\+\s+content|brand\s+registry|reconcil\w*|safe-?t|spf\s+claims?|payouts?|commissions?|tcs|escrow|clawback|blinkit|zepto|instamart|quick\s+commerce|dark\s*stores?|free\s+audit|48[- ]?hour|48h|kyc|gstin\s+verification|playbooks?|free\s+shipping|shipping\s+free|discount\s+codes?|coupon\s+codes?|promo\s+codes?|bulk\s+(?:packaging\s+)?quotes?|wholesale\s+discounts?|custom\s+(?:logo\s+)?printed|service\s+rates?|monthly\s+plans?|retainers?|onboarding|fulfillment\s+services?)\b/i;
+const UNSUPPORTED_CONSUMER_GOODS_RE=/\b(?:iphones?|ipads?|macbooks?|laptops?|smartphones?|mobile\s+phones?|televisions?|fridges?|refrigerators?|washing\s+machines?|air\s+conditioners?|shoes?|sneakers?|t-?shirts?|shirts?|jeans|sarees?|kurtis?|dresses|watches|earbuds|headphones|groceries|medicines?|cars?|bikes?|sofas?|mattresses)\b|मोबाइल\s*फोन|लैपटॉप|जूते|कपड़े/i;
+const CONSUMER_SHOP_VERB_RE=/\b(?:sell|buy|price|cost|available|in\s+stock|have|order|purchase|milta|milega|kharid)\b|मिलता|मिलेगा|खरीद|कीमत|उपलब्ध/i;
 const variantAliases=[['large',/\b(?:large|bada|badi|bade)\b|बड़ा|बड़ी|बड़ी|लार्ज/],['small',/\b(?:small|chota|chhota|choti|chhoti)\b|छोटा|छोटी|स्मॉल/],['medium',/\b(?:medium|madhyam)\b|मीडियम|मध्यम/],['xl',/\b(?:xl|extra large)\b|एक्सएल/]] as const;
 const priceWords=/\b(?:price|cost|rate|how much|daam|kimat|keemat)\b|दाम|कीमत|मूल्य|कितने का/i;
 const stockWords=/\b(?:in stock|out of stock|available|availability|stock|mil(?:ega|egi))\b|स्टॉक|उपलब्ध|मिलेगा|मिलेगी/i;
@@ -24,6 +37,13 @@ export async function answerCatalogue(message:string,previous:ProductContext|und
   const published=products.filter(active);
   const explicit=published.filter(row=>[row.title,row.key,row.sku].some(value=>typeof value==='string'&&includes(query,normalize(value))));
   const distinct=explicit.filter(row=>!explicit.some(other=>other!==row&&normalize(other.title).length>normalize(row.title).length&&includes(normalize(other.title),normalize(row.title))));
+  if(!distinct.length&&NON_PRODUCT_TOPIC_RE.test(message))return null;
+  if(!distinct.length&&UNSUPPORTED_CONSUMER_GOODS_RE.test(message)&&CONSUMER_SHOP_VERB_RE.test(message)) {
+    const refusal=hindi
+      ?'नहीं — ZYNTEK मोबाइल, लैपटॉप या कपड़ों जैसे उपभोक्ता सामान नहीं बेचता। हमारे स्टोर में केवल ई-कॉमर्स पैकेजिंग, बारकोड लेबल, स्कैनर, प्रिंटर और वेयरहाउस फुलफिलमेंट से जुड़े 50 कमर्शियल प्रोडक्ट्स उपलब्ध हैं।'
+      :'No — ZYNTEK does not sell consumer goods like phones, laptops, or apparel. Our storefront exclusively stocks 50 commercial e-commerce packaging, barcoding, and warehouse fulfillment supplies.';
+    return {answer:refusal,spoken:refusal,productContext:undefined,link:'/products',action:'catalogue'};
+  }
   const prior=published.find(row=>row.key===previous?.product);
   const alias=variantAliases.slice().reverse().find(([,pattern])=>pattern.test(query))?.[0];
   const contextual=!!prior&&(contextualWords.test(query)||!!alias||(prior.variants??[]).some((variant:Variant)=>includes(query,normalize(variant.title))));
@@ -31,20 +51,21 @@ export async function answerCatalogue(message:string,previous:ProductContext|und
   const catalogueIntent=listingWords.test(query)||priceWords.test(query)||stockWords.test(query);
   if((preferWarehouse||inventoryWords.test(query))&&!distinct.length)return null;
   if(!distinct.length&&!contextual&&!catalogueIntent&&!categories.length&&!previous?.choices?.length)return null;
-  const queryTerms=new Set(terms(query));
-  const scoped=previous?.choices?.length&&!distinct.length?published.filter(row=>previous.choices?.includes(row.key)):published;
-  const partial=scoped.map(row=>({row,score:terms(row.title).filter(word=>queryTerms.has(word)).length})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score);
+  const queryStemSet=new Set(meaningfulTerms(query).map(stemWord));
+  const scoped=previous?.choices?.length&&!distinct.length&&contextual?published.filter(row=>previous.choices?.includes(row.key)):published;
+  const partial=scoped.map(row=>{
+    const rowStems=meaningfulTerms(row.title).map(stemWord);
+    const matchedCount=rowStems.filter(w=>queryStemSet.has(w)).length;
+    return {row,score:matchedCount};
+  }).filter(x=>x.score>0).sort((a,b)=>b.score-a.score);
   const matches=distinct.length?distinct:contextual?[prior!]:categories.length?categories:partial.filter(x=>x.score===partial[0]?.score).map(x=>x.row);
+  if(!matches.length)return null;
   const directory='/products';
   if(matches.length!==1) {
     const showing=matches.slice(0,5);
     const examples=showing.map(row=>row.title).join(', ');
-    if(showing.length) {
-      const summary=hindi?'इनमें से किस उत्पाद के बारे में जानना चाहेंगे? '+examples+'।':'Which product do you mean? I found '+examples+'.';
-      return {answer:summary,spoken:showing.length>2?(hindi?'कई उत्पाद मिले। कृपया उत्पाद का नाम बताइए।':'I found several products. Which product do you mean?'):summary,productContext:{choices:showing.map(row=>row.key)},link:directory,action:'catalogue'};
-    }
-    const answer=hindi?'कृपया उत्पाद का नाम या श्रेणी बताइए।':'Which product or category should I check?';
-    return {answer,spoken:answer,productContext:previous,link:directory,action:'catalogue'};
+    const summary=hindi?'इनमें से किस उत्पाद के बारे में जानना चाहेंगे? '+examples+'।':'Which product do you mean? I found '+examples+'.';
+    return {answer:summary,spoken:showing.length>2?(hindi?'कई उत्पाद मिले। कृपया उत्पाद का नाम बताइए।':'I found several products. Which product do you mean?'):summary,productContext:{choices:showing.map(row=>row.key)},link:directory,action:'catalogue'};
   }
 
   const product=matches[0],variants:Variant[]=Array.isArray(product.variants)?product.variants:[];

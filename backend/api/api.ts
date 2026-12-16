@@ -1,5 +1,6 @@
 import {answerWarehouse,assistantContextSchema,ownStock,ownStockQuestion,warehouseQuestion} from '@ml/server/assistant-warehouse';
 import {answerZeroKeyBrain,inferFacilityFromHistory,resolveVoiceUiCommand,toSpokenText,type AssistantUiAction,type HistoryTurn} from '@ml/server/assistant-brain';
+import {isOutOfScopeOrLowConfidence} from '@ml/server/assistant-ml';
 import {generateZeniOperationsBriefing,isBriefingQuestion,type BriefingAction} from '@ml/server/assistant-briefing';
 import {recordInvoicePayment} from '@backend/commerce/billing-engine';
 import {saasGet,saasPost} from './saas-api';
@@ -278,7 +279,8 @@ async function chat(input:RecordData) {
     locale:z.enum(['auto',...voiceLocales]).optional(),detectedLocale:z.enum(voiceLocales).optional(),
   }).parse(input);
   const locale=answerLocale(message,preference,detectedLocale);
-  const [current,config,site,services,products,facilities,faqs,slots]=await Promise.all([user(),get('chatbot','settings'),get('settings','website'),list('service'),list('product'),list('warehouse'),list('faq'),list('slot')]);
+  const [current,config,rawSite,siteConfig,services,products,facilities,faqs,slots]=await Promise.all([user(),get('chatbot','settings'),get('settings','website'),getSiteConfig(),list('service'),list('product'),list('warehouse'),list('faq'),list('slot')]);
+  const site:typeof rawSite=rawSite?Object.assign({...rawSite},{siteConfig}):null;
   const existing=conversation?await get('conversation',conversation):null;
   if(existing&&existing.ownerId!==(current?.id??null)) throw new Problem('Conversation not found.',404);
   if(existing&&existing.workspaceId&&existing.workspaceId!==(current?.activeWorkspaceId??null)) {
@@ -337,7 +339,8 @@ async function chat(input:RecordData) {
   } else {
     const catalogue=!facility?await answerCatalogue(message,productContext,products,locale,warehouseRequest&&!productContext?.product):null;
     if(catalogue) {
-      ({answer,spoken,link,action,productContext:currentProduct}=catalogue);
+      ({answer,spoken,link,action}=catalogue);
+      currentProduct=catalogue.productContext??{};
     } else if(warehouseRequest) {
       const result=await answerWarehouse(message,effectiveWarehouseCtx,{facility,start,end,quantity,unit},current,facilities,slots,locale);
       ({answer,spoken,breakdown,context}=result);
@@ -361,13 +364,22 @@ async function chat(input:RecordData) {
         link=zeroKey.link??'';
         action=zeroKey.action??'page';
         uiAction=zeroKey.uiAction;
+        context={};
+        currentProduct={};
       } else {
         const published=services.filter(active);
         const match=published.find(s=>lower.includes(s.title.toLowerCase()))??published.find(s=>s.title.toLowerCase().split(' ').some((word:string)=>word.length>5&&lower.includes(word)&&!['management','service','services','complete','support'].includes(word)));
         const faq=faqs.filter(active).find(f=>f.title.toLowerCase()===lower);
-        if(match) {answer=match.description;link='/services/'+match.key;}
-        else if(faq) {answer=faq.answer;link='/faq';}
-        else {
+        if(match) {answer=match.description;link='/services/'+match.key;context={};currentProduct={};}
+        else if(faq) {answer=faq.answer;link='/faq';context={};currentProduct={};}
+        else if(isOutOfScopeOrLowConfidence(message)) {
+          answer=locale==='hi-IN'
+            ?'मैं केवल ZYNTEK के 50 पैकेजिंग उत्पादों, मार्केटप्लेस सेवाओं, क्विक-कॉमर्स और लाइव गोदाम स्टोरेज से जुड़े सवालों का सटीक जवाब दे सकती हूँ। कृपया इन्हीं विषयों में से पूछें।'
+            :'I only answer verified questions about ZYNTEK’s 50 packaging supplies, marketplace & quick-commerce services, fee calculators, and 3PL warehouse storage—so I won’t guess on unrelated topics.';
+          link='/services';
+          context={};
+          currentProduct={};
+        } else {
           answer=locale==='hi-IN'?'मैं ZYNTEK के 50 उत्पादों, मार्केटप्लेस सेवाओं और गोदाम स्टोरेज के बारे में मदद कर सकती हूँ। आप क्या जानना चाहते हैं?':
             'I can help with ZYNTEK’s 50 packaging products, marketplace services, and live warehouse storage. What would you like to check?';
           link='/services';

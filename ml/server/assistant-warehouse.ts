@@ -42,9 +42,20 @@ const calendarDate=(date:string,locale:VoiceLocale)=>new Intl.DateTimeFormat(loc
 const dayNumbers:Record<string,number>={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,'एक':1,'दो':2,'तीन':3,'चार':4,'पाँच':5,'पांच':5,'छह':6,'सात':7};
 const loopback=()=>/^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(process.env.APP_URL??'');
 
+const NON_WAREHOUSE_TOPIC_RE=/\b(?:payouts?|commissions?|tcs|escrow|clawback|reconcil\w*|safe-?t|spf|blinkit|zepto|instamart|quick\s+commerce|ppc|sponsored\s+ads|acos|roas|brand\s+registry|a\+\s+content|account\s+management|free\s+audit|48[- ]?hour|kyc|razorpay|upi|track\s+order|order\s+status|playbooks?|free\s+shipping|discount\s+codes?|coupon\s+codes?)\b/i;
+const OVERSEAS_PHYSICAL_WAREHOUSE_RE=/\b(?:london|uk|united\s+kingdom|england|usa|america|new\s+york|california|texas|canada|toronto|australia|sydney|singapore|europe|germany|france|paris|japan|china)\b/i;
+const SUBZERO_COLD_STORAGE_RE=/\b(?:frozen|sub[- ]?zero|-\s*\d+\s*(?:°|deg|degree|c\b)|deep\s+freez\w*|ice\s+cream|frozen\s+(?:meat|fish|seafood|chicken))\b/i;
+const PRICING_GST_QUERY_RE=/\b(?:pricing|price|rates?|cost|charges?|gst|deposit|per\s+month|monthly|daam|kimat|keemat|खर्च|किराया|रेट)\b/i;
+const LIVE_CAPACITY_SIGNAL_RE=/\b(?:how\s+many|how\s+much\s+(?:[\w-]+\s+)?space|percentage|percent|%|covered|occup\w*|physically\s+empty|is\s+empty|khali|khaali|bhara|usable|reserved|blocked|can\s+i\s+(?:book|store|bring)|drop.?off|tomorrow|next\s+(?:week|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|available\s+(?:bays?|pallets?|positions?|slots?|racks?|space)|open\s+(?:bays?|pallets?|positions?|slots?|racks?)|\d+\s*(?:pallets?|bays?|positions?|racks?|bins?|shelves|cartons?|sq\.?\s*ft))\b|\b(?:kitn[eai]\s+(?:jagah|slot|pallet)|kal\s+subah|जगह\s+खाली|कितनी\s+जगह|भरा|प्रतिशत)\b/i;
+
 export function warehouseQuestion(message:string,context:Context) {
-  const followUp=/^\s*\d|\b(?:today|tomorrow|next week|morning|afternoon|then|same|now|there|retry|try again|what about|how many|how much|how full|reserved|holds?|blocked|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\b(?:kal|aaj|subah|kitn[ai])\b|सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार|रविवार/i;
-  return Boolean((context.intent||context.facility)&&(followUp.test(message)||unitAlias(message))||/warehouse|storage|pallet|carton|slot|occup|space|jagah|khali|khaali|book|bring|drop.?off|capacity|जगह|खाली|भरा|गोदाम|भंडार|पैलेट|कार्टन|स्टोरेज/i.test(message));
+  if(NON_WAREHOUSE_TOPIC_RE.test(message))return false;
+  if(OVERSEAS_PHYSICAL_WAREHOUSE_RE.test(message)||SUBZERO_COLD_STORAGE_RE.test(message))return false;
+  if(PRICING_GST_QUERY_RE.test(message)&&!LIVE_CAPACITY_SIGNAL_RE.test(message))return false;
+  const followUp=/^\s*\d|\b(?:today|tomorrow|next week|morning|afternoon|then|same|now|there|retry|try again|what about|how many|how full|reserved|holds?|blocked|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\b(?:kal|aaj|subah|kitn[ai])\b|सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार|रविवार/i;
+  const matchedUnit=unitAlias(message);
+  const safeContextUnit=matchedUnit&&(matchedUnit!=='carton'||/\b(?:store|bring|warehouse|storage|receiving|slot)\b/i.test(message));
+  return Boolean(((context.intent||context.facility)&&(followUp.test(message)||safeContextUnit))||LIVE_CAPACITY_SIGNAL_RE.test(message));
 }
 export const ownStockQuestion=/\b(?:my|our|mera|meri|hamara)\s+(?:stored|stock|inventory|goods|maal)|\b(?:do i have|have i left)\b.{0,45}\b(?:in storage|in the warehouse|stored)\b|मेरा माल|मेरे सामान/i;
 

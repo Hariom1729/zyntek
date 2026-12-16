@@ -205,9 +205,54 @@ export async function answerZeroKeyBrain(params:{
     return {answer:text,spoken:text,link:'/services',action:'page'};
   }
 
-  // 3. Warehouse pricing, GST, deposit & 10-minute hold questions (with multi-turn facility/city memory)
+  // 2b. Grounded Scope & Factual Policy Guards (never fabricate discounts, overseas hubs, or frozen storage)
+  if(/\b(?:frozen|sub[- ]?zero|-\s*\d+\s*(?:°|deg|degree|c\b)|deep\s+freez\w*|ice\s+cream|frozen\s+(?:meat|fish|seafood|chicken))\b/i.test(lower)&&/\b(?:warehouse|storage|cold|store|bay|pallet|गोदाम|स्टोरेज)\b/i.test(lower)) {
+    const text=hi
+      ?'ZYNTEK सामान्य (Ambient) ई-कॉमर्स फुलफिलमेंट गोदाम संचालित करता है (FEFO बैच और एक्सपायरी ट्रैकिंग के साथ), लेकिन हमारे पास सब-ज़ीरो या डीप-फ्रीज़ (-20°C) कोल्ड स्टोरेज उपलब्ध नहीं है।'
+      :'ZYNTEK operates ambient commercial e-commerce fulfillment bays (with FEFO batch and expiry tracking for shelf-stable goods), and does not offer sub-zero or frozen (-20°C) cold-room storage.';
+    return {answer:text,spoken:text,link:'/warehouses',action:'page'};
+  }
+  if(/\b(?:london|uk|united\s+kingdom|england|usa|america|new\s+york|california|texas|canada|toronto|australia|sydney|singapore|europe|germany|france|paris|japan|china)\b/i.test(lower)&&/\b(?:warehouse|storage|bay|pallet|slot|godam|book|rent|गोदाम|स्टोरेज)\b/i.test(lower)) {
+    const text=hi
+      ?'ZYNTEK के भौतिक 3PL गोदाम भारत में स्थित हैं (रांची फुलफिलमेंट हब और प्रमुख भारतीय मेट्रो पार्टनर हब)। विदेश में हमारे गोदाम नहीं हैं, हालांकि हम भारतीय ब्रांड्स को Amazon UAE, Noon, Etsy और eBay पर एक्सपोर्ट सेलिंग में मदद करते हैं।'
+      :'ZYNTEK’s physical 3PL warehouse bays are located in India (our live floor-mapped Ranchi Fulfillment Hub plus regional Indian metro partner hubs). We do not rent warehouse bays overseas, though we help Indian brands export cross-border onto Amazon UAE, Noon, Etsy, and eBay.';
+    return {answer:text,spoken:text,link:'/warehouses',action:'page'};
+  }
+  if(/\b(?:give\s+me|send\s+me|share|generate|any|get)\b.*\b(?:discount|coupon|promo)\s*(?:code|voucher)?\b|\b\d{1,2}%\s*(?:off\s+)?(?:discount|coupon|promo)\b/i.test(lower)) {
+    const text=hi
+      ?'मैं चैट में कोई कस्टम डिस्काउंट या कूपन कोड जारी नहीं कर सकती। यदि आपके पास कोई सक्रिय कूपन कोड है तो उसे चेकआउट पर लगाएं, या तिमाही (-10%), वार्षिक (-18%) व B2B बल्क कोटेशन के लिए हमारी टीम से संपर्क करें।'
+      :'I cannot generate or issue discount coupon codes in chat. If you have an active promotional code you can apply it at checkout, or explore our committed quarterly (-10%), annual (-18%), and B2B bulk quote options.';
+    return {answer:text,spoken:text,link:'/contact',action:'page'};
+  }
+  if(/\b(?:free\s+shipping|shipping\s+free|delivery\s+charges?|shipping\s+(?:charges?|fees?|cost))\b/i.test(lower)&&!/\b(?:weight\s+overcharge|reconcil|amazon\s+easy\s+ship|flipkart)\b/i.test(lower)) {
+    const cfg=(site?.siteConfig ?? {}) as {commerce?:{defaultShippingFeeInr?:number;freeShippingThresholdInr?:number}};
+    const fee=Number(cfg.commerce?.defaultShippingFeeInr??0);
+    const threshold=Number(cfg.commerce?.freeShippingThresholdInr??0);
+    const text=fee<=0
+      ?(hi
+        ?'ZYNTEK पैकेजिंग स्टोर ऑर्डर पर वर्तमान में पूरे भारत में ₹0 अतिरिक्त शिपिंग शुल्क (निःशुल्क स्टैंडर्ड डिलीवरी) लागू है, और चेकआउट पर पेमेंट से पहले सटीक GST ब्रेकडाउन दिखता है।'
+        :'Standard delivery on ZYNTEK packaging storefront orders currently carries ₹0 additional shipping charge (free shipping across India), with exact GST and order totals shown live at checkout.')
+      :threshold>0
+        ?(hi
+          ?`ZYNTEK पैकेजिंग स्टोर ऑर्डर पर ₹${threshold.toLocaleString('en-IN')} या उससे अधिक के ऑर्डर पर शिपिंग निःशुल्क है, और उससे कम के ऑर्डर पर मानक शिपिंग शुल्क ₹${fee.toLocaleString('en-IN')} लागू होता है।`
+          :`On ZYNTEK packaging storefront orders, free shipping applies on orders of ₹${threshold.toLocaleString('en-IN')} or above, with a standard ₹${fee.toLocaleString('en-IN')} shipping fee below that threshold.`)
+        :(hi
+          ?`ZYNTEK पैकेजिंग स्टोर ऑर्डर पर मानक शिपिंग शुल्क ₹${fee.toLocaleString('en-IN')} लागू होता है जो चेकआउट पर लाइव दिखता है।`
+          :`ZYNTEK packaging storefront orders include a standard ₹${fee.toLocaleString('en-IN')} shipping fee shown live at checkout.`);
+    return {answer:text,spoken:toSpokenText(text),link:'/products',action:'catalogue'};
+  }
+  if(/\b(?:who\s+created\s+you|who\s+made\s+you|are\s+you\s+chatgpt|are\s+you\s+openai|tumhara\s+naam\s+kya\s+hai|who\s+are\s+you)\b/i.test(lower)) {
+    const text=hi
+      ?`मैं ${assistantDisplayName} हूँ, ZYNTEK की इन-हाउस ई-कॉमर्स और वेयरहाउस ऑपरेशंस असिस्टेंट।`
+      :`I’m ${assistantDisplayName}, ZYNTEK’s built-in e-commerce and 3PL warehouse operations assistant.`;
+    return {answer:text,spoken:text};
+  }
+
+  // 3. Warehouse pricing, GST, deposit & 10-minute hold questions (with multi-turn facility/city memory only when no topic switch)
+  const switchedToNonWarehouseTopic=/\b(?:payout|payouts|commission|tcs|escrow|settlement|account\s+management|amazon|flipkart|meesho|myntra|ajio|nykaa|jiomart|blinkit|zepto|instamart|quick\s+commerce|ppc|ads|seo|catalog|catalogue|listing|reconcil\w*|audit|calculator|kyc|seller|packaging|product|products|carton|cartons|tape|label|labels|scanner|printer|shipping)\b/i.test(lower);
   const asksWarehousePricing=/\b(pricing|price|rate|rates|cost|charge|gst|deposit|hold|how\s+much|per\s+month|monthly|daily|daam|kimat|keemat|खर्च|किराया|रेट)\b/i.test(lower)
-    &&(/\b(warehouse|storage|pallet|slot|bay|rack|space|godam|गोदाम|स्टोरेज)\b/i.test(lower)||Boolean(inferFacilityFromHistory(history,facilities))||Boolean(inferCityMention(message,history)));
+    &&(/\b(warehouse|storage|pallet|slot|bay|rack|space|godam|गोदाम|स्टोरेज)\b/i.test(lower)
+      ||(!switchedToNonWarehouseTopic&&(Boolean(inferFacilityFromHistory(history,facilities))||Boolean(inferCityMention(message,history)))));
 
   if(asksWarehousePricing) {
     const activeFacilities=facilities.filter(f=>active(f)&&f.open);
@@ -320,22 +365,34 @@ export async function answerZeroKeyBrain(params:{
     }
   }
 
-  // 7. Live Product Catalog Search across all 50 published products
+  // 7. Live Product Catalog Search across all 50 published products (strict whole-word match only)
   const publishedProducts=products.filter(active);
-  const productTokens=lower.split(/\W+/).filter(w=>w.length>=3&&!['the','for','and','with','you','have','sell','price','cost','buy','show','need','want','give','tell','batao','chahiye','hai','kya'].includes(w));
+  const PRODUCT_STOPWORDS=new Set([
+    'the','for','and','with','from','you','your','our','have','sell','price','cost','rate','rates',
+    'buy','show','need','want','give','tell','batao','chahiye','hai','kya','free','code','codes',
+    'sort','pack','set','kit','roll','rolls','pro','max','hands','desk','heavy','duty','india',
+    'indian','online','shipping','warehouse','amazon','flipkart','meesho','myntra','jiomart',
+    'commercial','industrial','small','medium','large','standard','write','python','program',
+  ]);
+  const productTokens=(lower.match(/[\p{L}\p{Nd}]+/gu)??[]).filter(w=>w.length>=3&&!PRODUCT_STOPWORDS.has(w));
   if(productTokens.length>0) {
     const scoredProducts=publishedProducts
       .map(p=>{
-        const hay=`${p.title} ${p.category??''} ${p.sku??''} ${p.description??''}`.toLowerCase();
+        const titleWords=new Set((String(p.title??'').toLowerCase().match(/[\p{L}\p{Nd}]+/gu)??[]));
+        const catWords=new Set((String(p.category??'').toLowerCase().match(/[\p{L}\p{Nd}]+/gu)??[]));
+        const skuLower=String(p.sku??'').toLowerCase();
+        let titleHits=0;
         let score=0;
         for(const tok of productTokens) {
-          if(String(p.title??'').toLowerCase().includes(tok))score+=3;
-          else if(String(p.category??'').toLowerCase().includes(tok))score+=2;
-          else if(hay.includes(tok))score+=1;
+          const singular=tok.endsWith('s')&&tok.length>4?tok.slice(0,-1):tok;
+          const plural=tok+'s';
+          if(skuLower&&tok===skuLower){score+=6;titleHits+=2;}
+          else if(titleWords.has(tok)||titleWords.has(singular)||titleWords.has(plural)){score+=3;titleHits+=1;}
+          else if(catWords.has(tok)||catWords.has(singular)){score+=1;}
         }
-        return {p,score};
+        return {p,score,titleHits};
       })
-      .filter(x=>x.score>=3)
+      .filter(x=>x.titleHits>=2||x.score>=6)
       .sort((a,b)=>b.score-a.score);
 
     if(scoredProducts.length>0) {
