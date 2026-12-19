@@ -93,7 +93,7 @@ export type SellerProfileDto={
   userId:string;
   businessName:string;
   gstin:string|null;
-  pan:string|null;
+  panMasked:string|null;
   businessType:string;
   registeredAddress:string|null;
   marketplaces:string[];

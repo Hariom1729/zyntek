@@ -30,7 +30,7 @@ import {generatePayoutStatementPdf} from '@backend/commerce/payout-statement-pdf
 import {z} from 'zod';
 import {createHash,randomUUID} from 'node:crypto';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
-import {join} from 'node:path';
+import {join,resolve,sep} from 'node:path';
 import {PutObjectCommand,GetObjectCommand,S3Client} from '@aws-sdk/client-s3';
 import {NextResponse} from 'next/server';
 import {db,flatten,get,list,save,transaction,active,type RecordData} from '@backend/db/db';
@@ -38,6 +38,8 @@ import {getIntegrationReadiness,isCloudProduction,validateServerEnv} from '@back
 import {captureException,captureMessage} from '@backend/ops/error-tracking';
 import {runAllMaintenanceJobs} from '@backend/ops/jobs';
 import {logger,redactSensitive} from '@backend/ops/logger';
+import {getClientIp} from '@backend/ops/request-ip';
+import {sanitizeCsvCell} from '@shared/csv-safe';
 import {blindIndex} from '@backend/db/crypto';
 import {retryFailedNotificationLogs,retryNotificationLog} from '@backend/ops/notifications';
 import {getRazorpayDiagnostics,testRazorpayConnection} from '@backend/commerce/razorpay-server';
@@ -92,7 +94,7 @@ const short=z.string().trim().min(1).max(220);
 const details=z.string().trim().min(3).max(3000);
 const paymentId=z.string().regex(/^(pay|order)_[a-zA-Z0-9_]{4,80}$/);
 const visitorId=z.uuid();
-const clientAddress=(req:Request)=>req.headers.get('x-real-ip')??req.headers.get('x-forwarded-for')?.split(',')[0]?.trim()??'local';
+const clientAddress=(req:Request)=>getClientIp(req);
 const enquiryCookie='zyntek_enquiry_visitor';
 const enquiryCookieOptions={
   httpOnly:true,
@@ -418,8 +420,11 @@ async function readDoc(objectKey:string):Promise<Uint8Array<ArrayBuffer>|Readabl
     if(!file.Body)throw new Problem('Document not found.',404);
     return file.Body.transformToWebStream();
   }
-  const safe=objectKey.replace(/^documents\//,'').replace(/[^a-z0-9.-]/gi,'');
-  return new Uint8Array(await readFile(join(docsDir(),safe)).catch(()=>{throw new Problem('Document not found.',404);}));
+  const rawName=objectKey.replace(/^documents\//,'');
+  if(!/^[a-z0-9-]{4,120}\.[a-z0-9]{1,8}$/i.test(rawName))throw new Problem('Document not found.',404);
+  const root=resolve(docsDir()),full=resolve(root,rawName);
+  if(!full.startsWith(root+sep))throw new Problem('Document not found.',404);
+  return new Uint8Array(await readFile(full).catch(()=>{throw new Problem('Document not found.',404);}));
 }
 async function upload(req:Request,privateFile:boolean) {
   const current=privateFile?await requireUser():await permit('media');
@@ -522,7 +527,8 @@ function withRequestId(res:Response,requestId:string) {
   return res;
 }
 export async function handle(req:Request,path:string[]) {
-  const requestId=req.headers.get('x-request-id')||randomUUID();
+  const rawId=req.headers.get('x-request-id')?.trim();
+  const requestId=rawId&&/^[a-zA-Z0-9._-]{1,64}$/.test(rawId)?rawId:randomUUID();
   const res=await handleInner(req,path,requestId);
   return withRequestId(res,requestId);
 }
@@ -797,9 +803,8 @@ async function handleInner(req:Request,path:string[],requestId:string):Promise<R
         const query=new URL(req.url).searchParams;
         const report=await analytics(query.get('start')??undefined,query.get('end')??undefined);
         if(query.get('format')==='csv') {
-          const cell=(value:unknown)=>'"'+String(value??'').replace(/^[=+\-@\t\r]/,"'$&").replaceAll('"','""')+'"';
           const fields=['kind','key','status','amount','createdAt'];
-          return new Response([fields.join(','),...report.records.map(row=>fields.map(field=>cell(row[field])).join(','))].join('\n'),{headers:{'Content-Type':'text/csv','Content-Disposition':'attachment; filename="zyntek-report.csv"'}});
+          return new Response([fields.join(','),...report.records.map(row=>fields.map(field=>sanitizeCsvCell(row[field])).join(','))].join('\n'),{headers:{'Content-Type':'text/csv','Content-Disposition':'attachment; filename="zyntek-report.csv"'}});
         }
         return response({...report,records:report.records.map(row=>({kind:row.kind,key:row.key,status:row.status,amount:row.amount,createdAt:row.createdAt}))});
       }
@@ -1161,7 +1166,9 @@ async function handleInner(req:Request,path:string[],requestId:string):Promise<R
       return new Response(audio.body,{headers:{'Content-Type':'audio/mpeg','Cache-Control':'private, no-store'}});
     }
     if(action==='chat') {
-      await throttle('chat:'+clientAddress(req),35,300);
+      const chatIp=clientAddress(req);
+      await throttle('chat:'+chatIp,35,300);
+      await throttle('chat-burst:'+chatIp,25,15);
       return response(await chat(input));
     }
     if(action==='account') {

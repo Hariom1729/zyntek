@@ -17,6 +17,7 @@ import {
 } from '@ml/client/assistant-voice-client';
 import {LOCALE_CHANGE_EVENT,localeToVoiceLocale,type StorefrontLocale} from '@shared/storefront-i18n';
 import {useStorefrontLocale} from './locale-context';
+import {isSafeInternalPath} from '@shared/url-safety';
 import {gestureForText,type AvatarGesture,type AvatarMood} from '@ml/analytics/assistant-demos';
 import {AssistantAvatar,AssistantMiniAvatar} from './assistant-avatar';
 import {useVoiceDemoPlayer} from '@ml/client/use-demo-player';
@@ -257,7 +258,7 @@ export function AssistantDrawer({
       } catch {}
       return;
     }
-    if(uiAction.type==='NAVIGATE'&&uiAction.path.startsWith('/')) {
+    if(uiAction.type==='NAVIGATE'&&isSafeInternalPath(uiAction.path)) {
       window.setTimeout(()=>router.push(uiAction.path),550);
       return;
     }

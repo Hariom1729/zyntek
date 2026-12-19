@@ -3,7 +3,7 @@ import {Prisma} from '@prisma/client';
 import {z} from 'zod';
 import {Problem} from '@backend/auth/auth';
 import {db,get,type Row,type Store} from '@backend/db/db';
-import {isCloudProduction} from './env';
+import {getAppBaseUrl,isCloudProduction,isLoopbackUrl} from './env';
 import {captureException} from './error-tracking';
 import {logger} from './logger';
 import {decryptCrmCustomer,decryptWorkspacePii} from '@backend/db/pii';
@@ -526,8 +526,15 @@ export async function sendTransactionalNotification(params:{
     }
 
     const isAuthSensitiveEvent=new Set(['password_reset','email_verify_otp','phone_otp']).has(params.eventType);
+    const shouldRedactAuth=
+      isAuthSensitiveEvent&&
+      (isCloudProduction()||
+        process.env.ZYNTEK_STRICT_PROD_SECRETS==='1'||
+        process.env.ZYNTEK_REDACT_NOTIFICATIONS==='1'||
+        (process.env.NODE_ENV==='production'&&
+          (!isLoopbackUrl(getAppBaseUrl())||Boolean(process.env.RESEND_API_KEY?.trim()||process.env.SMTP_WEBHOOK_URL?.trim()))));
     const storedPayload=(
-      isAuthSensitiveEvent&&isCloudProduction()
+      shouldRedactAuth
         ?{redacted:true,eventType:params.eventType}
         :{
           ...(params.payload??{}),

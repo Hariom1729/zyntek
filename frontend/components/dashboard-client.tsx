@@ -2,6 +2,7 @@
 import {useState} from 'react';
 import {editable,fieldLabel,options} from '@shared/admin-config';
 import {assistantName} from '@ml/analytics/assistant-language';
+import {sanitizeCsvCell} from '@shared/csv-safe';
 import {post,Status,useJob,money} from './interactive';
 import {FieldHint,InfoTip} from './dashboard-clarity';
 import {ProductImagePicker,type PickerMediaItem} from './product-image-picker';
@@ -147,8 +148,7 @@ export function ProductCsv({products}:{products:Data[]}) {
   const fields=['key','title','sku','category','description','price','stock','priceType','published','checkout','quotes'];
   return <details className="panel"><summary>Product CSV import and export</summary><p>Import columns: {fields.join(', ')}. Rows are saved as drafts for review.</p>
     <div className="actions"><button type="button" className="button secondary small" onClick={()=>{
-      const render=(value:unknown)=>'"'+String(value??'').replace(/^[=+\-@]/,"'$&").replaceAll('"','""')+'"';
-      const blob=new Blob([[fields.join(','),...products.map(product=>fields.map(field=>render(product[field])).join(','))].join('\n')],{type:'text/csv'});
+      const blob=new Blob([[fields.join(','),...products.map(product=>fields.map(field=>sanitizeCsvCell(product[field])).join(','))].join('\n')],{type:'text/csv'});
       const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='zyntek-products.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     }}>Export CSV</button></div>
     <label>Import a CSV file<input type="file" accept=".csv,text/csv" disabled={job.busy} onChange={event=>{
@@ -216,8 +216,7 @@ export function AdminTable({rows,area,kind,archivable,initialQuery,initialStatus
   const allVisibleSelected=visible.length>0&&visible.every(r=>selected.includes(r.key));
 
   function exportCsv(targetRows:Data[]) {
-    const cell=(v:unknown)=>'"'+String(v??'').replace(/^[=+\-@\t\r]/,"'$&").replaceAll('"','""')+'"';
-    const csv=[['key','title','status','updatedAt'].join(','),...targetRows.map(r=>[r.key,r.title??r.name??r.reference??r.key,rowStatus(r),r.updatedAt??''].map(cell).join(','))].join('\n');
+    const csv=[['key','title','status','updatedAt'].join(','),...targetRows.map(r=>[r.key,r.title??r.name??r.reference??r.key,rowStatus(r),r.updatedAt??''].map(sanitizeCsvCell).join(','))].join('\n');
     const url=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),link=document.createElement('a');
     link.href=url;link.download=area+'-export.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),500);
   }

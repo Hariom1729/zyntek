@@ -2,6 +2,7 @@
 import {useEffect,useRef,useState,type CSSProperties,type PointerEvent} from 'react';
 import {ArrowUpRight,Box,Copy,Download,Grid3X3,History,Layers3,Plus,Redo2,Save,Undo2,Upload,Trash2} from 'lucide-react';
 import {areaTypes,emptyLayout,layoutSchema,newPosition,positionSchema,storageTypes,typeLabel,type Area,type Layout,type Position} from '@shared/space-shared';
+import {sanitizeCsvCell} from '@shared/csv-safe';
 import type {SpaceEditorData} from '@shared/contracts';
 import {FloorCanvas,SpaceMapPicker} from './warehouse-map';
 import {post} from './interactive';
@@ -213,8 +214,7 @@ export function LayoutBuilder({warehouse,initial}:{warehouse:string;initial:Edit
   const asyncBusy=useRef(false);
   const exportCsv=()=>download(warehouse+'-positions.csv',[fields.join(','),...layout.units.map(row=>fields.map(field=>{
     const value=(row as unknown as Record<string,unknown>)[field];
-    const text=String(Array.isArray(value)?value.join('|'):value??'').replace(/^[=+@\-]/,"'$&");
-    return '"'+text.replaceAll('"','""')+'"';
+    return sanitizeCsvCell(Array.isArray(value)?value.join('|'):value??'');
   }).join(','))].join('\n'),'text/csv');
   const numeric=(label:string,key:keyof Position,minimum=0,maximum?:number,step=1)=><label key={key}>{label}<input type="number" min={minimum} max={maximum} step={step} value={unit?.[key] as number??''} onChange={event=>updateUnit({[key]:Number(event.target.value)})}/></label>;
   return <div className="layout-builder">

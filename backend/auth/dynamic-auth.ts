@@ -13,9 +13,11 @@ import {
 import {db} from '@backend/db/db';
 import {isCloudProduction} from '@backend/ops/env';
 import {logger} from '@backend/ops/logger';
+import {getClientIp} from '@backend/ops/request-ip';
 import {writeAuditLog} from '@backend/commerce/normalized-commerce';
 import {decryptUserPhone,encryptUserPhoneFields,userPhoneLookupWhere} from '@backend/db/pii';
 import {homePathForRole} from '@shared/portal-shared';
+import {safeInternalRedirect} from '@shared/url-safety';
 
 const OTP_PURPOSE='PHONE_LOGIN_OTP';
 const OTP_TTL_MS=5*60_000;
@@ -58,10 +60,37 @@ export function maskPhoneNumber(phone:string):string {
 
 export function safeReturnTo(raw:string|null|undefined,fallback='/'):string {
   const value=(raw??'').trim();
-  if(!value||value.length>240)return fallback;
-  if(!value.startsWith('/')||value.startsWith('//')||value.includes('\\'))return fallback;
-  if(/^\/[a-z]+:/i.test(value))return fallback;
-  return value;
+  if(!value||value.length>240||/^\/[a-z]+:/i.test(value))return fallback;
+  return safeInternalRedirect(value,fallback);
+}
+
+export interface GoogleOAuthUserInfo {
+  sub?:string;
+  email?:string;
+  email_verified?:boolean;
+  name?:string;
+  picture?:string;
+}
+
+export function assertVerifiedGoogleProfile(profile:GoogleOAuthUserInfo):{
+  sub:string;
+  cleanEmail:string;
+  displayName:string;
+  avatarUrl:string|null;
+} {
+  if(!profile.sub||!profile.email) {
+    throw new Problem('Google account profile is incomplete.',400);
+  }
+  if(profile.email_verified!==true) {
+    throw new Problem('Google account email is not verified.',403);
+  }
+  const cleanEmail=profile.email.trim().toLowerCase();
+  return {
+    sub:profile.sub,
+    cleanEmail,
+    displayName:profile.name?.trim()||cleanEmail.split('@')[0]||'ZYNTEK Member',
+    avatarUrl:profile.picture?.trim()||null,
+  };
 }
 
 function appendQueryParam(path:string,key:string,value:string):string {
@@ -487,25 +516,24 @@ export async function handleGoogleOAuthCallback(req:Request):Promise<NextRespons
     return clearAndRedirect('google_profile_failed',`status=${profileRes?.status??0}`);
   }
 
-  const profile=(await profileRes.json().catch(()=>({}))) as {
-    sub?:string;
-    email?:string;
-    email_verified?:boolean;
-    name?:string;
-    picture?:string;
-  };
+  const profile=(await profileRes.json().catch(()=>({}))) as GoogleOAuthUserInfo;
 
-  if(!profile.sub||!profile.email) {
+  let verifiedProfile:ReturnType<typeof assertVerifiedGoogleProfile>;
+  try {
+    verifiedProfile=assertVerifiedGoogleProfile(profile);
+  } catch {
+    if(profile.email&&profile.email_verified!==true) {
+      logger.warn('auth.google.unverified_email_blocked',{sub:Boolean(profile.sub)});
+      return clearAndRedirect('google_email_unverified');
+    }
     return clearAndRedirect('google_profile_failed');
   }
 
-  const cleanEmail=profile.email.trim().toLowerCase();
-  const displayName=profile.name?.trim()||cleanEmail.split('@')[0]||'ZYNTEK Member';
-  const avatarUrl=profile.picture?.trim()||null;
+  const {sub:googleSub,cleanEmail,displayName,avatarUrl}=verifiedProfile;
   const now=new Date();
 
   const account=await db.$transaction(async tx=>{
-    let existing=await tx.user.findUnique({where:{googleId:profile.sub!}});
+    let existing=await tx.user.findUnique({where:{googleId:googleSub}});
     if(!existing) {
       existing=await tx.user.findUnique({where:{email:cleanEmail}});
     }
@@ -514,7 +542,7 @@ export async function handleGoogleOAuthCallback(req:Request):Promise<NextRespons
       userRow=await tx.user.update({
         where:{id:existing.id},
         data:{
-          googleId:profile.sub!,
+          googleId:googleSub,
           avatarUrl:avatarUrl??existing.avatarUrl,
           emailVerifiedAt:existing.emailVerifiedAt??now,
           ...(existing.name?{}:{name:displayName}),
@@ -524,7 +552,7 @@ export async function handleGoogleOAuthCallback(req:Request):Promise<NextRespons
       userRow=await tx.user.create({
         data:{
           email:cleanEmail,
-          googleId:profile.sub!,
+          googleId:googleSub,
           avatarUrl,
           name:displayName,
           role:'customer',
@@ -548,7 +576,7 @@ export async function handleGoogleOAuthCallback(req:Request):Promise<NextRespons
   });
 
   const previousToken=jar.get(sessionName)?.value;
-  const ip=req.headers.get('x-real-ip')??req.headers.get('x-forwarded-for')?.split(',')[0]?.trim()??undefined;
+  const ip=getClientIp(req);
   const ua=req.headers.get('user-agent')??undefined;
   const created=await createSessionRecord(account,{ipAddress:ip,userAgent:ua,previousToken});
 

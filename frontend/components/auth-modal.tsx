@@ -5,6 +5,7 @@ import {ArrowLeft,ArrowRight,Check,CheckCircle2,Copy,KeyRound,Loader2,Lock,Phone
 import {useSafeReducedMotion} from './motion-primitives';
 import {pushToast} from './toast-provider';
 import {homePathForRole,isPathAllowedForRole} from '@shared/portal-shared';
+import {safeInternalRedirect} from '@shared/url-safety';
 
 export type AuthModalOptions={
   returnTo?:string;
@@ -111,7 +112,7 @@ export function DynamicAuthMethods({
       return;
     }
     setGoogleRedirecting(true);
-    const target=returnTo&&returnTo.startsWith('/')?returnTo:'/';
+    const target=safeInternalRedirect(returnTo,'/');
     window.location.assign(`/api/auth/google?returnTo=${encodeURIComponent(target)}`);
   };
 
@@ -251,7 +252,7 @@ export function DynamicAuthMethods({
         description:'Phone verified. Unlocking your ZYNTEK experience.',
         tone:'success',
       });
-      const destination=typeof data.redirectTo==='string'&&data.redirectTo.startsWith('/')?data.redirectTo:'/';
+      const destination=typeof data.redirectTo==='string'?safeInternalRedirect(data.redirectTo,'/'):'/';
       if(onSuccess)onSuccess(destination);
       else window.location.assign(destination);
     } catch {
@@ -284,7 +285,8 @@ export function DynamicAuthMethods({
         description:'Redirecting to your workspace…',
         tone:'success',
       });
-      const dest=returnTo&&isPathAllowedForRole(returnTo,data.role)?returnTo:(data.home||homePathForRole(data.role));
+      const cleanReturn=returnTo?safeInternalRedirect(returnTo,''):'';
+      const dest=cleanReturn&&isPathAllowedForRole(cleanReturn,data.role)?cleanReturn:safeInternalRedirect(data.home,homePathForRole(data.role));
       if(onSuccess)onSuccess(dest);
       else window.location.assign(dest);
     } catch {

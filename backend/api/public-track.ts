@@ -1,6 +1,6 @@
 import {createHmac} from 'node:crypto';
 import {z} from 'zod';
-import {Problem} from '@backend/auth/auth';
+import {clearThrottleKey,isThrottleExceeded,Problem,recordThrottleHit} from '@backend/auth/auth';
 import {getPublicTrackSecret,safeEqual} from '@backend/db/crypto';
 import {db,get,list,type Row} from '@backend/db/db';
 import {decryptOrderPii,decryptUserPhone,decryptWarehouseBookingPii} from '@backend/db/pii';
@@ -164,6 +164,10 @@ function collectVerificationContacts(row:Row,accountEmail?:string|null,profile?:
 export async function lookupPublicTracking(raw:unknown):Promise<PublicTrackResult> {
   const parsed=publicTrackInputSchema.parse(raw);
   const refInput=parsed.referenceId.trim();
+  const refThrottleKey='track-ref-fail:'+refInput.toUpperCase();
+  if(await isThrottleExceeded(refThrottleKey,5)) {
+    throw new Problem('Too many failed verification attempts for this reference. Please try again later.',429);
+  }
   const candidates=[refInput,refInput.toUpperCase()];
 
   let row:Row|null=null;
@@ -233,6 +237,7 @@ export async function lookupPublicTracking(raw:unknown):Promise<PublicTrackResul
   }
 
   if(!row) {
+    await recordThrottleHit(refThrottleKey,900);
     throw new Problem('No matching booking or order found for that reference and verification hint.',404);
   }
 
@@ -262,8 +267,10 @@ export async function lookupPublicTracking(raw:unknown):Promise<PublicTrackResul
   const phoneMatched=hintDigits.length===4&&phones.some(digits=>digits.endsWith(hintDigits));
 
   if(!emailMatched&&!phoneMatched) {
+    await recordThrottleHit(refThrottleKey,900);
     throw new Problem('No matching booking or order found for that reference and verification hint.',404);
   }
+  await clearThrottleKey(refThrottleKey).catch(()=>{});
 
   const maskedContact=phoneMatched
     ?maskPhone(phones[0])
@@ -282,8 +289,17 @@ export async function lookupPublicTracking(raw:unknown):Promise<PublicTrackResul
     if(type==='booking'&&row.receipt&&row.receivingAddress) {
       receiptDownloadUrl=`/api/public/track-receipt?token=${encodeURIComponent(createPublicTrackReceiptToken({kind:'booking',key:row.key}))}`;
     } else if(row.receipt) {
-      const payments=await list('payment',db,row.ownerId??undefined);
-      const matchedPayment=payments.find(p=>p.receipt===row.receipt||p.reference===row.key);
+      let matchedPayment:Row|undefined;
+      if(row.ownerId) {
+        const payments=await list('payment',db,row.ownerId);
+        matchedPayment=payments.find(p=>p.receipt===row.receipt||p.reference===row.key);
+      } else {
+        const razorpayPayKey=typeof row.razorpayPaymentId==='string'&&row.razorpayPaymentId.trim()?row.razorpayPaymentId.trim():null;
+        if(razorpayPayKey) {
+          const direct=await get('payment',razorpayPayKey);
+          if(direct&&(direct.receipt===row.receipt||direct.reference===row.key))matchedPayment=direct;
+        }
+      }
       if(matchedPayment) {
         receiptDownloadUrl=`/api/public/track-receipt?token=${encodeURIComponent(createPublicTrackReceiptToken({kind:'payment',key:matchedPayment.key}))}`;
       }

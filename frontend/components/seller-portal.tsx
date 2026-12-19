@@ -22,6 +22,7 @@ import {
   type SellerInventoryRow,
 } from '@shared/logistics-shared';
 import {indiaDate} from '@shared/space-utils';
+import {safeNavigationHref} from '@shared/url-safety';
 import {AccountInventoryPortal} from './account-inventory';
 import {AccountSecurityCard} from './account-security';
 import {GatePassCard} from './gate-pass';
@@ -116,7 +117,7 @@ export function SellerPortal({
   const [businessName,setBusinessName]=useState(profile?.businessName??initial.user.name);
   const [businessType,setBusinessType]=useState<string>(profile?.businessType??'Proprietorship');
   const [gstin,setGstin]=useState(profile?.gstin??'');
-  const [pan,setPan]=useState(profile?.pan??'');
+  const [pan,setPan]=useState('');
   const [registeredAddress,setRegisteredAddress]=useState(profile?.registeredAddress??'');
   const [warehouseCity,setWarehouseCity]=useState(profile?.warehouseCity??'Ranchi');
   const [marketplaces,setMarketplaces]=useState<string[]>(profile?.marketplaces??['Amazon','Flipkart']);
@@ -334,7 +335,7 @@ export function SellerPortal({
           </div>
           <div className="calc-grid">
             <label>GSTIN (15-char)<input maxLength={15} value={gstin} onChange={e=>setGstin(e.target.value.toUpperCase())} placeholder="20AAICZ9412K1Z5"/><FieldHint hintKey="gstin"/></label>
-            <label>PAN (10-char)<input maxLength={10} value={pan} onChange={e=>setPan(e.target.value.toUpperCase())} placeholder="AAICZ9412K"/><FieldHint hintKey="pan"/></label>
+            <label>PAN (10-char)<input maxLength={10} value={pan} onChange={e=>setPan(e.target.value.toUpperCase())} placeholder={profile?.panMasked?`${profile.panMasked} (saved — enter to replace)`:'AAICZ9412K'}/><FieldHint hintKey="pan"/></label>
           </div>
           <label>Registered Business Address<textarea rows={2} value={registeredAddress} onChange={e=>setRegisteredAddress(e.target.value)} placeholder="Street, city, state, PIN code"/><FieldHint what="Complete registered billing address with state and PIN code." why="Determines intra-state (CGST+SGST) vs. inter-state (IGST) tax treatment."/></label>
 
@@ -349,7 +350,7 @@ export function SellerPortal({
             <input type="file" accept=".pdf,.png,.jpg,.jpeg" disabled={docUploading} onChange={e=>{const f=e.target.files?.[0];if(f)void uploadKycDoc(f);}}/>
             <FieldHint what="PDF, PNG, or JPG of your GST Registration Certificate or Certificate of Incorporation." why="Reviewed by ZYNTEK compliance staff to mark your workspace Verified."/>
           </label>
-          {documents.length>0&&<ul>{documents.map(d=><li key={d.key}><a className="text-link" href={d.url}>{d.name}</a></li>)}</ul>}
+          {documents.length>0&&<ul>{documents.map(d=><li key={d.key}><a className="text-link" href={safeNavigationHref(d.url,'#',{allowHttp:false,allowMailTel:false})} rel="noopener noreferrer">{d.name}</a></li>)}</ul>}
 
           <button type="submit" className="button" disabled={busy||docUploading}>{busy?'Submitting KYC…':'Submit / Update KYC for Verification'}</button>
         </form>

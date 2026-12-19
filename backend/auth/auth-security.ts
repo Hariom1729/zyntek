@@ -16,7 +16,7 @@ import {
   safeEqual,
   verifyPassword,
 } from '@backend/db/crypto';
-import { db } from '@backend/db/db';
+import { db, get } from '@backend/db/db';
 import { getAppBaseUrl } from '@backend/ops/env';
 import { writeAuditLog } from '@backend/commerce/normalized-commerce';
 import { sendTransactionalNotification } from '@backend/ops/notifications';
@@ -213,10 +213,10 @@ export async function requestContactOtp(
     if (!account.email) throw new Problem('Add an email address before requesting email verification.', 400);
     target = account.email.toLowerCase();
   } else {
-    const profile = await db.entry.findUnique({ where: { kind_key: { kind: 'profile', key: userId } } });
+    const profile = await get('profile', userId);
     const rawPhone =
       input.target ||
-      ((profile?.data as Record<string, unknown> | null)?.phone as string | undefined) ||
+      (typeof profile?.phone === 'string' ? profile.phone : '') ||
       '';
     const normalized = normalizeIndianPhone(rawPhone);
     if (!normalized) {

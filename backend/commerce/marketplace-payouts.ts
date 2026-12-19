@@ -4,6 +4,7 @@ import {z} from 'zod';
 import {Problem} from '@backend/auth/auth';
 import {db,get,transaction,type RecordData,type Row,type Store} from '@backend/db/db';
 import {logger} from '@backend/ops/logger';
+import {sanitizeCsvCell} from '@shared/csv-safe';
 import {
   BANK_ACCOUNT_REGEX,
   IFSC_REGEX,
@@ -921,7 +922,6 @@ export async function updateSellerPayoutOverride(
 
 export async function exportAdminPayoutsCsv() {
   const overview=await getAdminPayoutsOverview();
-  const esc=(v:unknown)=>'"'+String(v??'').replace(/^[=+\-@]/,"'$&").replaceAll('"','""')+'"';
   const header=['Seller ID','Business Name','Email','KYC Status','Effective Commission (%)','Bank Masked','Pending Escrow (INR)','Eligible Payout (INR)','Settled Total (INR)','Platform Commission (INR)'];
   const lines=overview.sellers.map(s=>[
     s.sellerUserId,
@@ -934,6 +934,6 @@ export async function exportAdminPayoutsCsv() {
     (s.eligibleNetPaise/100).toFixed(2),
     (s.settledTotalPaise/100).toFixed(2),
     (s.commissionEarnedPaise/100).toFixed(2),
-  ].map(esc).join(','));
-  return [header.map(esc).join(','),...lines].join('\n');
+  ].map(sanitizeCsvCell).join(','));
+  return [header.map(sanitizeCsvCell).join(','),...lines].join('\n');
 }

@@ -1,5 +1,6 @@
 import {z} from 'zod';
 import {allowed,permit,Problem,requireUser,throttle,user} from '@backend/auth/auth';
+import {getClientIp} from '@backend/ops/request-ip';
 import {db,get,list} from '@backend/db/db';
 import {verifyGatePassLive} from './gate-pass';
 import {
@@ -82,7 +83,7 @@ export async function warehouseGet(req:Request,parts:string[]) {
   if(op==='layout')return publicSpaceLayout(warehouse);
   const query=new URL(req.url).searchParams;
   if(op==='availability'||op==='stream'){
-    await throttle('warehouse-read:'+(req.headers.get('x-real-ip')??req.headers.get('x-forwarded-for')?.split(',')[0]??'local'),150,60);
+    await throttle('warehouse-read:'+getClientIp(req),150,60);
     const range=rangeSchema.parse({start:query.get('start'),end:query.get('end')});
     const admin=query.get('staff')==='1';
     if(admin)await permit('warehouse');
@@ -165,8 +166,14 @@ export async function warehousePost(parts:string[],data:unknown) {
   if(warehouse==='bookings') {
     const actor=await requireUser();
     if(op==='razorpay-order') {
-      const parsed=z.object({holdId:z.uuid()}).passthrough().parse(data);
-      return openWarehouseRazorpayOrder(parsed.holdId,actor.id,data);
+      const parsed=z.object({
+        holdId:z.uuid(),
+        resume:z.boolean().optional(),
+        review:z.unknown().optional(),
+        customer:z.unknown().optional(),
+        token:z.string().max(16000).optional(),
+      }).strict().parse(data);
+      return openWarehouseRazorpayOrder(parsed.holdId,actor.id,parsed);
     }
     if(op==='razorpay-verify') return verifyWarehouseRazorpayPayment(actor.id,data);
     throw new Problem('Booking payment endpoint not found.',404);

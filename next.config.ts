@@ -21,6 +21,7 @@ const cspDirectives = [
 const config: NextConfig = {
   compress: true,
   poweredByHeader: false,
+  productionBrowserSourceMaps: false,
   devIndicators: false,
   images: {
     unoptimized: true,

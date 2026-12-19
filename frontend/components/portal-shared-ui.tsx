@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import {ArrowUpRight,LogIn} from 'lucide-react';
 import {amountINR,type Row} from '@shared/commerce-shared';
+import {safeNavigationHref} from '@shared/url-safety';
 import {PrintReceipt,RetryPayment} from './interactive';
 
 export type PortalIdentity={id:string;name:string;email:string;role:string;activeWorkspaceId?:string|null};
@@ -43,7 +44,7 @@ export function AccountRecord({row}:{row:Row}) {
   if(row.kind==='booking')return <BookingRecord row={row}/>;
   return <article className="panel record"><div className="record-title"><div><small className="card-meta-inline">{kindTitles[row.kind]??row.kind}</small><h3>{row.title??row.receipt??row.key}</h3></div><StatusLabel value={row.status}/></div>
     <p><DateText value={row.createdAt}/></p>{row.message&&<p>{row.message}</p>}{row.description&&<p>{row.description}</p>}{row.reply&&<p>Support reply: {row.reply}</p>}
-    {row.kind==='milestone'&&<p>{row.quantity} {row.unit} · {row.performedOn}{row.notes?' · '+row.notes:''}</p>}{row.kind==='document'&&<a className="text-link" href={row.url}>Download document</a>}
+    {row.kind==='milestone'&&<p>{row.quantity} {row.unit} · {row.performedOn}{row.notes?' · '+row.notes:''}</p>}{row.kind==='document'&&<a className="text-link" href={safeNavigationHref(row.url,'#',{allowHttp:false,allowMailTel:false})} rel="noopener noreferrer">Download document</a>}
     {row.kind==='order'&&<><ul>{row.items?.map((item:Row,index:number)=><li key={index}>{item.title} × {item.quantity} · {amountINR(item.unitPrice)} each</li>)}</ul>{row.receipt&&<p>Receipt {row.receipt}</p>}</>}
     {row.kind==='payment'&&<><p>Reference {row.reference} · {amountINR(row.amount)}</p>{row.refunded>0&&<p>Refunded {amountINR(row.refunded)}</p>}
       <Link className="text-link" href={'/account/payments?receipt='+encodeURIComponent(row.receipt)}>Open printable receipt</Link><details><summary>Receipt breakdown</summary>{row.invoice?.lines?.map((line:Row,index:number)=><p key={index}>{line.label} · {amountINR(line.amount)}</p>)}<p>GST / tax: {amountINR(row.invoice?.tax)} · Total: {amountINR(row.invoice?.total)}</p></details></>}

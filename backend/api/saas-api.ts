@@ -178,9 +178,10 @@ export async function saasGet(req:Request,parts:string[]) {
     const ctx=await requireWorkspaceContext('inventory:read',wsHeader);
     if(sub==='export') {
       const csv=await exportWorkspaceInventoryCsv(ctx.workspace.id);
+      const safeSlug=ctx.workspace.slug.replace(/[^a-z0-9-]/gi,'')||'workspace';
       return new Response(csv,{
         status:200,
-        headers:{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':`attachment; filename="inventory-${ctx.workspace.slug}.csv"`},
+        headers:{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':`attachment; filename="inventory-${safeSlug}.csv"`},
       });
     }
     const [physical,expectedData]=await Promise.all([

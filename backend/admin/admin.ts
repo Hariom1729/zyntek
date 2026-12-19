@@ -255,13 +255,14 @@ export async function updateBooking(reference:string,input:RecordData) {
 }
 export async function setRole(email:string,role:string) {
   const actor=await permit('team');
-  if(!roles[role]&&!['customer','seller'].includes(role)||email===actor.email) throw new Problem('Choose a valid role for a different user.');
+  const cleanEmail=email.trim().toLowerCase();
+  if(!roles[role]&&!['customer','seller'].includes(role)||cleanEmail===actor.email.toLowerCase()) throw new Problem('Choose a valid role for a different user.');
   return transaction(async client=>{
-    const account=await client.user.findUnique({where:{email}});
+    const account=await client.user.findUnique({where:{email:cleanEmail}});
     if(!account) throw new Problem('Account not found.',404);
-    await client.user.update({where:{email},data:{role}});
+    await client.user.update({where:{email:cleanEmail},data:{role}});
     await client.session.deleteMany({where:{userId:account.id}});
-    await save(client,'audit',ref('ZA'),{actor:actor.email,action:'role change',target:'user',reference:email,before:account.role,after:role});
+    await save(client,'audit',ref('ZA'),{actor:actor.email,action:'role change',target:'user',reference:cleanEmail,before:account.role,after:role});
     await writeAuditLog(client,{
       actorUserId:actor.id,
       actorEmail:actor.email,

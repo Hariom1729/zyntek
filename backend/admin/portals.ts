@@ -42,6 +42,7 @@ import {
 } from '@shared/portal-shared';
 import {computeGstBreakdown} from '@backend/commerce/receipt-pdf';
 import {indiaDate} from '@shared/space-shared';
+import {isSafeNavigationHref,maskPan} from '@shared/url-safety';
 
 const ref=(prefix:string)=>prefix+'-'+randomUUID().replaceAll('-','').slice(0,12).toUpperCase();
 type Actor={id:string;email:string;name?:string;role:string};
@@ -56,7 +57,7 @@ export function serializeSellerProfile(rawRow:SellerProfile|null):SellerProfileD
     userId:row.userId,
     businessName:row.businessName,
     gstin:row.gstin,
-    pan:row.pan,
+    panMasked:maskPan(row.pan),
     businessType:row.businessType,
     registeredAddress:row.registeredAddress,
     marketplaces,
@@ -250,7 +251,10 @@ export const sellerKycSchema=z.object({
   documents:z.array(z.object({
     key:z.string().trim().min(1).max(120),
     name:z.string().trim().min(1).max(200),
-    url:z.string().trim().min(1).max(400),
+    url:z.string().trim().min(1).max(400).refine(
+      v=>/^\/api\/document\/[a-zA-Z0-9_-]{4,120}$/.test(v)||(/^https:\/\//i.test(v)&&isSafeNavigationHref(v,{allowHttp:false,allowMailTel:false})),
+      'Document URL must be a valid uploaded document path or clean HTTPS URL.',
+    ),
     uploadedAt:z.string().trim().max(60),
   })).max(10).optional(),
 });
@@ -370,11 +374,12 @@ export async function submitSellerKyc(actor:Actor,raw:unknown) {
     throw new Problem('Seller account role required.',403);
   }
   const existing=await db.sellerProfile.findUnique({where:{userId:actor.id}});
+  const decryptedExisting=existing?decryptSellerProfile(existing):null;
   const docs=input.documents??(Array.isArray(existing?.documents)?existing.documents:[]);
   const profileId=existing?.id??randomUUID();
   const encFields=encryptSellerProfileFields(profileId,{
     gstin:input.gstin??null,
-    pan:input.pan??null,
+    pan:input.pan!==undefined?input.pan:(decryptedExisting?.pan??null),
     registeredAddress:input.registeredAddress??null,
   });
   const updated=await db.sellerProfile.upsert({

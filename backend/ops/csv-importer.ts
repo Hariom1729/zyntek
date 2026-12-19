@@ -3,6 +3,7 @@ import {z} from 'zod';
 import {Problem} from '@backend/auth/auth';
 import {db,get,save,transaction} from '@backend/db/db';
 import {active} from '@backend/db/db';
+import {sanitizeCsvCell} from '@shared/csv-safe';
 
 const sha=(value:string)=>createHash('sha256').update(value).digest('hex');
 const ref=(prefix:string)=>prefix+'-'+randomUUID().replaceAll('-','').slice(0,12).toUpperCase();
@@ -333,8 +334,7 @@ export async function exportWorkspaceInventoryCsv(workspaceId:string):Promise<st
   const header='warehouse,booking_key,position,sku,title,received,damaged,dispatched,onsite_balance\n';
   const lines=rows.map(r=>{
     const onsite=Math.max(0,r.received+r.returned-r.dispatched-r.damaged);
-    const esc=(v:string)=>`"${v.replaceAll('"','""')}"`;
-    return [esc(r.warehouse),esc(r.bookingKey),esc(r.position),esc(r.sku),esc(r.title),r.received,r.damaged,r.dispatched,onsite].join(',');
+    return [sanitizeCsvCell(r.warehouse),sanitizeCsvCell(r.bookingKey),sanitizeCsvCell(r.position),sanitizeCsvCell(r.sku),sanitizeCsvCell(r.title),r.received,r.damaged,r.dispatched,onsite].join(',');
   });
   return header+lines.join('\n')+'\n';
 }

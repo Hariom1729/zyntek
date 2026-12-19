@@ -5,6 +5,8 @@ import {ArrowLeft,CheckCircle2,Download,Mail,MessageSquare,Phone,Plus,Settings,T
 import {crmServices,leadStatuses,leadStatusLabel,popupFieldLabels,popupFieldList,requiredPopupFields,type LeadStatus,type PopupField,type PopupSettings} from '@shared/crm-constants';
 import type {CrmDetailData,CrmOverviewData} from '@shared/contracts';
 import {inr} from '@shared/space-utils';
+import {sanitizeCsvCell} from '@shared/csv-safe';
+import {safeNavigationHref} from '@shared/url-safety';
 import {post,Status,useJob} from './interactive';
 import {AnimatedCounter} from './cinematic';
 import {AnimatedCard,AnimatedCardGrid} from './animated-card';
@@ -121,10 +123,9 @@ export function CustomersAndLeadsDashboard({data,settings,users,initialTab='lead
   const allVisibleSelected=visible.length>0&&visible.every(r=>selected.includes(r.id));
 
   function exportCsv() {
-    const cell=(v:unknown)=>'"'+String(v??'').replace(/^[=+\-@\t\r]/,"'$&").replaceAll('"','""')+'"';
     const headers=['id','name','company','email','phone','city','service','leadStatus','assignedTo','submissionDate','lastContactDate'];
     const target=selected.length?filtered.filter(r=>selected.includes(r.id)):filtered;
-    const csv=[headers.join(','),...target.map(r=>headers.map(h=>cell((r as Record<string,unknown>)[h])).join(','))].join('\n');
+    const csv=[headers.join(','),...target.map(r=>headers.map(h=>sanitizeCsvCell((r as Record<string,unknown>)[h])).join(','))].join('\n');
     const url=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),link=document.createElement('a');
     link.href=url;link.download='customers-and-leads.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),500);
   }
@@ -346,7 +347,7 @@ export function CustomerDetailView({detail,staff,canDelete}:{detail:CrmDetailDat
         {bookings.slice(0,5).map(b=><p key={b.key}><Link className="text-link" href={b.mapped?`/admin/warehouses/${b.facility}/bookings?record=${b.key}`:`/admin/bookings?record=${b.key}`}>{b.key} · {b.facilityName} · {b.status}</Link></p>)}
         {payments.slice(0,5).map(p=><p key={p.key}><Link className="text-link" href={`/admin/payments?record=${p.key}`}>{p.receipt} · {inr(p.amount)} · {p.status}</Link></p>)}
         {orders.slice(0,5).map(o=><p key={o.key}><Link className="text-link" href={`/admin/orders?record=${o.key}`}>{o.key} · {inr(o.total)} · {o.status}</Link></p>)}
-        {documents.slice(0,5).map(d=><p key={d.key}><a className="text-link" href={d.url}>{d.title}</a></p>)}
+        {documents.slice(0,5).map(d=><p key={d.key}><a className="text-link" href={safeNavigationHref(d.url,'#',{allowHttp:false,allowMailTel:false})} rel="noopener noreferrer">{d.title}</a></p>)}
       </section>
 
       <section className="panel">

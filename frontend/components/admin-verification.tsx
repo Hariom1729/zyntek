@@ -8,6 +8,7 @@ import {money,post} from './interactive';
 import {AsnReceivingOps,GateVerificationPanel} from './warehouse-ops';
 import {FieldHint,InfoTip} from './dashboard-clarity';
 import {AnimatedCard,AnimatedCardGrid} from './animated-card';
+import {safeNavigationHref} from '@shared/url-safety';
 
 type AdminSellerRow=SellerProfileDto&{
   userName:string;
@@ -151,10 +152,10 @@ export function AdminVerificationCenter({
         <dl className="facts">
           <div><dt>Account Holder</dt><dd>{s.userName}</dd></div>
           <div><dt>GSTIN</dt><dd>{s.gstin||'Not provided'}</dd></div>
-          <div><dt>PAN</dt><dd>{s.pan||'Not provided'}</dd></div>
+          <div><dt>PAN</dt><dd>{s.panMasked||'Not provided'}</dd></div>
           <div><dt>City / Hub</dt><dd>{s.warehouseCity||'Any hub'}</dd></div>
           <div><dt>Marketplaces</dt><dd>{s.marketplaces.length?s.marketplaces.join(', '):'None listed'}</dd></div>
-          <div><dt>Submitted Docs</dt><dd>{s.documents.length?s.documents.map(d=><a key={d.key} className="text-link" href={d.url} style={{marginRight:8}}>{d.name}</a>):'No attachments'}</dd></div>
+          <div><dt>Submitted Docs</dt><dd>{s.documents.length?s.documents.map(d=><a key={d.key} className="text-link" href={safeNavigationHref(d.url,'#',{allowHttp:false,allowMailTel:false})} rel="noopener noreferrer" style={{marginRight:8}}>{d.name}</a>):'No attachments'}</dd></div>
         </dl>
         {s.registeredAddress&&<p className="muted">Address: {s.registeredAddress}</p>}
         {s.verificationNotes&&<p className="notice">Current Note: {s.verificationNotes}</p>}

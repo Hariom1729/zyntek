@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {isSafeMediaSource,isSafeNavigationHref} from './url-safety';
 import {
   MARKETPLACE_NETWORK_CHANNELS,
   NETWORK_IMPACT_COUNTERS,
@@ -51,13 +52,13 @@ export function isCmsModuleKey(value:string):value is CmsModuleKey {
 }
 
 const safeHref=z.string().trim().min(1).max(300).refine(
-  v=>v.startsWith('/')||v.startsWith('https://')||v.startsWith('http://')||v.startsWith('mailto:')||v.startsWith('tel:'),
-  'Link must start with /, https://, http://, mailto:, or tel:.',
+  v=>isSafeNavigationHref(v,{allowHttp:true,allowMailTel:true}),
+  'Link must be a safe site path (/...) or https://, http://, mailto:, or tel: URL.',
 );
 
 const safeMediaSrc=z.string().trim().min(1).max(600).refine(
-  v=>v.startsWith('/')||v.startsWith('https://')||v.startsWith('http://'),
-  'Image source must be a site path or http(s) URL.',
+  v=>isSafeMediaSource(v,true),
+  'Image source must be a safe site path or http(s) URL.',
 );
 
 /* ── Module 7: Navigation, Mega-Footer & EN/HI Dictionary Overrides ── */

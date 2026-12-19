@@ -4,6 +4,8 @@ import {Problem} from '@backend/auth/auth';
 import {hashWorkspaceApiKey,safeEqual,workspaceApiKeyCandidates} from '@backend/db/crypto';
 import {db,save,transaction} from '@backend/db/db';
 import {decryptWebhookSecret,encryptWebhookSecret} from '@backend/db/pii';
+import {isCloudProduction} from './env';
+import {assertSafeRemoteUrl,safeRemoteRequest} from './ssrf';
 import {API_KEY_SCOPES,WEBHOOK_EVENTS,type WebhookEventType} from '@shared/saas-shared';
 
 const ref=(prefix:string)=>prefix+'-'+randomUUID().replaceAll('-','').slice(0,12).toUpperCase();
@@ -146,6 +148,12 @@ export async function createWorkspaceWebhook(
     url:z.url({protocol:/^https?$/}).max(300),
     events:z.array(z.enum(WEBHOOK_EVENTS)).min(1),
   }).parse(raw);
+  const {url:safeUrl}=await assertSafeRemoteUrl(input.url,{
+    allowHttp:!isCloudProduction(),
+    allowUnresolvableTestDomain:true,
+    label:'webhook URL',
+  });
+  const normalizedUrl=safeUrl.toString();
   const secret='whsec_'+randomBytes(24).toString('hex');
   const webhookId=randomUUID();
   const encryptedSecret=encryptWebhookSecret(webhookId,secret);
@@ -154,7 +162,7 @@ export async function createWorkspaceWebhook(
       data:{
         id:webhookId,
         workspaceId,
-        url:input.url,
+        url:normalizedUrl,
         secret:encryptedSecret,
         events:input.events,
         active:true,
@@ -181,9 +189,20 @@ export async function toggleWorkspaceWebhook(
   webhookId:string,
   activeState:boolean,
 ) {
-  const hook=await db.workspaceWebhook.findFirst({where:{id:webhookId,workspaceId}});
+  const hook=await db.workspaceWebhook.findFirst({where:{id:webhookId,workspaceId},select:{id:true}});
   if(!hook)throw new Problem('Webhook endpoint not found.',404);
-  const updated=await db.workspaceWebhook.update({where:{id:hook.id},data:{active:activeState}});
+  const updated=await db.workspaceWebhook.update({
+    where:{id:hook.id},
+    data:{active:activeState},
+    select:{
+      id:true,
+      workspaceId:true,
+      url:true,
+      events:true,
+      active:true,
+      createdAt:true,
+    },
+  });
   await save(db,'audit',ref('ZA'),{
     actor:actor.email,actorId:actor.id,action:activeState?'enable webhook':'disable webhook',
     target:'workspace_webhook',reference:workspaceId,webhookId:hook.id,
@@ -202,7 +221,7 @@ async function deliverSingleWebhook(
 ) {
   let status='FAILED',httpStatus:number|null=null,lastError:string|null=null,deliveredAt:Date|null=null;
   try {
-    const res=await fetch(url,{
+    const res=await safeRemoteRequest(url,{
       method:'POST',
       headers:{
         'Content-Type':'application/json',
@@ -211,10 +230,17 @@ async function deliverSingleWebhook(
         'X-Zyntek-Signature':`sha256=${signature}`,
       },
       body:bodyJson,
-      signal:AbortSignal.timeout(5000),
+      timeoutMs:5000,
+      maxBytes:512*1024,
+      maxRedirects:0,
+      allowHttp:!isCloudProduction(),
+      label:'webhook URL',
     });
     httpStatus=res.status;
-    if(res.ok) {
+    if(res.isRedirect) {
+      status='RETRYING';
+      lastError=`Target returned disallowed redirect HTTP ${res.status}`;
+    } else if(res.ok) {
       status='DELIVERED';
       deliveredAt=new Date();
     } else {
@@ -223,7 +249,7 @@ async function deliverSingleWebhook(
     }
   } catch(err) {
     status='RETRYING';
-    lastError=err instanceof Error?err.message:'Webhook delivery failed';
+    lastError=err instanceof Problem?err.message:'Webhook delivery unreachable or timed out';
   }
   return db.webhookDelivery.update({
     where:{id:deliveryId},

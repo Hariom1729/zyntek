@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {mkdir,readFile,writeFile,unlink} from 'node:fs/promises';
-import {join} from 'node:path';
+import {join,resolve,sep} from 'node:path';
 import sharp from 'sharp';
 sharp.concurrency(1);
 sharp.cache(false);
@@ -17,6 +17,13 @@ const mediaTypes=['image/jpeg','image/png','image/webp','image/avif'];
 const variants=['original','desktop','mobile'] as const;
 type Variant=typeof variants[number];
 const saveFolder=()=>process.env.ZYNTEK_MEDIA_DIR||join(process.cwd(),'data','media');
+function resolveContainedPath(baseDir:string,rel:string):string {
+  const root=resolve(baseDir);
+  const clean=rel.replace(/^\/+/,'');
+  const full=resolve(root,clean);
+  if(!full.startsWith(root+sep))throw new Problem('Invalid file path.',404);
+  return full;
+}
 const cropSchema=z.object({x:z.number().min(0).max(1),y:z.number().min(0).max(1)});
 export const mediaMetadata=z.object({
   title:z.string().trim().min(1).max(150),alt:z.string().trim().min(1).max(250),caption:z.string().max(400).default(''),
@@ -48,7 +55,7 @@ async function object(verb:'get'|'put'|'delete',name:string,value?:Buffer,type?:
       return result.Body?Buffer.from(await result.Body.transformToByteArray()):null;
     }
   } else if(target.mode==='fs') {
-    const folder=saveFolder(),path=join(folder,name);
+    const folder=saveFolder(),path=resolveContainedPath(folder,name);
     if(verb==='put'){await mkdir(folder,{recursive:true,mode:0o700});await writeFile(path,value!,{mode:0o600});}
     if(verb==='delete')await unlink(path).catch(error=>{if(error.code!=='ENOENT')throw error;});
     if(verb==='get')return readFile(path);
@@ -375,7 +382,7 @@ export async function serveMedia(key:string,variant:string,preview:boolean) {
   const file=await Promise.resolve(
     variant==='source'?assetSource(asset):
     asset.revision?object('get',storageKey(asset.revision,variant as Variant)):
-    readFile(join(process.cwd(),'public',variant==='mobile'&&stockPath(asset.staticMobile)?asset.staticMobile:asset.staticPath)),
+    readFile(resolveContainedPath(join(process.cwd(),'public'),variant==='mobile'&&stockPath(asset.staticMobile)?asset.staticMobile:asset.staticPath)),
   ).catch(()=>null);
   const body=file&&variant==='source'?await sharp(file,{limitInputPixels:36_000_000}).rotate().resize({width:960,height:960,fit:'inside',withoutEnlargement:true}).webp({quality:76}).toBuffer():file;
   if(!body)throw new Problem('Image not found.',404);
