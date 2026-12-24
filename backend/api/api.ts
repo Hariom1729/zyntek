@@ -88,6 +88,10 @@ import {
   rollbackBulkPricingBatch,
 } from '@backend/admin/bulk-pricing';
 import {addMilestone,analytics,patchEntry,setRole,updateBooking,writeEntry} from '@backend/admin/admin';
+import {createEmployee,getEmployeeById,listEmployeesDashboard,regenerateEmployeeBadge,toggleEmployeeStatus,updateEmployee} from '@backend/admin/employees';
+import {generateEmployeeBadgePdf} from '@backend/admin/employee-badge-pdf';
+import {exportAttendanceCsv,listAttendanceDashboard,markEmployeeAttendance,overrideAttendanceRecord} from '@backend/admin/attendance';
+import {EMPLOYEE_STATUSES} from '@shared/employee-attendance-shared';
 import {bulkMutateCrm,deleteCrmCustomer,getCustomerDetail,getPopupSettings,hasCompletedProfile,hasSubmittedEnquiry,listCustomersAndLeads,mutateCrmCustomer,recordCrmActivity,savePopupSettings,submitFreeAuditLead,submitGraderLead,submitPopupLead,submitSiteVisitRequest} from '@backend/admin/crm';
 const response=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{'Cache-Control':'private, no-store'}});
 const short=z.string().trim().min(1).max(220);
@@ -723,6 +727,53 @@ async function handleInner(req:Request,path:string[],requestId:string):Promise<R
         await requireAdminSession('customer');
         return response(await listSegmentedUsers());
       }
+      if(action==='admin'&&item==='employees') {
+        await requireAdminSession('employee');
+        if(key&&path[3]==='badge-pdf') {
+          const {pdf,employee}=await generateEmployeeBadgePdf(z.uuid().parse(key));
+          const safeCode=employee.employeeCode.replace(/[^a-z0-9-]/gi,'');
+          return new Response(new Uint8Array(pdf),{
+            headers:{
+              'Content-Type':'application/pdf',
+              'Content-Disposition':`attachment; filename="zyntek-badge-${safeCode}.pdf"`,
+              'Cache-Control':'private, no-store',
+            },
+          });
+        }
+        if(key) {
+          return response(await getEmployeeById(z.uuid().parse(key)));
+        }
+        const query=new URL(req.url).searchParams;
+        return response(await listEmployeesDashboard({
+          search:query.get('q')??undefined,
+          department:query.get('department')??undefined,
+          warehouseId:query.get('warehouseId')??undefined,
+          status:query.get('status')??undefined,
+        }));
+      }
+      if(action==='admin'&&item==='attendance') {
+        await requireAdminSession('attendance');
+        const query=new URL(req.url).searchParams;
+        const filters={
+          workDate:query.get('date')??undefined,
+          month:query.get('month')??undefined,
+          warehouseId:query.get('warehouseId')??undefined,
+          status:query.get('status')??undefined,
+          search:query.get('q')??undefined,
+        };
+        if(query.get('format')==='csv') {
+          const csv=await exportAttendanceCsv(filters);
+          const stamp=(filters.workDate||filters.month||'daily').replace(/[^0-9-]/g,'');
+          return new Response(csv,{
+            headers:{
+              'Content-Type':'text/csv; charset=utf-8',
+              'Content-Disposition':`attachment; filename="zyntek-attendance-${stamp}.csv"`,
+              'Cache-Control':'private, no-store',
+            },
+          });
+        }
+        return response(await listAttendanceDashboard(filters));
+      }
       if(action==='admin'&&item==='system'&&key==='overview') {
         await requireAdminSession('notification');
         const query=new URL(req.url).searchParams;
@@ -1263,6 +1314,24 @@ async function handleInner(req:Request,path:string[],requestId:string):Promise<R
       if(item==='verifications'&&key==='reconcile'){
         const actor=await requireAdminSession('payment');
         return response(await reconcilePendingRecord(actor,input));
+      }
+      if(item==='employees') {
+        const actor=await requireAdminSession('employee');
+        if(!key)return response(await createEmployee(actor,input),201);
+        const empId=z.uuid().parse(key);
+        if(path[3]==='update')return response(await updateEmployee(actor,empId,input));
+        if(path[3]==='status') {
+          const parsed=z.object({status:z.enum(EMPLOYEE_STATUSES)}).parse(input);
+          return response(await toggleEmployeeStatus(actor,empId,parsed.status));
+        }
+        if(path[3]==='regenerate-badge')return response(await regenerateEmployeeBadge(actor,empId));
+        throw new Problem('Employee endpoint not found.',404);
+      }
+      if(item==='attendance') {
+        const actor=await requireAdminSession('attendance');
+        if(key==='scan')return response(await markEmployeeAttendance(actor,input));
+        if(key&&path[3]==='override')return response(await overrideAttendanceRecord(actor,z.uuid().parse(key),input));
+        throw new Problem('Attendance endpoint not found.',404);
       }
       if(item==='payouts'&&key==='settle'){
         const actor=await requireAdminSession('payment');

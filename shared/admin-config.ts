@@ -7,6 +7,7 @@ export const areas=[
   ['support','Support requests','ticket'],['notifications','Notifications','notification'],['system','System Health','notification'],['media','Media library','media'],
   ['content','Legal content','legal'],['seo','SEO settings','seo'],['settings','Website settings','settings'],
   ['users','Users & Roles','customer'],['team','Team members','team'],['roles','Roles and permissions','role'],['audit-logs','Audit logs','audit'],
+  ['employees','Employees & IDs','employee'],['attendance','QR Attendance','attendance'],
 ];
 export const editable:Record<string,Record<string,unknown>>={
   service:{title:'',group:'marketplace-management',description:'',fullDescription:'',audience:'',requirements:'',benefits:[],process:[],faqs:[],gallery:[],priceType:'quote',price:0,checkout:false,tax:0,cta:'Request a quote',seoTitle:'',seoDescription:'',featured:false,published:true,sort:0},

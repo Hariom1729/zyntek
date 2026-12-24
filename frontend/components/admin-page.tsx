@@ -8,6 +8,8 @@ import type {
 } from '@shared/portal-view-contracts';
 import { AccountSecurityCard } from './account-security';
 import { AdminAuditLogsPanel } from './admin-audit-logs';
+import { AdminAttendanceView } from './admin-attendance';
+import { AdminEmployeesView } from './admin-employees';
 import { AdminPlansAndRatesView, AdminSaasAnalyticsView } from './admin-saas';
 import { AdminSystemOps } from './admin-system-ops';
 import { AdminUsersView } from './admin-users';
@@ -230,6 +232,10 @@ export function Dashboard({ data }: { data: AdminDashboardViewModel }) {
     content = <AdminVerificationCenter initial={branch.initial} canFinance={branch.canFinance} />;
   } else if (branch.kind === 'users') {
     content = <AdminUsersView initialUsers={branch.initialUsers} canEditRoles={branch.canEditRoles} />;
+  } else if (branch.kind === 'employees') {
+    content = <AdminEmployeesView initial={branch.initial} />;
+  } else if (branch.kind === 'attendance') {
+    content = <AdminAttendanceView initial={branch.initial} />;
   } else if (branch.kind === 'control-center') {
     content = <ControlCenter initial={branch.initial} initialTab={branch.initialTab} />;
   } else if (branch.kind === 'analytics') {

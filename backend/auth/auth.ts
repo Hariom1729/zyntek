@@ -42,8 +42,8 @@ export async function currentSessionTokenHash():Promise<string|null> {
 }
 
 export const roles:Record<string,string[]>={
-  'super-admin':['*'],'operations-manager':['warehouse','slot','booking','order','customer','analytics'],
-  'warehouse-manager':['warehouse','slot','booking'],'sales-manager':['lead','customer','coupon','analytics'],
+  'super-admin':['*'],'operations-manager':['warehouse','slot','booking','order','customer','analytics','employee','attendance'],
+  'warehouse-manager':['warehouse','slot','booking','attendance'],'sales-manager':['lead','customer','coupon','analytics'],
   'content-manager':['service','product','category','faq','testimonial','blog','media','settings','seo'],
   'support-agent':['lead','ticket','chatbot','customer'],'finance-manager':['payment','booking','order','coupon','analytics'],
 };

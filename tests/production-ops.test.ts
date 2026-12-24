@@ -287,7 +287,8 @@ test('security headers configured in next.config and spoofed upload payload reje
   assert.equal(map.get('x-content-type-options'), 'nosniff');
   assert.equal(map.get('x-frame-options'), 'DENY');
   assert.equal(map.get('referrer-policy'), 'strict-origin-when-cross-origin');
-  assert.ok(map.get('permissions-policy')?.includes('camera=()'));
+  assert.ok(map.get('permissions-policy')?.includes('camera=(self)'));
+  assert.ok(map.get('permissions-policy')?.includes('geolocation=()'));
   assert.ok(map.get('content-security-policy')?.includes("object-src 'none'"));
 
   // Unit validation: spoofed HTML masquerading as PNG fails with status 400

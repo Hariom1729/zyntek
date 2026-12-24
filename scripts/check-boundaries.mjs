@@ -20,6 +20,21 @@ const NODE_BUILTINS = new Set([
   'worker_threads', 'zlib',
 ]);
 
+const CLIENT_PDF_ENGINE_PKGS = [
+  '@cantoo/pdf-lib',
+  'pdfjs-dist',
+  'jszip',
+  'docx',
+  'mammoth',
+  'xlsx',
+  'pptxgenjs',
+  'tesseract.js',
+];
+
+function isClientPdfEnginePkg(spec) {
+  return CLIENT_PDF_ENGINE_PKGS.some((pkg) => spec === pkg || spec.startsWith(`${pkg}/`));
+}
+
 function isNodeBuiltin(spec) {
   if (spec.startsWith('node:')) return true;
   const base = spec.split('/')[0];
@@ -169,6 +184,10 @@ for (const dirName of scanRoots) {
           spec === 'next/cache'
         ) {
           violations.push(`${relFile}:${line} -> "${spec}" (${layer} must NEVER import server module "${spec}")`);
+        }
+        const isScopedPdfEngineFile = relFile.startsWith('frontend/lib/pdf-tools/');
+        if (!isScopedPdfEngineFile && isClientPdfEnginePkg(spec)) {
+          violations.push(`${relFile}:${line} -> "${spec}" (heavy browser PDF/Office/OCR engine allowed ONLY inside frontend/lib/pdf-tools/)`);
         }
       }
 

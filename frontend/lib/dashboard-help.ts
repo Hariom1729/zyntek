@@ -53,6 +53,8 @@ export const ADMIN_SIDEBAR_SUBLABELS: Record<string, string> = {
   seo: 'Page titles & redirects',
   settings: 'Brand contact & hero copy',
   users: 'All accounts & role selector',
+  employees: 'Staff directory & QR ID tags',
+  attendance: 'Camera QR check-in & logs',
   team: 'Assign staff permissions',
   roles: 'Permission matrix by role',
   'audit-logs': 'Before/after change history',
@@ -554,6 +556,28 @@ export const SECTION_GUIDES: Record<string, SectionGuideDefinition> = {
       'Change an account’s role dropdown (if authorized) or jump to their CRM profile',
     ],
     whyUse: 'Provides one directory across all three portals with role-based access control.',
+  },
+  'admin.employees': {
+    title: 'Employee Management & QR ID Tags',
+    officialTerm: 'HR & Access Badges',
+    subtitle: 'Register warehouse and operations staff, generate HMAC-SHA256 signed QR ID badges, print cards, or revoke lost tags.',
+    steps: [
+      'Click "Add Employee" to issue an auto-numbered ZYN-EMP code and configure IST shift hours',
+      'Open "ID Tag" on any row to preview the printable QR badge or download the CR80 PDF card',
+      'Use "Regenerate Badge" if an ID card is lost to invalidate the previous QR signature immediately',
+    ],
+    whyUse: 'Gives every warehouse and operations teammate a tamper-evident digital & printable badge tied to shift schedules.',
+  },
+  'admin.attendance': {
+    title: 'Camera QR Attendance Scanner & Daily Log',
+    officialTerm: 'IST Shift Attendance',
+    subtitle: 'Scan employee QR ID badges using the system webcam to mark IST Check-In, Late arrival, or Check-Out in real time.',
+    steps: [
+      'Allow camera access, choose front/rear webcam if needed, and hold an Employee QR ID badge in frame',
+      'First scan of the IST day marks Check-In (Present or Late past 15-min grace); a later scan records Check-Out',
+      'Use Manual Employee Code fallback for camera-free desks, adjust overrides cleanly, or export CSV logs',
+    ],
+    whyUse: 'Automates daily shift attendance without extra hardware while keeping a full audited trail.',
   },
   'admin.team': {
     title: 'Assign Team Member Role',

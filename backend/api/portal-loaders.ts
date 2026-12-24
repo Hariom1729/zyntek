@@ -27,8 +27,10 @@ import {
 } from '@shared/space-shared';
 import { visuals } from '@shared/visuals';
 import { analytics } from '@backend/admin/admin';
+import { listAttendanceDashboard } from '@backend/admin/attendance';
 import { getControlCenterData } from '@backend/admin/control-center';
 import { getCustomerDetail, getPopupSettings, listCustomersAndLeads } from '@backend/admin/crm';
+import { listEmployeesDashboard } from '@backend/admin/employees';
 import { getOverview } from '@backend/admin/overview';
 import {
   getAdminVerificationsData,
@@ -330,6 +332,20 @@ export async function loadAdminDashboardData({
       kind: 'users',
       initialUsers: await listSegmentedUsers(),
       canEditRoles: await allowed(current.role, 'team'),
+    };
+  } else if (area === 'employees') {
+    branch = {
+      kind: 'employees',
+      initial: await listEmployeesDashboard(),
+    };
+  } else if (area === 'attendance') {
+    branch = {
+      kind: 'attendance',
+      initial: await listAttendanceDashboard({
+        workDate: query.date,
+        warehouseId: query.warehouse,
+        status: query.status,
+      }),
     };
   } else if (area === 'control-center') {
     branch = {

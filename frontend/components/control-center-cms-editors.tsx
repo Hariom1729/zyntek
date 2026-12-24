@@ -124,6 +124,17 @@ export function NavigationI18nEditor({
     </div>
 
     {sub==='header'&&<div className="cc-cms-stack">
+      <div className="cc-cms-row-card">
+        <label className="inline-label">
+          <input
+            type="checkbox"
+            disabled={disabled}
+            checked={value.toolsMenuEnabled!==false}
+            onChange={e=>onChange({...value,toolsMenuEnabled:e.target.checked})}
+          />
+          <span>Show <strong>Tools</strong> (33 PDF Tools) Mega-Dropdown in Top Navbar</span>
+        </label>
+      </div>
       <div className="cc-cms-section-head">
         <h4>Top Header Navigation Links</h4>
         <button

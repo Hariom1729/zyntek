@@ -4,8 +4,9 @@ import {useEffect,useId,useState,useRef,type FormEvent,type ReactNode} from 'rea
 import {AnimatePresence,m,useReducedMotion} from 'framer-motion';
 import Link from 'next/link';
 import {usePathname} from 'next/navigation';
-import {AlertCircle,ArrowLeft,ArrowRight,ArrowUpRight,Building2,CalendarDays,Check,ChevronRight,Loader2,MapPin,Menu,ShoppingBag,UserRound,Warehouse,X} from 'lucide-react';
+import {AlertCircle,ArrowLeft,ArrowRight,ArrowUpRight,Building2,CalendarDays,Check,ChevronDown,ChevronRight,Loader2,MapPin,Menu,ShoppingBag,UserRound,Warehouse,X} from 'lucide-react';
 import {homePathForRole,isPathAllowedForRole} from '@shared/portal-shared';
+import {PDF_TOOLS_MEGA_MENU} from '@shared/pdf-tools-catalog';
 import {trackCrmActivity} from './crm-popup';
 import {pushToast} from './toast-provider';
 import {DynamicAuthMethods,notifyAuthChanged} from './auth-modal';
@@ -62,7 +63,77 @@ export function StickyHeader({children}:{children:ReactNode}) {
   },[]);
   return <header className={'site-header'+(scrolled?' scrolled':'')}>{children}</header>;
 }
-export function MobileNav({items,signedIn=false}:{items:string[][];signedIn?:boolean}) {
+export function ToolsMegaMenu({label='Tools'}:{label?:string}) {
+  const [open,setOpen]=useState(false);
+  const rootRef=useRef<HTMLDivElement>(null);
+  const panelId=useId();
+
+  useEffect(()=>{
+    if(!open)return;
+    const onDocClick=(event:MouseEvent)=>{
+      if(rootRef.current&&!rootRef.current.contains(event.target as Node))setOpen(false);
+    };
+    const onKey=(event:KeyboardEvent)=>{
+      if(event.key==='Escape'){
+        setOpen(false);
+        const activeEl=document.activeElement as HTMLElement|null;
+        if(activeEl&&rootRef.current?.contains(activeEl))activeEl.blur();
+      }
+    };
+    document.addEventListener('mousedown',onDocClick);
+    document.addEventListener('keydown',onKey);
+    return()=>{
+      document.removeEventListener('mousedown',onDocClick);
+      document.removeEventListener('keydown',onKey);
+    };
+  },[open]);
+
+  return <div
+    ref={rootRef}
+    className={'tools-menu'+(open?' is-open':'')}
+    onMouseEnter={()=>setOpen(true)}
+    onMouseLeave={()=>setOpen(false)}
+    onBlur={e=>{
+      if(!e.currentTarget.contains(e.relatedTarget as Node|null))setOpen(false);
+    }}
+  >
+    <NavLink href="/tools" className="tools-menu-trigger">
+      {label} <ChevronDown size={13} aria-hidden="true"/>
+    </NavLink>
+    <button
+      type="button"
+      className="tools-menu-caret"
+      aria-label="Toggle PDF Tools menu"
+      aria-expanded={open}
+      aria-controls={panelId}
+      onClick={()=>setOpen(v=>!v)}
+    >
+      <ChevronDown size={13} aria-hidden="true"/>
+    </button>
+    <div id={panelId} className="tools-mega-panel" role="region" aria-label="PDF Tools categories">
+      <div className="tools-mega-grid">
+        {PDF_TOOLS_MEGA_MENU.map(cat=><div key={cat.id} className="tools-mega-col">
+          <Link href={`/tools#${cat.id}`} className="tools-mega-cat" onClick={()=>setOpen(false)}>
+            {cat.label}
+          </Link>
+          <ul>
+            {cat.tools.map(tool=><li key={tool.slug}>
+              <Link href={`/tools/${tool.slug}`} onClick={()=>setOpen(false)}>{tool.title}</Link>
+            </li>)}
+          </ul>
+        </div>)}
+      </div>
+      <div className="tools-mega-foot">
+        <span>100% browser-local PDF suite — zero files uploaded to server</span>
+        <Link href="/tools" className="tools-mega-all" onClick={()=>setOpen(false)}>
+          All PDF Tools (33) <ArrowRight size={14} aria-hidden="true"/>
+        </Link>
+      </div>
+    </div>
+  </div>;
+}
+
+export function MobileNav({items,signedIn=false,showToolsMenu=true}:{items:string[][];signedIn?:boolean;showToolsMenu?:boolean}) {
   const [open,setOpen]=useState(false);
   const toggle=useRef<HTMLButtonElement>(null);
   const closeOnEscape=(event:React.KeyboardEvent)=>{
@@ -72,7 +143,22 @@ export function MobileNav({items,signedIn=false}:{items:string[][];signedIn?:boo
     toggle.current?.focus();
   };
   return <><button ref={toggle} className="icon-btn mobile-toggle" type="button" aria-label={open?'Close navigation':'Open navigation'} aria-controls="mobile-links" aria-expanded={open} onClick={()=>setOpen(!open)} onKeyDown={closeOnEscape}>{open?<X/>:<Menu/>}</button>
-    {open&&<nav aria-label="Mobile navigation" className="mobile-drawer" id="mobile-links" onKeyDown={closeOnEscape}>{items.map(([label,url])=><a key={url} href={url} onClick={()=>setOpen(false)}>{label}<ChevronRight size={16}/></a>)}{!signedIn&&<MobileLoginTrigger onTriggered={()=>setOpen(false)}/>}<div className="mobile-drawer-theme"><ThemeToggle variant="menu-item"/><LocaleToggle variant="menu-item"/></div></nav>}</>;
+    {open&&<nav aria-label="Mobile navigation" className="mobile-drawer" id="mobile-links" onKeyDown={closeOnEscape}>
+      {items.map(([label,url])=><a key={url} href={url} onClick={()=>setOpen(false)}>{label}<ChevronRight size={16}/></a>)}
+      {showToolsMenu&&<details className="mobile-drawer-tools">
+        <summary>PDF Tools (33) <ChevronDown size={15} aria-hidden="true"/></summary>
+        <div className="mobile-drawer-tools-list">
+          <Link href="/tools" onClick={()=>setOpen(false)}><strong>All PDF Tools →</strong></Link>
+          {PDF_TOOLS_MEGA_MENU.map(cat=><div key={cat.id} className="mobile-drawer-tools-cat">
+            <Link href={`/tools#${cat.id}`} onClick={()=>setOpen(false)}>{cat.label}</Link>
+            <div>
+              {cat.tools.slice(0,3).map(t=><Link key={t.slug} href={`/tools/${t.slug}`} onClick={()=>setOpen(false)}>{t.title}</Link>)}
+            </div>
+          </div>)}
+        </div>
+      </details>}
+      {!signedIn&&<MobileLoginTrigger onTriggered={()=>setOpen(false)}/>}<div className="mobile-drawer-theme"><ThemeToggle variant="menu-item"/><LocaleToggle variant="menu-item"/></div>
+    </nav>}</>;
 }
 export function ContactForm({choices=[],selection='',description='',storage=false}:{choices?:string[];selection?:string;description?:string;storage?:boolean}) {
   const job=useJob();

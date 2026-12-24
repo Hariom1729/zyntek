@@ -14,6 +14,7 @@ export const STOREFRONT_DICTIONARY={
   'nav.warehouseBooking':{en:'Warehouse Booking',hi:'वेयरहाउस बुकिंग'},
   'nav.products':{en:'Products',hi:'उत्पाद'},
   'nav.calculators':{en:'Calculators',hi:'कैलकुलेटर'},
+  'nav.tools':{en:'Tools',hi:'टूल्स'},
   'nav.about':{en:'About',hi:'हमारे बारे में'},
   'nav.contact':{en:'Contact',hi:'संपर्क'},
   'nav.track':{en:'Track Order / Booking',hi:'ऑर्डर / बुकिंग ट्रैक करें'},

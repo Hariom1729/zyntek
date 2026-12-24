@@ -76,7 +76,7 @@ export const schemas:Record<string,z.ZodType<RecordData>>={
   chatbot:z.object({name:title,welcome:text,avatar:image.optional(),tone:short.optional(),suggestions:z.array(short),voice:flag,voiceName:short.optional(),
     knowledge:z.array(text),retentionDays:count.max(365),hours:short.optional(),handoff:short.optional()}),
   seo:optionalFields.extend({keywords:z.array(short).optional(),socialImage:image.optional(),noindex:flag.optional(),redirect:optionalRedirect}),
-  role:z.object({permissions:z.array(z.enum(['warehouse','slot','booking','order','customer','analytics','lead','coupon','service','product','category','faq','testimonial','blog','legal','media','settings','seo','ticket','chatbot','payment','audit','notification']))}),
+  role:z.object({permissions:z.array(z.enum(['warehouse','slot','booking','order','customer','analytics','lead','coupon','service','product','category','faq','testimonial','blog','legal','media','settings','seo','ticket','chatbot','payment','audit','notification','employee','attendance']))}),
   lead:z.object({status:z.enum(['new','contacted','qualified','won','closed']),notes:text.optional()}),
   ticket:z.object({status:z.enum(['open','in-progress','closed']),reply:text.optional()}),
   order:z.object({status:z.enum(['paid','packed','shipped','completed'])}),

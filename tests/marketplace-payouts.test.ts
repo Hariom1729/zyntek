@@ -86,7 +86,7 @@ test('pure commission precedence and integer-paise split math hold with zero flo
 
 test('static security boundary: zero use-client files import server payout, crypto, pii, or pdf-lib modules',async()=>{
   const scanDirs=[join(process.cwd(),'frontend','components'),join(process.cwd(),'frontend','lib'),join(process.cwd(),'ml','client')];
-  const forbidden=/@backend\/|@ml\/server\/|@\/lib\/(?:marketplace-payouts(?=['"])|payout-statement-pdf|crypto|pii|razorpay-server)|pdf-lib|@prisma\/client/;
+  const forbidden=/@backend\/|@ml\/server\/|@\/lib\/(?:marketplace-payouts(?=['"])|payout-statement-pdf|crypto|pii|razorpay-server)|(?:^|['"/])pdf-lib['"]|@prisma\/client/;
   async function checkDir(dir:string):Promise<void> {
     const entries=await readdir(dir,{withFileTypes:true});
     for(const entry of entries) {

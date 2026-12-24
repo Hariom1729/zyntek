@@ -555,6 +555,63 @@ export async function runEncryptionBackfill(options = {}) {
     },
   );
 
+  // 10. Employee (phone + phoneHash, email + emailHash)
+  await processCursor(
+    'Employee',
+    (cursorId, take) =>
+      db.employee.findMany({
+        take,
+        ...(cursorId ? { skip: 1, cursor: { id: cursorId } } : {}),
+        orderBy: { id: 'asc' },
+        select: { id: true, phone: true, phoneHash: true, email: true, emailHash: true },
+      }),
+    async (row) => {
+      const cipherData = {};
+      const hashData = {};
+
+      if (row.phone && row.phone.trim()) {
+        const aad = `Employee:phone:${row.id}`;
+        const plain = decryptField(row.phone, { aad }).trim();
+        const expectedHash = blindIndex(plain, 'phone');
+        if (needsEncrypt(row.phone)) {
+          cipherData.phone = encryptField(plain, { aad, forceReencrypt: rotate });
+        }
+        if (expectedHash && row.phoneHash !== expectedHash) {
+          hashData.phoneHash = expectedHash;
+        }
+      }
+
+      if (row.email && row.email.trim()) {
+        const aad = `Employee:email:${row.id}`;
+        const plain = decryptField(row.email, { aad }).trim().toLowerCase();
+        const expectedHash = blindIndex(plain, 'email');
+        if (needsEncrypt(row.email)) {
+          cipherData.email = encryptField(plain, { aad, forceReencrypt: rotate });
+        }
+        if (expectedHash && row.emailHash !== expectedHash) {
+          hashData.emailHash = expectedHash;
+        }
+      }
+
+      if (Object.keys(cipherData).length === 0 && Object.keys(hashData).length === 0) return false;
+      if (!dryRun) {
+        try {
+          await db.employee.update({
+            where: { id: row.id },
+            data: { ...cipherData, ...hashData },
+          });
+        } catch (err) {
+          if (isUniqueConstraintError(err) && Object.keys(cipherData).length > 0) {
+            await db.employee.update({ where: { id: row.id }, data: cipherData });
+            throw err;
+          }
+          throw err;
+        }
+      }
+      return true;
+    },
+  );
+
   let totalScanned = 0;
   let totalUpdated = 0;
   let totalSkipped = 0;

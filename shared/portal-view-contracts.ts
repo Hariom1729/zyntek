@@ -8,6 +8,7 @@ import type {
   SpaceEditorData,
 } from './contracts';
 import type { PopupSettings } from './crm-constants';
+import type { AttendanceDashboardData, EmployeesDashboardData } from './employee-attendance-shared';
 import type { Layout, PositionInventory, UnitState } from './space-shared';
 import type { Visual } from './visuals';
 
@@ -104,6 +105,8 @@ export type AdminDashboardBranch =
   | { kind: 'system'; email: string }
   | { kind: 'verifications'; initial: any; canFinance: boolean }
   | { kind: 'users'; initialUsers: any[]; canEditRoles: boolean }
+  | { kind: 'employees'; initial: EmployeesDashboardData }
+  | { kind: 'attendance'; initial: AttendanceDashboardData }
   | { kind: 'control-center'; initial: ControlCenterData; initialTab?: string }
   | { kind: 'analytics'; report: AdminAnalyticsReport; query: PortalQuery }
   | { kind: 'media'; mediaProps: MediaAdminViewModel }

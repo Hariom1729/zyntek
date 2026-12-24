@@ -22,7 +22,7 @@ import {active,amountINR,currentRate,sorted,type Row} from '@shared/commerce-sha
 import {groups} from '@shared/seed-data';
 import {indiaDate} from '@shared/space-utils';
 import {portalHeaderInfo} from '@shared/portal-shared';
-import {BrandLink,CartAdd,ContactForm,Consent,MobileNav,NavLink,StickyHeader,StorageJump} from './interactive';
+import {BrandLink,CartAdd,ContactForm,Consent,MobileNav,NavLink,StickyHeader,StorageJump,ToolsMegaMenu} from './interactive';
 import {AuthSnapshotProvider,ExploreAuthLink,HeaderAuthControls,type AuthUserSnapshot} from './header-auth';
 import {ServicesCarousel} from './services-carousel';
 import {SiteScroll} from './site-scroll';
@@ -68,7 +68,7 @@ import {
 } from './trust-showcase';
 import {buildGeneralWhatsAppMessage,buildWhatsAppUrl} from '@shared/whatsapp-shared';
 import type {StorefrontCompareItem} from '@shared/storefront-tools';
-import type {TranslationKey} from '@shared/storefront-i18n';
+import {translateKey,type TranslationKey} from '@shared/storefront-i18n';
 export function Brand({site}:{site:Row}) {
   return <BrandLink label={site.brand+' home'}>{site.logo?<img src={site.logo} alt="" width="38" height="38"/>:<span className="brand-mark"><Layers3 size={20} strokeWidth={2.5}/></span>}<strong>{site.brand}<i>.</i></strong></BrandLink>;
 }
@@ -78,10 +78,13 @@ export function Header({site,signedIn,userRole,initialUser}:{site:Row;signedIn:b
   const firstNav=activeNav[0]??DEFAULT_NAVIGATION_I18N.headerNav[0];
   const restNav=activeNav.slice(1);
   const dropdownExtras=navConfig.servicesDropdownExtras??DEFAULT_NAVIGATION_I18N.servicesDropdownExtras;
+  const showToolsMenu=navConfig.toolsMenuEnabled!==false;
+  const toolsNavLabel=translateKey('en','nav.tools','Tools',navConfig.i18nOverrides);
   const drawer=[
     [firstNav.label,firstNav.href],
     ['Services','/services'],
     ...dropdownExtras.map(ex=>[ex.title,ex.href]),
+    ...(showToolsMenu?[[toolsNavLabel,'/tools']]:[]),
     ['Track Order / Booking','/track'],
     ...restNav.map(item=>[item.label,item.href]),
   ];
@@ -102,11 +105,12 @@ export function Header({site,signedIn,userRole,initialUser}:{site:Row;signedIn:b
     </div>}
     <StickyHeader><div className="shell header-row"><Brand site={site}/><nav aria-label="Main navigation" className="desktop-nav">
     <NavLink href={firstNav.href}><NavLabel itemKey={firstNav.key} label={firstNav.label}/></NavLink><div className="services-menu"><NavLink href="/services"><T k="nav.services"/> <ChevronDown size={13}/></NavLink><div className="menu-panel">{navGroups.map(g=><Link key={g.key} href={'/'+g.key}><strong>{g.title}</strong><span>{g.description}</span></Link>)}{dropdownExtras.filter(ex=>!navGroups.some(g=>'/'+g.key===ex.href)).map(ex=><Link key={ex.href+ex.title} href={ex.href}><strong>{ex.title}</strong><span>{ex.description}</span></Link>)}<Link href="/services">Browse all services <ArrowRight size={15}/></Link></div></div>
-    {restNav.map(item=><NavLink key={item.href+item.label} href={item.href}><NavLabel itemKey={item.key} label={item.label}/></NavLink>)}</nav>
+    {restNav.map(item=><NavLink key={item.href+item.label} href={item.href}><NavLabel itemKey={item.key} label={item.label}/></NavLink>)}
+    {showToolsMenu&&<ToolsMegaMenu label={toolsNavLabel}/>}</nav>
     <div className="header-actions"><CommandPalette userRole={userRole}/><CartPreviewTrigger/><ThemeToggle className="desktop-theme-toggle"/><LocaleToggle variant="compact"/>
       <HeaderAuthControls initialSignedIn={signedIn} initialRole={userRole} initialUser={initialUser}/>
       <MagneticButton><Link className="button small header-cta" href="/warehouse-booking"><T k="nav.bookSlot"/></Link></MagneticButton>
-      <MobileNav signedIn={signedIn} items={[...drawer,...(waHref?[['Chat on WhatsApp',waHref]]:[]),...(portal?[[`${portal.label} (${portal.badge})`,portal.href]]:[]),['Book a Slot','/warehouse-booking']]}/></div>
+      <MobileNav signedIn={signedIn} showToolsMenu={showToolsMenu} items={[...drawer,...(waHref?[['Chat on WhatsApp',waHref]]:[]),...(portal?[[`${portal.label} (${portal.badge})`,portal.href]]:[]),['Book a Slot','/warehouse-booking']]}/></div>
   </div></StickyHeader></>;
 }
 export function Footer({site}:{site:Row}) {

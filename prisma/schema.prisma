@@ -29,6 +29,7 @@ model User {
   authTokens          AuthToken[]
   sellerPayoutLedgers SellerPayoutLedger[]
   sellerPayoutBatches SellerPayoutBatch[]
+  attendanceMarked    AttendanceRecord[]   @relation("AttendanceMarkedBy")
 }
 
 model SellerProfile {
@@ -1028,4 +1029,48 @@ model SellerPayoutLedger {
   @@index([orderItemId])
   @@index([batchId])
   @@index([status, eligibleAt])
+}
+
+model Employee {
+  id                String             @id @default(uuid())
+  employeeCode      String             @unique
+  fullName          String
+  roleTitle         String
+  department        String
+  warehouseId       String?
+  phone             String
+  phoneHash         String?            @unique
+  email             String?
+  emailHash         String?
+  shiftStart        String             @default("09:00")
+  shiftEnd          String             @default("18:00")
+  status            String             @default("ACTIVE")
+  badgeVersion      Int                @default(1)
+  photoUrl          String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  attendanceRecords AttendanceRecord[]
+
+  @@index([status, department])
+  @@index([warehouseId, status])
+}
+
+model AttendanceRecord {
+  id             String    @id @default(uuid())
+  employeeId     String
+  workDate       String
+  checkInAt      DateTime
+  checkOutAt     DateTime?
+  status         String    @default("PRESENT")
+  scanMethod     String    @default("CAMERA_QR")
+  markedByUserId String?
+  notes          String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  employee       Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  markedBy       User?     @relation("AttendanceMarkedBy", fields: [markedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([employeeId, workDate])
+  @@index([workDate, status])
+  @@index([employeeId, createdAt])
 }

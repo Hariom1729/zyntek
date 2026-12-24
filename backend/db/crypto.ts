@@ -683,3 +683,9 @@ export function getCrmChallengeSecret(): Buffer {
 export function getGatePassDevFallbackSecret(): Buffer {
   return domainKey('gate-pass-dev-v1');
 }
+
+export function getEmployeeBadgeSecret(): string | Buffer {
+  const configured = process.env.EMPLOYEE_BADGE_SECRET?.trim();
+  if (configured) return configured;
+  return domainKey('employee-badge-v1');
+}

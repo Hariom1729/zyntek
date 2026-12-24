@@ -91,6 +91,7 @@ export const i18nOverrideEntrySchema=z.object({
 
 export const navigationI18nSchema=z.object({
   headerNav:z.array(navLinkSchema).min(1).max(12),
+  toolsMenuEnabled:z.boolean().optional().default(true),
   servicesDropdownExtras:z.array(servicesDropdownExtraSchema).max(8),
   footerColumns:z.array(footerColumnSchema).min(1).max(6),
   i18nOverrides:z.record(z.string().trim().min(1).max(80),i18nOverrideEntrySchema),
@@ -769,6 +770,7 @@ export function mergeCmsModule<K extends CmsModuleKey>(key:K,raw:unknown):CmsMod
     const def=fallback as NavigationI18nConfig;
     candidate={
       headerNav:Array.isArray(obj.headerNav)&&obj.headerNav.length?obj.headerNav:def.headerNav,
+      toolsMenuEnabled:typeof obj.toolsMenuEnabled==='boolean'?obj.toolsMenuEnabled:def.toolsMenuEnabled,
       servicesDropdownExtras:Array.isArray(obj.servicesDropdownExtras)?obj.servicesDropdownExtras:def.servicesDropdownExtras,
       footerColumns:Array.isArray(obj.footerColumns)&&obj.footerColumns.length?obj.footerColumns:def.footerColumns,
       i18nOverrides:obj.i18nOverrides&&typeof obj.i18nOverrides==='object'&&!Array.isArray(obj.i18nOverrides)?obj.i18nOverrides:def.i18nOverrides,

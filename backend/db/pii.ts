@@ -534,3 +534,69 @@ export function decryptEntrySensitiveData(
   }
   return changed ? next : data;
 }
+
+// ============================================================================
+// Employee PII (phone + phoneHash, email + emailHash)
+// ============================================================================
+
+export function encryptEmployeeFields(
+  employeeId: string,
+  input: { phone?: string | null; email?: string | null },
+  options?: { forceReencrypt?: boolean },
+): {
+  phone?: string;
+  phoneHash?: string | null;
+  email?: string | null;
+  emailHash?: string | null;
+} {
+  const out: {
+    phone?: string;
+    phoneHash?: string | null;
+    email?: string | null;
+    emailHash?: string | null;
+  } = {};
+
+  if ('phone' in input && typeof input.phone === 'string') {
+    const cleanPhone = input.phone.trim();
+    const plain = isEncrypted(cleanPhone)
+      ? decryptField(cleanPhone, { aad: aad('Employee', 'phone', employeeId) })
+      : cleanPhone;
+    out.phone = cleanPhone
+      ? encryptField(cleanPhone, {
+          aad: aad('Employee', 'phone', employeeId),
+          forceReencrypt: options?.forceReencrypt,
+        }) ?? cleanPhone
+      : '';
+    out.phoneHash = blindIndex(plain, 'phone');
+  }
+
+  if ('email' in input) {
+    const clean = cleanOptional(input.email);
+    const normalized = clean && !isEncrypted(clean) ? clean.toLowerCase() : clean;
+    out.email = normalized
+      ? encryptField(normalized, {
+          aad: aad('Employee', 'email', employeeId),
+          forceReencrypt: options?.forceReencrypt,
+        })
+      : null;
+    const plainForHash =
+      normalized && isEncrypted(normalized)
+        ? decryptField(normalized, { aad: aad('Employee', 'email', employeeId) })
+        : normalized;
+    out.emailHash = blindIndex(plainForHash, 'email');
+  }
+
+  return out;
+}
+
+export function decryptEmployeePii<
+  T extends { id: string; phone: string; email?: string | null },
+>(row: T): T {
+  return {
+    ...row,
+    phone: decryptField(row.phone, { aad: aad('Employee', 'phone', row.id) }) ?? row.phone,
+    ...('email' in row
+      ? { email: decryptField(row.email ?? null, { aad: aad('Employee', 'email', row.id) }) }
+      : {}),
+  };
+}

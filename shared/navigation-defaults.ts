@@ -24,6 +24,7 @@ export type I18nOverrideEntry={
 
 export type NavigationI18nDefaults={
   headerNav:NavigationLinkItem[];
+  toolsMenuEnabled:boolean;
   servicesDropdownExtras:ServicesDropdownExtra[];
   footerColumns:FooterColumn[];
   i18nOverrides:Record<string,I18nOverrideEntry>;
@@ -38,6 +39,7 @@ export const DEFAULT_NAVIGATION_I18N:NavigationI18nDefaults={
     {key:'nav.about',label:'About',href:'/about',enabled:true},
     {key:'nav.contact',label:'Contact',href:'/contact',enabled:true},
   ],
+  toolsMenuEnabled:true,
   servicesDropdownExtras:[
     {title:'Quick Commerce Hub',description:'Blinkit, Zepto, Instamart & 10-minute dark-store fulfillment.',href:'/quick-commerce'},
     {title:'Account Reconciliation',description:'Payment, return, weight-overcharge, claim & GST recovery.',href:'/reconciliation'},
@@ -86,6 +88,8 @@ export const DEFAULT_NAVIGATION_I18N:NavigationI18nDefaults={
         {label:'Flipkart Fee Calculator',href:'/calculators/flipkart'},
         {label:'Meesho Profit Calculator',href:'/calculators/meesho'},
         {label:'Amazon UAE & Noon (AED)',href:'/calculators/amazon-uae'},
+        {label:'Free PDF Tools Suite (33)',href:'/tools'},
+        {label:'Merge & Compress PDF',href:'/tools/merge-pdf'},
       ],
     },
     {

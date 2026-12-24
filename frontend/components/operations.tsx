@@ -2,7 +2,7 @@
 import {useEffect,useId,useState,type ReactNode} from 'react';
 import dynamic from 'next/dynamic';
 import {m,useReducedMotion} from 'framer-motion';
-import {Activity,ArrowDownRight,ArrowUpRight,BarChart3,Bell,CalendarDays,ChevronDown,ClipboardCheck,Command,FileCheck2,Inbox,Layers,LayoutGrid,Menu,MessageCircle,Package,PanelLeftClose,QrCode,Search,SlidersHorizontal,UserCog,Users,Wallet,Warehouse,X} from 'lucide-react';
+import {Activity,ArrowDownRight,ArrowUpRight,BadgeCheck,BarChart3,Bell,CalendarDays,ChevronDown,ClipboardCheck,Command,FileCheck2,Inbox,Layers,LayoutGrid,Menu,MessageCircle,Package,PanelLeftClose,QrCode,ScanLine,Search,SlidersHorizontal,UserCog,Users,Wallet,Warehouse,X} from 'lucide-react';
 import {AnimatedCounter,ImageFrame,ScrollReveal} from './cinematic';
 import {AnimatedCard,AnimatedCardGrid} from './animated-card';
 import {RollingNumber} from './motion-primitives';
@@ -13,11 +13,11 @@ import {ThemeToggle,useThemeMode} from './theme-toggle';
 import {ADMIN_SIDEBAR_SUBLABELS} from '@frontend/lib/dashboard-help';
 import {HelpModeToggle,InfoTip,PageGuideCard,SectionHeader} from './dashboard-clarity';
 type Overview=AdminOverviewData;
-const icons={overview:LayoutGrid,inbox:Inbox,receiving:QrCode,verifications:FileCheck2,'control-center':SlidersHorizontal,analytics:BarChart3,'saas-analytics':BarChart3,plans:Layers,customers:Users,users:UserCog,products:Package,bookings:CalendarDays,payments:Wallet,warehouses:Warehouse,system:Activity};
+const icons={overview:LayoutGrid,inbox:Inbox,receiving:QrCode,attendance:ScanLine,verifications:FileCheck2,'control-center':SlidersHorizontal,analytics:BarChart3,'saas-analytics':BarChart3,plans:Layers,customers:Users,users:UserCog,employees:BadgeCheck,products:Package,bookings:CalendarDays,payments:Wallet,warehouses:Warehouse,system:Activity};
 const primaryGroups=[
-  ['Daily Work',['overview','inbox','receiving','verifications']],
+  ['Daily Work',['overview','inbox','receiving','attendance','verifications']],
   ['Operations',['warehouses','calendar','customers','control-center']],
-  ['Team & Revenue',['users','saas-analytics','system']],
+  ['Team & Revenue',['users','employees','saas-analytics','system']],
 ] as const;
 const secondaryGroups=[
   ['Bookings & Billing',['bookings','orders','payments','refunds','plans']],
@@ -33,6 +33,8 @@ const plainNavLabel:Record<string,string>={
   calendar:'Schedule & Docks',
   customers:'Customers & Leads',
   users:'Users & Staff',
+  employees:'Employees & IDs',
+  attendance:'QR Attendance',
   'saas-analytics':'Revenue & Plans',
   system:'System Health',
 };
