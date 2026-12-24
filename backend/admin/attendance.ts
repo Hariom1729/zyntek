@@ -10,21 +10,116 @@ import {
   getIstWorkDate,
   istDateAndHmToDate,
   overrideAttendanceSchema,
+  previewAttendanceSchema,
   scanAttendanceSchema,
   type AttendanceDashboardData,
+  type AttendancePreviewDto,
+  type AttendanceProposedAction,
   type AttendanceRecordDto,
+  type AttendanceRequestedAction,
+  type AttendanceRosterOption,
   type AttendanceScanMethod,
   type AttendanceStatus,
   type AttendanceSummaryDto,
+  type AttendanceTodayStatus,
 } from '@shared/employee-attendance-shared';
 
 if (typeof window !== 'undefined') {
   throw new Error('backend/admin/attendance.ts is strictly server-only and must never be imported in client code.');
 }
 
-const CAMERA_COOLDOWN_MS = 4000;
-
 type AdminActor = { id: string; email: string; role: string };
+
+async function resolveAttendanceEmployee(input: {
+  qrToken?: string;
+  employeeId?: string;
+  employeeCode?: string;
+  method?: AttendanceScanMethod;
+}): Promise<{ employee: Employee; scanMethod: AttendanceScanMethod }> {
+  if (input.qrToken) {
+    const verification = await verifyEmployeeBadgeToken(input.qrToken);
+    if (!verification.ok) {
+      throw new Problem(verification.reason, verification.statusCode);
+    }
+    return {
+      employee: verification.employee,
+      scanMethod: input.method ?? 'CAMERA_QR',
+    };
+  }
+
+  let found: Employee | null = null;
+  if (input.employeeId) {
+    found = await db.employee.findUnique({ where: { id: input.employeeId } });
+    if (!found) throw new Problem('Selected employee record not found.', 404);
+  } else if (input.employeeCode) {
+    const code = input.employeeCode.trim().toUpperCase();
+    found = await db.employee.findUnique({ where: { employeeCode: code } });
+    if (!found) throw new Problem(`Employee ID ${code} not found.`, 404);
+  } else {
+    throw new Problem('Select an employee, enter an Employee Code, or scan a QR ID badge.', 400);
+  }
+
+  if (found.status !== 'ACTIVE') {
+    throw new Problem(`${found.fullName} (${found.employeeCode}) is marked INACTIVE and cannot mark attendance.`, 403);
+  }
+  return {
+    employee: found,
+    scanMethod: input.method ?? 'MANUAL',
+  };
+}
+
+function evaluateAttendanceTransition(params: {
+  employee: Employee;
+  existing: AttendanceRecord | null;
+  scanTime: Date;
+  workDate: string;
+  requestedAction: AttendanceRequestedAction;
+}): {
+  proposedAction: AttendanceProposedAction;
+  proposedStatus: 'PRESENT' | 'LATE' | 'CHECKED_OUT';
+  canConfirm: boolean;
+  warningMessage: string | null;
+} {
+  const { employee, existing, scanTime, workDate, requestedAction } = params;
+
+  if (!existing) {
+    if (requestedAction === 'CHECK_OUT') {
+      throw new Problem(
+        `${employee.fullName} (${employee.employeeCode}) has not checked in yet today (${workDate}). Record Check-In first.`,
+        400,
+      );
+    }
+    const checkInStatus = classifyIstCheckInStatus(scanTime, employee.shiftStart);
+    return {
+      proposedAction: 'CHECK_IN',
+      proposedStatus: checkInStatus,
+      canConfirm: true,
+      warningMessage: null,
+    };
+  }
+
+  if (!existing.checkOutAt) {
+    if (requestedAction === 'CHECK_IN') {
+      throw new Problem(
+        `${employee.fullName} (${employee.employeeCode}) is already checked in on ${workDate} (${existing.status}). Select Check-Out to end their shift.`,
+        400,
+      );
+    }
+    return {
+      proposedAction: 'CHECK_OUT',
+      proposedStatus: 'CHECKED_OUT',
+      canConfirm: true,
+      warningMessage: null,
+    };
+  }
+
+  return {
+    proposedAction: 'ALREADY_COMPLETED',
+    proposedStatus: 'CHECKED_OUT',
+    canConfirm: false,
+    warningMessage: `${employee.fullName} (${employee.employeeCode}) has already checked out on ${workDate}. Use Override in the attendance log if an edit is needed.`,
+  };
+}
 
 function serializeAttendance(row: AttendanceRecord & { employee: Employee }): AttendanceRecordDto {
   return {
@@ -48,38 +143,73 @@ function serializeAttendance(row: AttendanceRecord & { employee: Employee }): At
 }
 
 export type ScanAttendanceOutcome = {
-  action: 'CHECK_IN' | 'CHECK_OUT' | 'ALREADY_CHECKED_IN' | 'ALREADY_CHECKED_OUT';
+  action: 'CHECK_IN' | 'CHECK_OUT';
   duplicateIgnored: boolean;
   message: string;
   record: AttendanceRecordDto;
 };
 
-export async function markEmployeeAttendance(actor: AdminActor, rawInput: unknown): Promise<ScanAttendanceOutcome> {
-  const input = scanAttendanceSchema.parse(rawInput);
+/** Read-only verification & preview before saving any attendance row to PostgreSQL. */
+export async function previewEmployeeAttendance(rawInput: unknown): Promise<AttendancePreviewDto> {
+  const input = previewAttendanceSchema.parse(rawInput);
+  const { employee, scanMethod } = await resolveAttendanceEmployee(input);
+  const scanTime = input.scanAtIso ? new Date(input.scanAtIso) : new Date();
+  const workDate = getIstWorkDate(scanTime);
 
-  let employee: Employee;
-  let scanMethod: AttendanceScanMethod;
+  const existing = await db.attendanceRecord.findUnique({
+    where: { employeeId_workDate: { employeeId: employee.id, workDate } },
+  });
 
-  if (input.qrToken) {
-    const verification = await verifyEmployeeBadgeToken(input.qrToken);
-    if (!verification.ok) {
-      throw new Problem(verification.reason, verification.statusCode);
-    }
-    employee = verification.employee;
-    scanMethod = input.method ?? 'CAMERA_QR';
-  } else {
-    const code = input.employeeCode!.trim().toUpperCase();
-    const found = await db.employee.findUnique({ where: { employeeCode: code } });
-    if (!found) {
-      throw new Problem(`Employee ID ${code} not found.`, 404);
-    }
-    if (found.status !== 'ACTIVE') {
-      throw new Problem(`${found.fullName} (${found.employeeCode}) is marked INACTIVE.`, 403);
-    }
-    employee = found;
-    scanMethod = input.method ?? 'MANUAL';
+  const transition = evaluateAttendanceTransition({
+    employee,
+    existing,
+    scanTime,
+    workDate,
+    requestedAction: input.requestedAction,
+  });
+
+  if (transition.proposedAction === 'ALREADY_COMPLETED' && input.requestedAction !== 'AUTO') {
+    throw new Problem(transition.warningMessage!, 400);
   }
 
+  return {
+    employee: {
+      id: employee.id,
+      employeeCode: employee.employeeCode,
+      fullName: employee.fullName,
+      roleTitle: employee.roleTitle,
+      department: employee.department,
+      warehouseId: employee.warehouseId ?? null,
+      photoUrl: employee.photoUrl ?? null,
+      shiftStart: employee.shiftStart,
+      shiftEnd: employee.shiftEnd,
+    },
+    method: scanMethod,
+    requestedAction: input.requestedAction,
+    workDate,
+    istTimestamp: scanTime.toISOString(),
+    istTimeDisplay: formatIstTimeDisplay(scanTime.toISOString()),
+    todayStatus: (existing?.status ?? 'NOT_CHECKED_IN') as AttendanceTodayStatus,
+    todayCheckInAt: existing?.checkInAt ? existing.checkInAt.toISOString() : null,
+    todayCheckOutAt: existing?.checkOutAt ? existing.checkOutAt.toISOString() : null,
+    proposedAction: transition.proposedAction,
+    proposedStatus: transition.proposedStatus,
+    canConfirm: transition.canConfirm,
+    warningMessage: transition.warningMessage,
+  };
+}
+
+export async function markEmployeeAttendance(
+  actor: AdminActor,
+  rawInput: unknown,
+  opts?: { requireConfirmed?: boolean },
+): Promise<ScanAttendanceOutcome> {
+  const input = scanAttendanceSchema.parse(rawInput);
+  if (opts?.requireConfirmed && input.confirmed !== true) {
+    throw new Problem('Explicit admin confirmation (confirmed: true) is required to record attendance.', 400);
+  }
+
+  const { employee, scanMethod } = await resolveAttendanceEmployee(input);
   const scanTime = input.scanAtIso ? new Date(input.scanAtIso) : new Date();
   const workDate = getIstWorkDate(scanTime);
 
@@ -89,8 +219,16 @@ export async function markEmployeeAttendance(actor: AdminActor, rawInput: unknow
       include: { employee: true },
     });
 
-    if (!existing) {
-      const nextStatus = classifyIstCheckInStatus(scanTime, employee.shiftStart);
+    const transition = evaluateAttendanceTransition({
+      employee,
+      existing,
+      scanTime,
+      workDate,
+      requestedAction: input.requestedAction,
+    });
+
+    if (transition.proposedAction === 'CHECK_IN') {
+      const nextStatus = transition.proposedStatus === 'LATE' ? 'LATE' : 'PRESENT';
       const created = await tx.attendanceRecord.create({
         data: {
           employeeId: employee.id,
@@ -127,20 +265,7 @@ export async function markEmployeeAttendance(actor: AdminActor, rawInput: unknow
       };
     }
 
-    if (!existing.checkOutAt) {
-      if (
-        scanMethod === 'CAMERA_QR' &&
-        !input.scanAtIso &&
-        Math.abs(scanTime.getTime() - existing.checkInAt.getTime()) < CAMERA_COOLDOWN_MS
-      ) {
-        return {
-          action: 'ALREADY_CHECKED_IN',
-          duplicateIgnored: true,
-          message: `Duplicate scan ignored for ${employee.fullName} (4s cooldown).`,
-          record: serializeAttendance(existing),
-        };
-      }
-
+    if (transition.proposedAction === 'CHECK_OUT' && existing) {
       const updated = await tx.attendanceRecord.update({
         where: { id: existing.id },
         data: {
@@ -178,12 +303,11 @@ export async function markEmployeeAttendance(actor: AdminActor, rawInput: unknow
       };
     }
 
-    return {
-      action: 'ALREADY_CHECKED_OUT',
-      duplicateIgnored: true,
-      message: `${employee.fullName} (${employee.employeeCode}) already checked out on ${workDate}.`,
-      record: serializeAttendance(existing),
-    };
+    throw new Problem(
+      transition.warningMessage ||
+        `${employee.fullName} (${employee.employeeCode}) has already checked out on ${workDate}.`,
+      400,
+    );
   });
 }
 
@@ -261,7 +385,8 @@ export async function listAttendanceDashboard(filters?: {
       : getIstWorkDate();
   const monthFilter = filters?.month && /^\d{4}-\d{2}$/.test(filters.month) ? filters.month : undefined;
 
-  const [rawRecords, activeEmployeeCount, dayRecords, warehouses] = await Promise.all([
+  const todayIst = getIstWorkDate();
+  const [rawRecords, activeRosterEmployees, dayRecords, todayStatusRows, warehouses] = await Promise.all([
     db.attendanceRecord.findMany({
       where: {
         ...(monthFilter ? { workDate: { startsWith: monthFilter } } : { workDate }),
@@ -273,13 +398,14 @@ export async function listAttendanceDashboard(filters?: {
       include: { employee: true },
       orderBy: [{ workDate: 'desc' }, { checkInAt: 'desc' }],
     }),
-    db.employee.count({
+    db.employee.findMany({
       where: {
         status: 'ACTIVE',
         ...(filters?.warehouseId && filters.warehouseId !== 'ALL'
           ? { warehouseId: filters.warehouseId }
           : {}),
       },
+      orderBy: [{ employeeCode: 'asc' }],
     }),
     db.attendanceRecord.findMany({
       where: {
@@ -290,8 +416,32 @@ export async function listAttendanceDashboard(filters?: {
       },
       select: { status: true, employeeId: true },
     }),
+    db.attendanceRecord.findMany({
+      where: { workDate: todayIst },
+      select: { employeeId: true, status: true, checkInAt: true, checkOutAt: true },
+    }),
     listActiveWarehouseOptions(),
   ]);
+
+  const activeEmployeeCount = activeRosterEmployees.length;
+  const todayStatusByEmployee = new Map(todayStatusRows.map((r) => [r.employeeId, r]));
+  const roster: AttendanceRosterOption[] = activeRosterEmployees.map((emp) => {
+    const todayRec = todayStatusByEmployee.get(emp.id);
+    return {
+      id: emp.id,
+      employeeCode: emp.employeeCode,
+      fullName: emp.fullName,
+      roleTitle: emp.roleTitle,
+      department: emp.department,
+      warehouseId: emp.warehouseId ?? null,
+      shiftStart: emp.shiftStart,
+      shiftEnd: emp.shiftEnd,
+      photoUrl: emp.photoUrl ?? null,
+      todayStatus: (todayRec?.status ?? 'NOT_CHECKED_IN') as AttendanceTodayStatus,
+      checkInAt: todayRec?.checkInAt ? todayRec.checkInAt.toISOString() : null,
+      checkOutAt: todayRec?.checkOutAt ? todayRec.checkOutAt.toISOString() : null,
+    };
+  });
 
   let records = rawRecords.map(serializeAttendance);
   if (filters?.search?.trim()) {
@@ -319,7 +469,7 @@ export async function listAttendanceDashboard(filters?: {
     absentCount: Math.max(0, activeEmployeeCount - dayRecords.length),
   };
 
-  return { workDate, summary, records, warehouses };
+  return { workDate, summary, records, warehouses, roster };
 }
 
 export async function exportAttendanceCsv(filters?: {

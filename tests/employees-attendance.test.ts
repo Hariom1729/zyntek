@@ -163,6 +163,9 @@ test('1. Employee CRUD, PII encryption at rest, PDF badge generation, and HMAC b
   assert.equal(regenEmp.badgeVersion, 2);
   assert.notEqual(regenEmp.badgeToken, emp.badgeToken);
 
+  const oldTokenPreview = await api('admin/attendance/preview', { qrToken: emp.badgeToken, method: 'CAMERA_QR' }, admin.cookie);
+  assert.equal(oldTokenPreview.status, 403, 'Old v1 QR badge must be rejected on /preview after badge regeneration');
+
   const oldTokenScan = await api('admin/attendance/scan', { qrToken: emp.badgeToken }, admin.cookie);
   assert.equal(oldTokenScan.status, 403, 'Old v1 QR badge must be rejected after badge regeneration');
 
@@ -232,12 +235,65 @@ test('2. Camera QR Check-In -> cooldown -> Check-Out lifecycle, Late detection, 
 
   const testWorkDate = '2026-12-22';
 
-  // First CAMERA_QR scan at 09:05 IST -> CHECK_IN (PRESENT)
-  const checkIn1 = await api(
-    'admin/attendance/scan',
+  // Step 1: Read-only CAMERA_QR Preview at 09:05 IST -> returns CHECK_IN (PRESENT) with ZERO DB writes
+  const previewIn1 = await api(
+    'admin/attendance/preview',
     {
       qrToken: emp1.badgeToken,
       method: 'CAMERA_QR',
+      scanAtIso: '2026-12-22T09:05:00+05:30',
+    },
+    whMgr.cookie,
+  );
+  assert.equal(previewIn1.status, 200, await previewIn1.clone().text());
+  const previewInJson = (await previewIn1.json()) as {
+    employee: { id: string; employeeCode: string };
+    method: string;
+    proposedAction: string;
+    proposedStatus: string;
+    todayStatus: string;
+    canConfirm: boolean;
+  };
+  assert.equal(previewInJson.employee.id, emp1.id);
+  assert.equal(previewInJson.method, 'CAMERA_QR');
+  assert.equal(previewInJson.todayStatus, 'NOT_CHECKED_IN');
+  assert.equal(previewInJson.proposedAction, 'CHECK_IN');
+  assert.equal(previewInJson.proposedStatus, 'PRESENT');
+  assert.equal(previewInJson.canConfirm, true);
+  assert.equal(
+    await db.attendanceRecord.count({ where: { employeeId: emp1.id } }),
+    0,
+    'Preview must not write any attendance record to PostgreSQL',
+  );
+
+  // /commit rejects unconfirmed payloads
+  const unconfirmedCommit = await api(
+    'admin/attendance/commit',
+    { qrToken: emp1.badgeToken, method: 'CAMERA_QR', confirmed: false },
+    whMgr.cookie,
+  );
+  assert.equal(unconfirmedCommit.status, 400);
+
+  // Cannot Check-Out before Check-In
+  const earlyCheckOutPreview = await api(
+    'admin/attendance/preview',
+    {
+      employeeCode: emp1.employeeCode,
+      method: 'MANUAL',
+      requestedAction: 'CHECK_OUT',
+      scanAtIso: '2026-12-22T09:05:00+05:30',
+    },
+    whMgr.cookie,
+  );
+  assert.equal(earlyCheckOutPreview.status, 400);
+
+  // Step 2: Explicit Admin Confirmation Commit -> CHECK_IN (PRESENT)
+  const checkIn1 = await api(
+    'admin/attendance/commit',
+    {
+      qrToken: emp1.badgeToken,
+      method: 'CAMERA_QR',
+      confirmed: true,
       scanAtIso: '2026-12-22T09:05:00+05:30',
     },
     whMgr.cookie,
@@ -249,24 +305,43 @@ test('2. Camera QR Check-In -> cooldown -> Check-Out lifecycle, Late detection, 
   assert.equal(inJson.record.status, 'PRESENT');
   assert.equal(inJson.record.workDate, testWorkDate);
 
-  // Cooldown guard: scanning without scanAtIso right after today's real Check-In ignores duplicate within 4s
-  const realCheckIn = await api('admin/attendance/scan', { qrToken: emp2.badgeToken, method: 'CAMERA_QR' }, whMgr.cookie);
-  assert.equal(realCheckIn.status, 200);
-  const rapidRescan = await api('admin/attendance/scan', { qrToken: emp2.badgeToken, method: 'CAMERA_QR' }, whMgr.cookie);
-  assert.equal(rapidRescan.status, 200);
-  const rapidJson = (await rapidRescan.json()) as { action: string; duplicateIgnored: boolean };
-  assert.equal(rapidJson.action, 'ALREADY_CHECKED_IN');
-  assert.equal(rapidJson.duplicateIgnored, true);
+  // Explicit CHECK_IN when already checked in is rejected clearly with 400
+  const dupCheckIn = await api(
+    'admin/attendance/preview',
+    {
+      employeeId: emp1.id,
+      method: 'MANUAL',
+      requestedAction: 'CHECK_IN',
+      scanAtIso: '2026-12-22T10:00:00+05:30',
+    },
+    whMgr.cookie,
+  );
+  assert.equal(dupCheckIn.status, 400);
 
-  // Clean up emp2 real-date scan row and test deterministic IST Late check-in & Check-out
-  await db.attendanceRecord.deleteMany({ where: { employeeId: emp2.id } });
-
-  // Second scan of Vikram on same IST day at 18:05 IST -> CHECK_OUT
-  const checkOut1 = await api(
-    'admin/attendance/scan',
+  // Preview Check-Out on same IST day at 18:05 IST -> CHECK_OUT, still 0 mutations before confirm
+  const previewOut1 = await api(
+    'admin/attendance/preview',
     {
       qrToken: emp1.badgeToken,
       method: 'CAMERA_QR',
+      scanAtIso: '2026-12-22T18:05:00+05:30',
+    },
+    whMgr.cookie,
+  );
+  assert.equal(previewOut1.status, 200);
+  const previewOutJson = (await previewOut1.json()) as { proposedAction: string; todayStatus: string; canConfirm: boolean };
+  assert.equal(previewOutJson.todayStatus, 'PRESENT');
+  assert.equal(previewOutJson.proposedAction, 'CHECK_OUT');
+  assert.equal(previewOutJson.canConfirm, true);
+  assert.equal((await db.attendanceRecord.findUnique({ where: { id: inJson.record.id } }))?.checkOutAt, null);
+
+  // Commit Check-Out -> CHECKED_OUT
+  const checkOut1 = await api(
+    'admin/attendance/commit',
+    {
+      qrToken: emp1.badgeToken,
+      method: 'CAMERA_QR',
+      confirmed: true,
       scanAtIso: '2026-12-22T18:05:00+05:30',
     },
     whMgr.cookie,
@@ -278,9 +353,9 @@ test('2. Camera QR Check-In -> cooldown -> Check-Out lifecycle, Late detection, 
   assert.equal(outJson.record.status, 'CHECKED_OUT');
   assert.ok(outJson.record.checkOutAt);
 
-  // Third scan same day returns ALREADY_CHECKED_OUT
-  const thirdScan = await api(
-    'admin/attendance/scan',
+  // Previewing AUTO on completed day warns canConfirm=false; committing returns 400
+  const thirdPreview = await api(
+    'admin/attendance/preview',
     {
       qrToken: emp1.badgeToken,
       method: 'CAMERA_QR',
@@ -288,15 +363,70 @@ test('2. Camera QR Check-In -> cooldown -> Check-Out lifecycle, Late detection, 
     },
     whMgr.cookie,
   );
-  assert.equal(thirdScan.status, 200);
-  assert.equal(((await thirdScan.json()) as { action: string }).action, 'ALREADY_CHECKED_OUT');
+  assert.equal(thirdPreview.status, 200);
+  const thirdPreviewJson = (await thirdPreview.json()) as { proposedAction: string; canConfirm: boolean };
+  assert.equal(thirdPreviewJson.proposedAction, 'ALREADY_COMPLETED');
+  assert.equal(thirdPreviewJson.canConfirm, false);
 
-  // Manual employeeCode check-in at 09:28 IST (>15 min grace) -> LATE
-  const lateScan = await api(
-    'admin/attendance/scan',
+  const duplicateCommit = await api(
+    'admin/attendance/commit',
     {
-      employeeCode: emp2.employeeCode,
+      qrToken: emp1.badgeToken,
+      method: 'CAMERA_QR',
+      confirmed: true,
+      scanAtIso: '2026-12-22T18:30:00+05:30',
+    },
+    whMgr.cookie,
+  );
+  assert.equal(duplicateCommit.status, 400);
+
+  // Manual entry validations: unknown employeeCode -> 404; inactive employee -> 403
+  const missingManual = await api(
+    'admin/attendance/preview',
+    { employeeCode: 'ZYN-EMP-999999', method: 'MANUAL' },
+    whMgr.cookie,
+  );
+  assert.equal(missingManual.status, 404);
+
+  await api(`admin/employees/${emp2.id}/status`, { status: 'INACTIVE' }, admin.cookie);
+  const inactiveManual = await api(
+    'admin/attendance/preview',
+    { employeeId: emp2.id, method: 'MANUAL' },
+    whMgr.cookie,
+  );
+  assert.equal(inactiveManual.status, 403);
+  await api(`admin/employees/${emp2.id}/status`, { status: 'ACTIVE' }, admin.cookie);
+
+  // Manual preview with lowercase + padded employeeCode (0 DB writes) -> LATE (>15 min grace at 09:28 IST)
+  const manualPreview = await api(
+    'admin/attendance/preview',
+    {
+      employeeCode: `  ${emp2.employeeCode.toLowerCase()}  `,
       method: 'MANUAL',
+      scanAtIso: '2026-12-22T09:28:00+05:30',
+    },
+    whMgr.cookie,
+  );
+  assert.equal(manualPreview.status, 200, await manualPreview.clone().text());
+  const manualPreviewJson = (await manualPreview.json()) as {
+    employee: { id: string };
+    proposedAction: string;
+    proposedStatus: string;
+    method: string;
+  };
+  assert.equal(manualPreviewJson.employee.id, emp2.id);
+  assert.equal(manualPreviewJson.proposedAction, 'CHECK_IN');
+  assert.equal(manualPreviewJson.proposedStatus, 'LATE');
+  assert.equal(manualPreviewJson.method, 'MANUAL');
+  assert.equal(await db.attendanceRecord.count({ where: { employeeId: emp2.id } }), 0);
+
+  // Manual commit using employeeId -> CHECK_IN (LATE)
+  const lateScan = await api(
+    'admin/attendance/commit',
+    {
+      employeeId: emp2.id,
+      method: 'MANUAL',
+      confirmed: true,
       notes: '=cmd|\'/C calc\'!A0',
       scanAtIso: '2026-12-22T09:28:00+05:30',
     },
@@ -322,15 +452,32 @@ test('2. Camera QR Check-In -> cooldown -> Check-Out lifecycle, Late detection, 
   });
   assert.ok(auditRow, 'AuditLog ATTENDANCE_OVERRIDE must exist');
 
-  // Verify Attendance KPIs and CSV Formula Neutralization
+  // Verify Attendance KPIs, roster payload, and CSV Formula Neutralization
   const listRes = await api(`admin/attendance?date=${testWorkDate}&warehouseId=ranchi-layout-preview`, undefined, admin.cookie);
   assert.equal(listRes.status, 200);
   const listJson = (await listRes.json()) as {
     summary: { checkedOutCount: number; activeEmployees: number };
     records: Array<{ id: string }>;
+    roster: Array<{ id: string; employeeCode: string; todayStatus: string }>;
   };
   assert.ok(listJson.summary.checkedOutCount >= 1);
   assert.ok(listJson.records.some((r) => r.id === lateJson.record.id));
+  assert.ok(Array.isArray(listJson.roster) && listJson.roster.some((r) => r.id === emp2.id));
+
+  // Manual explicit Check-Out via lowercase/spaced employeeCode on emp2 -> CHECKED_OUT
+  const manualOutCommit = await api(
+    'admin/attendance/commit',
+    {
+      employeeCode: ` ${emp2.employeeCode.toLowerCase()} `,
+      method: 'MANUAL',
+      requestedAction: 'CHECK_OUT',
+      confirmed: true,
+      scanAtIso: '2026-12-22T18:10:00+05:30',
+    },
+    whMgr.cookie,
+  );
+  assert.equal(manualOutCommit.status, 200);
+  assert.equal(((await manualOutCommit.json()) as { action: string }).action, 'CHECK_OUT');
 
   const csvRes = await api(`admin/attendance?date=${testWorkDate}&format=csv`, undefined, admin.cookie);
   assert.equal(csvRes.status, 200);
@@ -349,11 +496,15 @@ test('3. RBAC isolation (401/403), SSR admin routes (200), and camera=(self) Per
   // Unauthenticated -> 401
   assert.equal((await api('admin/employees')).status, 401);
   assert.equal((await api('admin/attendance')).status, 401);
+  assert.equal((await api('admin/attendance/preview', { employeeCode: 'ZYN-EMP-001' })).status, 401);
+  assert.equal((await api('admin/attendance/commit', { employeeCode: 'ZYN-EMP-001', confirmed: true })).status, 401);
 
   // Customer, Seller & Sales-Manager -> 403
   for (const actor of [customer, seller, salesMgr]) {
     assert.equal((await api('admin/employees', undefined, actor.cookie)).status, 403);
     assert.equal((await api('admin/attendance', undefined, actor.cookie)).status, 403);
+    assert.equal((await api('admin/attendance/preview', { employeeCode: 'ZYN-EMP-001' }, actor.cookie)).status, 403);
+    assert.equal((await api('admin/attendance/commit', { employeeCode: 'ZYN-EMP-001', confirmed: true }, actor.cookie)).status, 403);
     assert.equal((await api('admin/attendance/scan', { employeeCode: 'ZYN-EMP-001' }, actor.cookie)).status, 403);
   }
 

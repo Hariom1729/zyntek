@@ -20,6 +20,12 @@ export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number];
 export const ATTENDANCE_SCAN_METHODS = ['CAMERA_QR', 'MANUAL'] as const;
 export type AttendanceScanMethod = (typeof ATTENDANCE_SCAN_METHODS)[number];
 
+export const ATTENDANCE_REQUESTED_ACTIONS = ['AUTO', 'CHECK_IN', 'CHECK_OUT'] as const;
+export type AttendanceRequestedAction = (typeof ATTENDANCE_REQUESTED_ACTIONS)[number];
+
+export type AttendanceProposedAction = 'CHECK_IN' | 'CHECK_OUT' | 'ALREADY_COMPLETED';
+export type AttendanceTodayStatus = 'NOT_CHECKED_IN' | AttendanceStatus;
+
 export const EMPLOYEE_CODE_REGEX = /^ZYN-EMP-\d{3,6}$/i;
 export const SHIFT_TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const EMPLOYEE_PHONE_REGEX = /^\+?[0-9\-\s()]{7,18}$/;
@@ -71,16 +77,43 @@ export const updateEmployeeSchema = createEmployeeSchema.partial().refine(
   'Provide at least one field to update.',
 );
 
-export const scanAttendanceSchema = z
+const optionalTrimmedCode = z.preprocess(
+  (v) => (typeof v === 'string' && v.trim() ? v.trim().toUpperCase() : undefined),
+  z.string().regex(EMPLOYEE_CODE_REGEX, 'Enter an employee ID like ZYN-EMP-001.').optional(),
+);
+
+const optionalUuid = z.preprocess(
+  (v) => (typeof v === 'string' && v.trim() ? v.trim() : undefined),
+  z.uuid('Invalid employee ID.').optional(),
+);
+
+export const previewAttendanceSchema = z
   .object({
     qrToken: z.string().trim().min(10).max(512).optional(),
-    employeeCode: z.string().trim().regex(EMPLOYEE_CODE_REGEX, 'Enter an employee ID like ZYN-EMP-001.').optional(),
+    employeeId: optionalUuid,
+    employeeCode: optionalTrimmedCode,
     method: z.enum(ATTENDANCE_SCAN_METHODS).optional(),
+    requestedAction: z.enum(ATTENDANCE_REQUESTED_ACTIONS).default('AUTO'),
     notes: z.string().trim().max(300).optional(),
     scanAtIso: z.iso.datetime({ offset: true }).optional(),
   })
-  .refine((v) => Boolean(v.qrToken || v.employeeCode), {
-    message: 'Provide a scanned QR ID token or an Employee Code.',
+  .refine((v) => Boolean(v.qrToken || v.employeeId || v.employeeCode), {
+    message: 'Select an employee, enter an Employee Code (ZYN-EMP-001), or scan a QR ID badge.',
+  });
+
+export const scanAttendanceSchema = z
+  .object({
+    qrToken: z.string().trim().min(10).max(512).optional(),
+    employeeId: optionalUuid,
+    employeeCode: optionalTrimmedCode,
+    method: z.enum(ATTENDANCE_SCAN_METHODS).optional(),
+    requestedAction: z.enum(ATTENDANCE_REQUESTED_ACTIONS).default('AUTO'),
+    confirmed: z.boolean().optional(),
+    notes: z.string().trim().max(300).optional(),
+    scanAtIso: z.iso.datetime({ offset: true }).optional(),
+  })
+  .refine((v) => Boolean(v.qrToken || v.employeeId || v.employeeCode), {
+    message: 'Select an employee, enter an Employee Code (ZYN-EMP-001), or scan a QR ID badge.',
   });
 
 export const overrideAttendanceSchema = z.object({
@@ -143,11 +176,53 @@ export type AttendanceSummaryDto = {
   absentCount: number;
 };
 
+export type AttendanceRosterOption = {
+  id: string;
+  employeeCode: string;
+  fullName: string;
+  roleTitle: string;
+  department: string;
+  warehouseId: string | null;
+  shiftStart: string;
+  shiftEnd: string;
+  photoUrl: string | null;
+  todayStatus: AttendanceTodayStatus;
+  checkInAt: string | null;
+  checkOutAt: string | null;
+};
+
+export type AttendancePreviewDto = {
+  employee: {
+    id: string;
+    employeeCode: string;
+    fullName: string;
+    roleTitle: string;
+    department: string;
+    warehouseId: string | null;
+    photoUrl: string | null;
+    shiftStart: string;
+    shiftEnd: string;
+  };
+  method: AttendanceScanMethod;
+  requestedAction: AttendanceRequestedAction;
+  workDate: string;
+  istTimestamp: string;
+  istTimeDisplay: string;
+  todayStatus: AttendanceTodayStatus;
+  todayCheckInAt: string | null;
+  todayCheckOutAt: string | null;
+  proposedAction: AttendanceProposedAction;
+  proposedStatus: 'PRESENT' | 'LATE' | 'CHECKED_OUT';
+  canConfirm: boolean;
+  warningMessage: string | null;
+};
+
 export type AttendanceDashboardData = {
   workDate: string;
   summary: AttendanceSummaryDto;
   records: AttendanceRecordDto[];
   warehouses: Array<{ key: string; title: string }>;
+  roster: AttendanceRosterOption[];
 };
 
 export type EmployeesDashboardData = {

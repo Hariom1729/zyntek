@@ -90,7 +90,7 @@ import {
 import {addMilestone,analytics,patchEntry,setRole,updateBooking,writeEntry} from '@backend/admin/admin';
 import {createEmployee,getEmployeeById,listEmployeesDashboard,regenerateEmployeeBadge,toggleEmployeeStatus,updateEmployee} from '@backend/admin/employees';
 import {generateEmployeeBadgePdf} from '@backend/admin/employee-badge-pdf';
-import {exportAttendanceCsv,listAttendanceDashboard,markEmployeeAttendance,overrideAttendanceRecord} from '@backend/admin/attendance';
+import {exportAttendanceCsv,listAttendanceDashboard,markEmployeeAttendance,overrideAttendanceRecord,previewEmployeeAttendance} from '@backend/admin/attendance';
 import {EMPLOYEE_STATUSES} from '@shared/employee-attendance-shared';
 import {bulkMutateCrm,deleteCrmCustomer,getCustomerDetail,getPopupSettings,hasCompletedProfile,hasSubmittedEnquiry,listCustomersAndLeads,mutateCrmCustomer,recordCrmActivity,savePopupSettings,submitFreeAuditLead,submitGraderLead,submitPopupLead,submitSiteVisitRequest} from '@backend/admin/crm';
 const response=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{'Cache-Control':'private, no-store'}});
@@ -1329,7 +1329,17 @@ async function handleInner(req:Request,path:string[],requestId:string):Promise<R
       }
       if(item==='attendance') {
         const actor=await requireAdminSession('attendance');
-        if(key==='scan')return response(await markEmployeeAttendance(actor,input));
+        if(key==='preview')return response(await previewEmployeeAttendance(input));
+        if(key==='commit')return response(await markEmployeeAttendance(actor,input,{requireConfirmed:true}));
+        if(key==='scan') {
+          if(input&&typeof input==='object'&&(input as {mode?:string;confirmed?:boolean}).mode==='preview') {
+            return response(await previewEmployeeAttendance(input));
+          }
+          if(input&&typeof input==='object'&&(input as {confirmed?:boolean}).confirmed===false) {
+            return response(await previewEmployeeAttendance(input));
+          }
+          return response(await markEmployeeAttendance(actor,input));
+        }
         if(key&&path[3]==='override')return response(await overrideAttendanceRecord(actor,z.uuid().parse(key),input));
         throw new Problem('Attendance endpoint not found.',404);
       }

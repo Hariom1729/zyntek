@@ -174,9 +174,16 @@ test.describe('Admin Employees QR ID Badges & Attendance Scanner (/admin/employe
       });
     }, qrPayload);
 
-    // 5. Navigate to /admin/attendance and verify auto-start + large scanner + automatic direct QR check-in
-    const scanResponsePromise = page.waitForResponse(
-      (r) => r.url().includes('/api/admin/attendance/scan') && r.request().method() === 'POST',
+    // 5. Navigate to /admin/attendance and verify auto-start + large scanner + 2-step QR Preview -> Cancel -> Confirm
+    let commitCount = 0;
+    page.on('request', (req) => {
+      if (req.url().includes('/api/admin/attendance/commit') && req.method() === 'POST') {
+        commitCount++;
+      }
+    });
+
+    const firstPreviewPromise = page.waitForResponse(
+      (r) => r.url().includes('/api/admin/attendance/preview') && r.request().method() === 'POST',
       { timeout: 15_000 },
     );
     const attRes = await gotoReady(page, '/admin/attendance');
@@ -197,26 +204,75 @@ test.describe('Admin Employees QR ID Badges & Attendance Scanner (/admin/employe
     expect(compactStage).not.toBeNull();
     expect(compactStage!.height).toBeGreaterThanOrEqual(320);
 
-    // Expect automatic QR decode -> direct CHECK_IN without clicking any scan button
-    const autoScanResp = await scanResponsePromise;
-    expect(autoScanResp.status()).toBe(200);
+    // Expect automatic QR decode to call /preview (NOT /commit) and open the Admin Confirmation Modal
+    const firstPreviewResp = await firstPreviewPromise;
+    expect(firstPreviewResp.status()).toBe(200);
+    expect(commitCount).toBe(0);
+
+    const confirmDialog = page.getByRole('dialog', { name: /Confirm employee attendance/i });
+    await expect(confirmDialog).toBeVisible();
+    await expect(confirmDialog).toContainText(createdEmp.employeeCode);
+    await expect(confirmDialog).toContainText(employeeName);
+    await expect(confirmDialog).toContainText(/CHECK-IN/i);
+
+    // Cancel discards scan without saving anything to PostgreSQL
+    await confirmDialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(confirmDialog).toBeHidden();
+    expect(commitCount).toBe(0);
+    await expect(page.locator('tbody tr', { hasText: createdEmp.employeeCode })).toHaveCount(0);
+
+    // After 4s cooldown, the camera scans again -> now Confirm & Mark Attendance
+    const secondPreviewResp = await page.waitForResponse(
+      (r) => r.url().includes('/api/admin/attendance/preview') && r.request().method() === 'POST',
+      { timeout: 15_000 },
+    );
+    expect(secondPreviewResp.status()).toBe(200);
+    await expect(confirmDialog).toBeVisible();
+
+    const [qrCommitResp] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/admin/attendance/commit') && r.request().method() === 'POST'),
+      confirmDialog.getByRole('button', { name: /Confirm & Mark Attendance/i }).click(),
+    ]);
+    expect(qrCommitResp.status()).toBe(200);
+    await expect(confirmDialog).toBeHidden();
     await expect(page.locator('.att-scan-banner')).toContainText(/CHECK IN/i);
     await expect(page.locator('tbody tr', { hasText: createdEmp.employeeCode })).toBeVisible();
 
-    // 6. Verify Expand Scanner makes the camera frame even taller, then test manual Check-Out
+    // Pause camera cleanly before testing Expand Scanner and Manual Check-Out
+    await page.getByRole('button', { name: /Pause Camera/i }).click();
+
+    // 6. Verify Expand Scanner makes the camera frame even taller, then test searchable Manual Check-Out via Confirmation Modal
     await page.getByRole('button', { name: /Expand Scanner/i }).click();
     await expect(page.locator('.att-scanner-grid')).toHaveClass(/is-expanded/);
     const expandedStage = await page.locator('.att-video-stage').boundingBox();
-    expect(expandedStage!.height).toBeGreaterThanOrEqual(compactStage!.height);
+    expect(Math.round(expandedStage!.height)).toBeGreaterThanOrEqual(Math.round(compactStage!.height));
 
-    await page.getByPlaceholder('ZYN-EMP-001').fill(createdEmp.employeeCode);
+    // Verify empty manual submit renders clean inline validation alert without network 500 or opening modal
+    await page.getByRole('button', { name: /Review & Mark Attendance/i }).click();
+    await expect(page.locator('.att-inline-error')).toBeVisible();
+    await expect(confirmDialog).toBeHidden();
+
+    await page.getByPlaceholder(/Search name, ZYN-EMP code, or department/i).fill(createdEmp.employeeCode);
+    await page.getByLabel('Select employee').selectOption(createdEmp.id);
+    await expect(page.getByPlaceholder('ZYN-EMP-001')).toHaveValue(createdEmp.employeeCode);
+    await page.getByLabel('Manual action mode').selectOption('CHECK_OUT');
     await page.getByPlaceholder(/Door 2 verification/i).fill('Playwright scanner terminal check-out');
-    const [manualResp] = await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/api/admin/attendance/scan')),
-      page.getByRole('button', { name: /Mark Check-In \/ Check-Out/i }).click(),
+
+    const [manualPreviewResp] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/admin/attendance/preview') && r.request().method() === 'POST'),
+      page.getByRole('button', { name: /Review & Mark Attendance/i }).click(),
     ]);
-    expect(manualResp.status()).toBe(200);
+    expect(manualPreviewResp.status()).toBe(200);
+    await expect(confirmDialog).toBeVisible();
+    await expect(confirmDialog).toContainText(/CHECK-OUT/i);
+
+    const [manualCommitResp] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/admin/attendance/commit') && r.request().method() === 'POST'),
+      confirmDialog.getByRole('button', { name: /Confirm & Mark Attendance/i }).click(),
+    ]);
+    expect(manualCommitResp.status()).toBe(200);
     await expect(page.locator('.att-scan-banner')).toContainText(/CHECK OUT/i);
+    await expect(page.locator('tbody tr', { hasText: createdEmp.employeeCode })).toContainText('CHECKED_OUT');
 
     tracker.assertNoErrors('admin employees and attendance E2E');
   });

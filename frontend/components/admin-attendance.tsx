@@ -1,7 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
+  AlertTriangle,
   Camera,
   CameraOff,
   CheckCircle2,
@@ -13,18 +14,25 @@ import {
   Minimize2,
   RefreshCw,
   Search,
+  ShieldCheck,
   UserCheck,
   UserMinus,
   Users,
   X,
 } from 'lucide-react';
 import {
+  ATTENDANCE_REQUESTED_ACTIONS,
   ATTENDANCE_STATUSES,
   formatIstTimeDisplay,
   type AttendanceDashboardData,
+  type AttendancePreviewDto,
   type AttendanceRecordDto,
+  type AttendanceRequestedAction,
+  type AttendanceRosterOption,
   type AttendanceStatus,
+  type AttendanceTodayStatus,
 } from '@shared/employee-attendance-shared';
+import { isSafeNavigationHref } from '@shared/url-safety';
 import { post } from './interactive';
 import { pushToast } from './toast-provider';
 import { AnimatedCard, AnimatedCardGrid } from './animated-card';
@@ -32,10 +40,46 @@ import { AnimatedCard, AnimatedCardGrid } from './animated-card';
 const SCAN_COOLDOWN_MS = 4000;
 
 interface ScanOutcomeBanner {
-  action: 'CHECK_IN' | 'CHECK_OUT' | 'ALREADY_CHECKED_IN' | 'ALREADY_CHECKED_OUT' | 'ERROR';
+  action: 'CHECK_IN' | 'CHECK_OUT' | 'ERROR';
   message: string;
   at: string;
   record?: AttendanceRecordDto;
+}
+
+function formatRosterStatusLabel(status: AttendanceTodayStatus): string {
+  switch (status) {
+    case 'PRESENT':
+      return 'Checked In (Present)';
+    case 'LATE':
+      return 'Checked In (Late)';
+    case 'HALF_DAY':
+      return 'Half Day';
+    case 'CHECKED_OUT':
+      return 'Checked Out';
+    default:
+      return 'Not Checked In';
+  }
+}
+
+function formatRequestedActionLabel(action: AttendanceRequestedAction): string {
+  switch (action) {
+    case 'CHECK_IN':
+      return 'Check-In Only';
+    case 'CHECK_OUT':
+      return 'Check-Out Only';
+    default:
+      return 'Auto (Check-In / Check-Out)';
+  }
+}
+
+function employeeInitials(name: string): string {
+  const parts = name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!parts.length) return 'EM';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
 type BarcodeDetectorCtor = new (opts?: { formats?: string[] }) => {
@@ -69,6 +113,7 @@ function playScanFeedbackTone(success = true) {
 export function AdminAttendanceView({ initial }: { initial: AttendanceDashboardData }) {
   const [summary, setSummary] = useState(initial.summary);
   const [records, setRecords] = useState<AttendanceRecordDto[]>(initial.records);
+  const [roster, setRoster] = useState<AttendanceRosterOption[]>(initial.roster ?? []);
   const [warehouses] = useState(initial.warehouses);
 
   const [workDate, setWorkDate] = useState(initial.workDate);
@@ -84,6 +129,7 @@ export function AdminAttendanceView({ initial }: { initial: AttendanceDashboardD
   const streamRef = useRef<MediaStream | null>(null);
   const cooldownMapRef = useRef<Map<string, number>>(new Map());
   const scanBusyRef = useRef(false);
+  const previewPauseRef = useRef(false);
   const flashTimerRef = useRef<number | null>(null);
   const rowHighlightTimerRef = useRef<number | null>(null);
   const manualPauseRef = useRef(false);
@@ -98,16 +144,39 @@ export function AdminAttendanceView({ initial }: { initial: AttendanceDashboardD
   const [highlightedRecordId, setHighlightedRecordId] = useState<string | null>(null);
   const [lastBanner, setLastBanner] = useState<ScanOutcomeBanner | null>(null);
 
-  // Manual code entry
+  // Pending 2-step Admin Confirmation Modal
+  const [pendingPreview, setPendingPreview] = useState<AttendancePreviewDto | null>(null);
+  const [pendingQrToken, setPendingQrToken] = useState<string | null>(null);
+  const [confirmNotes, setConfirmNotes] = useState('');
+  const [confirmBusy, setConfirmBusy] = useState(false);
+  const [confirmError, setConfirmError] = useState('');
+
+  // Manual code / staff picker entry
+  const [manualRosterSearch, setManualRosterSearch] = useState('');
+  const [manualEmployeeId, setManualEmployeeId] = useState('');
   const [manualCode, setManualCode] = useState('');
+  const [manualAction, setManualAction] = useState<AttendanceRequestedAction>('AUTO');
   const [manualNotes, setManualNotes] = useState('');
   const [manualBusy, setManualBusy] = useState(false);
+  const [manualError, setManualError] = useState('');
 
   // Override modal
   const [overrideTarget, setOverrideTarget] = useState<AttendanceRecordDto | null>(null);
   const [overrideStatus, setOverrideStatus] = useState<AttendanceStatus>('PRESENT');
   const [overrideNotes, setOverrideNotes] = useState('');
   const [overrideBusy, setOverrideBusy] = useState(false);
+
+  const filteredRoster = useMemo(() => {
+    const q = manualRosterSearch.trim().toLowerCase();
+    if (!q) return roster;
+    return roster.filter(
+      (emp) =>
+        emp.id === manualEmployeeId ||
+        [emp.fullName, emp.employeeCode, emp.department, emp.roleTitle].some((v) =>
+          v.toLowerCase().includes(q),
+        ),
+    );
+  }, [roster, manualRosterSearch, manualEmployeeId]);
 
   const refreshLogs = useCallback(
     async (opts?: { date?: string; m?: string; wh?: string; st?: string; q?: string }) => {
@@ -129,6 +198,9 @@ export function AdminAttendanceView({ initial }: { initial: AttendanceDashboardD
         const data = (await res.json()) as AttendanceDashboardData;
         setSummary(data.summary);
         setRecords(data.records);
+        if (Array.isArray(data.roster)) {
+          setRoster(data.roster);
+        }
       } catch (err) {
         pushToast({ title: 'Load failed', description: (err as Error).message, tone: 'error' });
       } finally {
@@ -140,7 +212,7 @@ export function AdminAttendanceView({ initial }: { initial: AttendanceDashboardD
 
   const applyScannedOutcome = useCallback(
     (outcome: {
-      action: ScanOutcomeBanner['action'];
+      action: 'CHECK_IN' | 'CHECK_OUT';
       duplicateIgnored: boolean;
       message: string;
       record: AttendanceRecordDto;
@@ -172,54 +244,67 @@ export function AdminAttendanceView({ initial }: { initial: AttendanceDashboardD
     [month, workDate],
   );
 
-  const submitQrScan = useCallback(
-    async (token: string) => {
-      const now = Date.now();
-      const lastSeen = cooldownMapRef.current.get(token) ?? 0;
-      if (now - lastSeen < SCAN_COOLDOWN_MS || scanBusyRef.current) {
-        return;
+  const handleCancelConfirmation = useCallback(() => {
+    if (confirmBusy) return;
+    if (pendingQrToken) {
+      cooldownMapRef.current.set(pendingQrToken, Date.now());
+    }
+    setPendingPreview(null);
+    setPendingQrToken(null);
+    setConfirmNotes('');
+    setConfirmError('');
+    previewPauseRef.current = false;
+  }, [confirmBusy, pendingQrToken]);
+
+  useEffect(() => {
+    previewPauseRef.current = Boolean(pendingPreview || confirmBusy);
+  }, [pendingPreview, confirmBusy]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (pendingPreview && !confirmBusy) handleCancelConfirmation();
+        else if (overrideTarget && !overrideBusy) setOverrideTarget(null);
       }
-      cooldownMapRef.current.set(token, now);
-      scanBusyRef.current = true;
-      try {
-        const outcome = (await post('admin/attendance/scan', {
-          qrToken: token,
-          method: 'CAMERA_QR',
-        })) as {
-          action: ScanOutcomeBanner['action'];
-          duplicateIgnored: boolean;
-          message: string;
-          record: AttendanceRecordDto;
-        };
-        playScanFeedbackTone(!outcome.duplicateIgnored);
-        applyScannedOutcome(outcome);
-        pushToast({
-          title: outcome.action.replaceAll('_', ' '),
-          description: outcome.message,
-          tone: outcome.duplicateIgnored ? 'default' : 'success',
-        });
-        if (month || workDate !== outcome.record.workDate) {
-          setMonth('');
-          setWorkDate(outcome.record.workDate);
-          void refreshLogs({ date: outcome.record.workDate, m: '' });
-        } else {
-          void refreshLogs();
-        }
-      } catch (err) {
-        playScanFeedbackTone(false);
-        const msg = (err as Error).message || 'QR verification failed.';
-        setLastBanner({
-          action: 'ERROR',
-          message: msg,
-          at: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-        });
-        pushToast({ title: 'Scan rejected', description: msg, tone: 'error' });
-      } finally {
-        scanBusyRef.current = false;
-      }
-    },
-    [applyScannedOutcome, month, refreshLogs, workDate],
-  );
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [pendingPreview, confirmBusy, handleCancelConfirmation, overrideTarget, overrideBusy]);
+
+  const submitQrScan = useCallback(async (token: string) => {
+    const now = Date.now();
+    const lastSeen = cooldownMapRef.current.get(token) ?? 0;
+    if (now - lastSeen < SCAN_COOLDOWN_MS || scanBusyRef.current || previewPauseRef.current) {
+      return;
+    }
+    cooldownMapRef.current.set(token, now);
+    scanBusyRef.current = true;
+    previewPauseRef.current = true;
+    try {
+      const preview = (await post('admin/attendance/preview', {
+        qrToken: token,
+        method: 'CAMERA_QR',
+        requestedAction: 'AUTO',
+      })) as AttendancePreviewDto;
+      playScanFeedbackTone(preview.canConfirm);
+      setPendingQrToken(token);
+      setConfirmNotes('');
+      setConfirmError('');
+      setPendingPreview(preview);
+    } catch (err) {
+      previewPauseRef.current = false;
+      playScanFeedbackTone(false);
+      const msg = (err as Error).message || 'QR verification failed.';
+      setLastBanner({
+        action: 'ERROR',
+        message: msg,
+        at: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+      });
+      pushToast({ title: 'Scan rejected', description: msg, tone: 'error' });
+    } finally {
+      scanBusyRef.current = false;
+    }
+  }, []);
 
   const stopCamera = useCallback((userPaused = false) => {
     if (userPaused) manualPauseRef.current = true;
@@ -321,8 +406,9 @@ export function AdminAttendanceView({ initial }: { initial: AttendanceDashboardD
   }, [startCamera, stopCamera]);
 
   // Hybrid zero-lag frame decoding loop: Native BarcodeDetector -> full-frame + center-crop jsQR fallback
+  // Automatically pauses whenever the 2-step Admin Confirmation Modal is open.
   useEffect(() => {
-    if (!cameraActive) return;
+    if (!cameraActive || pendingPreview || confirmBusy) return;
     let cancelled = false;
     let timerId: number | null = null;
     let passIndex = 0;
@@ -379,9 +465,16 @@ export function AdminAttendanceView({ initial }: { initial: AttendanceDashboardD
     }
 
     async function tick() {
-      if (cancelled) return;
+      if (cancelled || previewPauseRef.current) return;
       const video = videoRef.current;
-      if (video && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0 && !scanBusyRef.current) {
+      if (
+        video &&
+        video.readyState >= 2 &&
+        video.videoWidth > 0 &&
+        video.videoHeight > 0 &&
+        !scanBusyRef.current &&
+        !previewPauseRef.current
+      ) {
         try {
           let raw: string | null = null;
           if (detector) {
@@ -400,7 +493,7 @@ export function AdminAttendanceView({ initial }: { initial: AttendanceDashboardD
           // Ignore transient frame decode errors
         }
       }
-      if (!cancelled) {
+      if (!cancelled && !previewPauseRef.current) {
         timerId = window.setTimeout(() => void tick(), 110);
       }
     }
@@ -410,32 +503,150 @@ export function AdminAttendanceView({ initial }: { initial: AttendanceDashboardD
       cancelled = true;
       if (timerId !== null) window.clearTimeout(timerId);
     };
-  }, [cameraActive, submitQrScan]);
+  }, [cameraActive, pendingPreview, confirmBusy, submitQrScan]);
 
-  async function handleManualSubmit(e: FormEvent) {
+  async function handleConfirmAttendance(e: FormEvent) {
     e.preventDefault();
-    const raw = manualCode.trim();
-    if (!raw || manualBusy) return;
-    setManualBusy(true);
+    if (!pendingPreview || confirmBusy || !pendingPreview.canConfirm) return;
+    setConfirmBusy(true);
+    setConfirmError('');
     try {
-      const payload = raw.startsWith('ZEM1.')
-        ? { qrToken: raw, method: 'MANUAL', notes: manualNotes.trim() || undefined }
-        : { employeeCode: raw.toUpperCase(), method: 'MANUAL', notes: manualNotes.trim() || undefined };
-      const outcome = (await post('admin/attendance/scan', payload)) as {
-        action: ScanOutcomeBanner['action'];
+      const payload =
+        pendingPreview.method === 'CAMERA_QR' && pendingQrToken
+          ? {
+              qrToken: pendingQrToken,
+              method: 'CAMERA_QR',
+              requestedAction: pendingPreview.requestedAction,
+              confirmed: true,
+              notes: confirmNotes.trim() || undefined,
+            }
+          : pendingQrToken && pendingQrToken.startsWith('ZEM1.')
+            ? {
+                qrToken: pendingQrToken,
+                method: 'MANUAL',
+                requestedAction: pendingPreview.requestedAction,
+                confirmed: true,
+                notes: confirmNotes.trim() || undefined,
+              }
+            : {
+                employeeId: pendingPreview.employee.id,
+                employeeCode: pendingPreview.employee.employeeCode,
+                method: 'MANUAL',
+                requestedAction: pendingPreview.requestedAction,
+                confirmed: true,
+                notes: confirmNotes.trim() || undefined,
+              };
+
+      const outcome = (await post('admin/attendance/commit', payload)) as {
+        action: 'CHECK_IN' | 'CHECK_OUT';
         duplicateIgnored: boolean;
         message: string;
         record: AttendanceRecordDto;
       };
-      setManualCode('');
-      setManualNotes('');
+
+      if (pendingQrToken) {
+        cooldownMapRef.current.set(pendingQrToken, Date.now());
+      }
+      const wasManual = pendingPreview.method === 'MANUAL';
+      setPendingPreview(null);
+      setPendingQrToken(null);
+      setConfirmNotes('');
+      setConfirmError('');
+      previewPauseRef.current = false;
+
+      if (wasManual) {
+        setManualEmployeeId('');
+        setManualCode('');
+        setManualNotes('');
+        setManualRosterSearch('');
+        setManualAction('AUTO');
+        setManualError('');
+      }
+
+      playScanFeedbackTone(true);
       applyScannedOutcome(outcome);
-      pushToast({ title: outcome.action.replaceAll('_', ' '), description: outcome.message, tone: 'success' });
-      void refreshLogs();
+      pushToast({
+        title: outcome.action.replaceAll('_', ' '),
+        description: outcome.message,
+        tone: 'success',
+      });
+
+      if (month || workDate !== outcome.record.workDate) {
+        setMonth('');
+        setWorkDate(outcome.record.workDate);
+        await refreshLogs({ date: outcome.record.workDate, m: '' });
+      } else {
+        await refreshLogs();
+      }
     } catch (err) {
+      playScanFeedbackTone(false);
       const msg = (err as Error).message || 'Could not record attendance.';
-      setLastBanner({ action: 'ERROR', message: msg, at: new Date().toLocaleTimeString('en-IN') });
-      pushToast({ title: 'Attendance failed', description: msg, tone: 'error' });
+      setConfirmError(msg);
+      setLastBanner({
+        action: 'ERROR',
+        message: msg,
+        at: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+      });
+      pushToast({ title: 'Confirmation failed', description: msg, tone: 'error' });
+    } finally {
+      setConfirmBusy(false);
+    }
+  }
+
+  async function handleManualSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (manualBusy) return;
+    const raw = manualCode.trim();
+    if (!manualEmployeeId && !raw) {
+      const msg = 'Select an employee from the dropdown or enter an Employee Code (e.g. ZYN-EMP-001).';
+      setManualError(msg);
+      pushToast({ title: 'Employee required', description: msg, tone: 'error' });
+      return;
+    }
+
+    setManualBusy(true);
+    setManualError('');
+    try {
+      const selectedEmp = manualEmployeeId ? roster.find((item) => item.id === manualEmployeeId) : undefined;
+      const useSelectedId =
+        Boolean(selectedEmp) && (!raw || selectedEmp!.employeeCode.toUpperCase() === raw.toUpperCase());
+
+      const payload = raw.startsWith('ZEM1.')
+        ? {
+            qrToken: raw,
+            method: 'MANUAL' as const,
+            requestedAction: manualAction,
+            notes: manualNotes.trim() || undefined,
+          }
+        : useSelectedId && selectedEmp
+          ? {
+              employeeId: selectedEmp.id,
+              employeeCode: selectedEmp.employeeCode,
+              method: 'MANUAL' as const,
+              requestedAction: manualAction,
+              notes: manualNotes.trim() || undefined,
+            }
+          : {
+              employeeCode: raw,
+              method: 'MANUAL' as const,
+              requestedAction: manualAction,
+              notes: manualNotes.trim() || undefined,
+            };
+
+      const preview = (await post('admin/attendance/preview', payload)) as AttendancePreviewDto;
+      setPendingQrToken(raw.startsWith('ZEM1.') ? raw : null);
+      setConfirmNotes(manualNotes.trim());
+      setConfirmError('');
+      setPendingPreview(preview);
+    } catch (err) {
+      const msg = (err as Error).message || 'Could not look up employee for manual attendance.';
+      setManualError(msg);
+      setLastBanner({
+        action: 'ERROR',
+        message: msg,
+        at: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+      });
+      pushToast({ title: 'Manual lookup failed', description: msg, tone: 'error' });
     } finally {
       setManualBusy(false);
     }
@@ -564,7 +775,9 @@ export function AdminAttendanceView({ initial }: { initial: AttendanceDashboardD
             </div>
             {cameraActive && !scanFlash && (
               <div className="att-stage-pill" aria-hidden="true">
-                AUTO CHECK-IN · HOLD ID ANYWHERE IN FRAME
+                {pendingPreview
+                  ? 'PAUSED FOR ADMIN CONFIRMATION'
+                  : 'HOLD QR ID CARD · PREVIEW & CONFIRM'}
               </div>
             )}
             {scanFlash && (
@@ -580,24 +793,81 @@ export function AdminAttendanceView({ initial }: { initial: AttendanceDashboardD
             )}
           </div>
           <small className="muted">
-            Full-frame auto-detection checks employees in/out directly as soon as their QR ID card enters the view (4s duplicate cooldown).
+            Full-frame QR detection pauses automatically for explicit admin confirmation before saving Check-In or Check-Out to the daily attendance log.
           </small>
         </section>
 
         <section className="panel form" style={{ alignContent: 'start' }}>
           <div>
-            <small className="card-meta-inline">Fallback &amp; Instant Status</small>
-            <h3>Manual Employee Code</h3>
+            <small className="card-meta-inline">Searchable Roster &amp; Code Entry</small>
+            <h3>Manual Attendance Entry</h3>
           </div>
-          <form onSubmit={handleManualSubmit} style={{ display: 'grid', gap: 12 }}>
+          <form onSubmit={handleManualSubmit} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 12 }}>
             <label>
-              Employee Code
+              Quick Search Staff
+              <input
+                type="search"
+                value={manualRosterSearch}
+                onChange={(e) => setManualRosterSearch(e.target.value)}
+                placeholder="Search name, ZYN-EMP code, or department…"
+              />
+            </label>
+            <label>
+              Select Active Employee
+              <select
+                aria-label="Select employee"
+                value={manualEmployeeId}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setManualEmployeeId(id);
+                  setManualError('');
+                  const match = roster.find((item) => item.id === id);
+                  if (match) {
+                    setManualCode(match.employeeCode);
+                  }
+                }}
+              >
+                <option value="">-- Choose employee --</option>
+                {filteredRoster.map((emp) => (
+                  <option key={emp.id} value={emp.id}>
+                    {emp.fullName} — {emp.employeeCode} — {emp.department} — {formatRosterStatusLabel(emp.todayStatus)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Employee Code (or Scanned Token)
               <input
                 value={manualCode}
-                onChange={(e) => setManualCode(e.target.value.toUpperCase())}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setManualCode(next);
+                  setManualError('');
+                  const normalized = next.trim().toUpperCase();
+                  const found = normalized
+                    ? roster.find((item) => item.employeeCode.toUpperCase() === normalized)
+                    : undefined;
+                  setManualEmployeeId(found ? found.id : '');
+                }}
                 placeholder="ZYN-EMP-001"
-                required
               />
+            </label>
+            <label>
+              Action Mode
+              <select
+                aria-label="Manual action mode"
+                value={manualAction}
+                onChange={(e) => {
+                  setManualAction(e.target.value as AttendanceRequestedAction);
+                  setManualError('');
+                }}
+              >
+                {ATTENDANCE_REQUESTED_ACTIONS.map((act) => (
+                  <option key={act} value={act}>
+                    {formatRequestedActionLabel(act)}
+                  </option>
+                ))}
+              </select>
             </label>
             <label>
               Shift Note (Optional)
@@ -607,8 +877,16 @@ export function AdminAttendanceView({ initial }: { initial: AttendanceDashboardD
                 placeholder="Door 2 verification, early shift, etc."
               />
             </label>
+
+            {manualError && (
+              <div className="att-inline-error" role="alert">
+                <AlertTriangle size={14} aria-hidden="true" />
+                <span>{manualError}</span>
+              </div>
+            )}
+
             <button type="submit" className="button small" disabled={manualBusy}>
-              <Keyboard size={14} /> {manualBusy ? 'Recording…' : 'Mark Check-In / Check-Out'}
+              <Keyboard size={14} /> {manualBusy ? 'Verifying Employee…' : 'Review & Mark Attendance'}
             </button>
           </form>
 
@@ -843,6 +1121,143 @@ export function AdminAttendanceView({ initial }: { initial: AttendanceDashboardD
               </button>
               <button type="submit" className="button small" disabled={overrideBusy}>
                 {overrideBusy ? 'Saving…' : 'Save Override'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {pendingPreview && (
+        <div
+          className="emp-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm employee attendance"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) handleCancelConfirmation();
+          }}
+        >
+          <form className="emp-badge-modal panel att-confirm-modal" onSubmit={handleConfirmAttendance}>
+            <div className="emp-badge-modal-head">
+              <div>
+                <small className="card-meta-inline tabular-nums">
+                  {pendingPreview.method === 'CAMERA_QR' ? 'Camera QR Scan Verified' : 'Manual Entry Review'} ·{' '}
+                  {pendingPreview.workDate}
+                </small>
+                <h3>Confirm Employee Attendance</h3>
+              </div>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="Cancel attendance confirmation"
+                onClick={handleCancelConfirmation}
+                disabled={confirmBusy}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="att-confirm-emp">
+              {pendingPreview.employee.photoUrl &&
+              isSafeNavigationHref(pendingPreview.employee.photoUrl, { allowHttp: false, allowMailTel: false }) ? (
+                <img
+                  src={pendingPreview.employee.photoUrl}
+                  alt={pendingPreview.employee.fullName}
+                  className="emp-badge-photo"
+                />
+              ) : (
+                <div className="emp-badge-photo emp-badge-initials" aria-hidden="true">
+                  {employeeInitials(pendingPreview.employee.fullName)}
+                </div>
+              )}
+              <div className="att-confirm-meta">
+                <span className="emp-badge-code tabular-nums">{pendingPreview.employee.employeeCode}</span>
+                <h4>{pendingPreview.employee.fullName}</h4>
+                <p>
+                  {pendingPreview.employee.roleTitle} · {pendingPreview.employee.department}
+                </p>
+                <small className="muted tabular-nums">
+                  Shift {pendingPreview.employee.shiftStart}–{pendingPreview.employee.shiftEnd} IST · Time:{' '}
+                  {pendingPreview.istTimeDisplay}
+                </small>
+              </div>
+            </div>
+
+            <div className="att-confirm-summary">
+              <div className="att-confirm-row">
+                <span className="muted">Today&apos;s Status</span>
+                <strong className="tabular-nums">
+                  {formatRosterStatusLabel(pendingPreview.todayStatus)}
+                  {pendingPreview.todayCheckInAt
+                    ? ` (In ${formatIstTimeDisplay(pendingPreview.todayCheckInAt)})`
+                    : ''}
+                  {pendingPreview.todayCheckOutAt
+                    ? ` · Out ${formatIstTimeDisplay(pendingPreview.todayCheckOutAt)}`
+                    : ''}
+                </strong>
+              </div>
+              <div className="att-confirm-row">
+                <span className="muted">Recorded Action</span>
+                <span
+                  className={
+                    'status ' +
+                    (pendingPreview.proposedAction === 'ALREADY_COMPLETED'
+                      ? 'muted'
+                      : pendingPreview.proposedStatus === 'LATE'
+                        ? 'muted'
+                        : 'positive')
+                  }
+                >
+                  {pendingPreview.proposedAction === 'CHECK_IN'
+                    ? `CHECK-IN (${pendingPreview.proposedStatus})`
+                    : pendingPreview.proposedAction === 'CHECK_OUT'
+                      ? 'CHECK-OUT (END SHIFT)'
+                      : 'ALREADY COMPLETED'}
+                </span>
+              </div>
+            </div>
+
+            {pendingPreview.warningMessage && (
+              <div className="att-inline-error" role="alert">
+                <AlertTriangle size={15} aria-hidden="true" />
+                <span>{pendingPreview.warningMessage}</span>
+              </div>
+            )}
+
+            {pendingPreview.canConfirm && (
+              <label>
+                Shift / Gate Notes (Optional)
+                <input
+                  value={confirmNotes}
+                  onChange={(e) => setConfirmNotes(e.target.value)}
+                  placeholder="Door 2 verification, early arrival, etc."
+                />
+              </label>
+            )}
+
+            {confirmError && (
+              <div className="att-inline-error" role="alert">
+                <AlertTriangle size={15} aria-hidden="true" />
+                <span>{confirmError}</span>
+              </div>
+            )}
+
+            <div className="actions" style={{ justifyContent: 'flex-end', marginTop: 4 }}>
+              <button
+                type="button"
+                className="button secondary small"
+                onClick={handleCancelConfirmation}
+                disabled={confirmBusy}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="button small"
+                disabled={confirmBusy || !pendingPreview.canConfirm}
+              >
+                <ShieldCheck size={14} />{' '}
+                {confirmBusy ? 'Saving…' : 'Confirm & Mark Attendance'}
               </button>
             </div>
           </form>
