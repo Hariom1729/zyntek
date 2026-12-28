@@ -12,7 +12,7 @@ import {
   type ReconciliationPillar,
   type ReconciliationPlatformSupport,
 } from './marketplace-catalog';
-import {OPERATIONS_SLIDES} from './hero-media';
+import {HERO_BANNER_SLIDES,OPERATIONS_SLIDES,type HomepageSlide} from './hero-media';
 import {WALKTHROUGH_STAGE_MEDIA} from './media-manifest';
 import {
   BRAND_CASE_STUDIES,
@@ -174,8 +174,11 @@ export const operationsSlideItemSchema=z.object({
   eyebrow:z.string().trim().max(80).optional(),
   title:z.string().trim().max(140).optional(),
   subtitle:z.string().trim().max(320).optional(),
+  highlights:z.array(z.string().trim().min(1).max(100)).max(3).optional(),
   ctaLabel:z.string().trim().max(80).optional(),
   ctaHref:safeHref.optional(),
+  secondaryCtaLabel:z.string().trim().max(80).optional(),
+  secondaryCtaHref:safeHref.optional(),
   mediaKey:z.string().trim().max(80).optional(),
   objectPosition:z.string().trim().max(40).optional(),
 });
@@ -197,6 +200,7 @@ export const walkthroughStepItemSchema=z.object({
 });
 
 export const homeMediaWalkthroughSchema=z.object({
+  heroSlides:z.array(operationsSlideItemSchema).min(1).max(8).optional(),
   operationsSlides:z.array(operationsSlideItemSchema).min(1).max(16),
   walkthroughSteps:z.array(walkthroughStepItemSchema).min(1).max(8),
 });
@@ -407,18 +411,24 @@ export const DEFAULT_MARKETPLACE_CATALOG:MarketplaceCatalogConfig={
   reconciliationPlatforms:RECONCILIATION_PLATFORMS.map((p:ReconciliationPlatformSupport)=>({...p})),
 };
 
+const toCmsSlideItem=(slide:HomepageSlide)=>({
+  id:slide.id,
+  src:slide.src,
+  alt:slide.alt,
+  ...(slide.eyebrow?{eyebrow:slide.eyebrow}:{}),
+  ...(slide.title?{title:slide.title}:{}),
+  ...(slide.subtitle?{subtitle:slide.subtitle}:{}),
+  ...(slide.highlights?.length?{highlights:[...slide.highlights]}:{}),
+  ...(slide.cta?.label?{ctaLabel:slide.cta.label}:{}),
+  ...(slide.cta?.href?{ctaHref:slide.cta.href}:{}),
+  ...(slide.secondaryCta?.label?{secondaryCtaLabel:slide.secondaryCta.label}:{}),
+  ...(slide.secondaryCta?.href?{secondaryCtaHref:slide.secondaryCta.href}:{}),
+  ...(slide.objectPosition?{objectPosition:slide.objectPosition}:{}),
+});
+
 export const DEFAULT_HOME_MEDIA_WALKTHROUGH:HomeMediaWalkthroughConfig={
-  operationsSlides:OPERATIONS_SLIDES.map(slide=>({
-    id:slide.id,
-    src:slide.src,
-    alt:slide.alt,
-    ...(slide.eyebrow?{eyebrow:slide.eyebrow}:{}),
-    ...(slide.title?{title:slide.title}:{}),
-    ...(slide.subtitle?{subtitle:slide.subtitle}:{}),
-    ...(slide.cta?.label?{ctaLabel:slide.cta.label}:{}),
-    ...(slide.cta?.href?{ctaHref:slide.cta.href}:{}),
-    ...(slide.objectPosition?{objectPosition:slide.objectPosition}:{}),
-  })),
+  heroSlides:HERO_BANNER_SLIDES.map(toCmsSlideItem),
+  operationsSlides:OPERATIONS_SLIDES.map(toCmsSlideItem),
   walkthroughSteps:[
     {
       id:'intake',
@@ -692,9 +702,9 @@ export const CMS_MODULE_META:readonly CmsModuleMetaItem[]=[
   },
   {
     key:'home_media_walkthrough',
-    label:'Operations Slideshow & Walkthrough',
-    shortLabel:'Slides & Stages',
-    description:'Manage the 8 "Inside ZYNTEK" slideshow frames and 5 sticky Fulfillment Walkthrough stages with Media Library pickers.',
+    label:'Hero Banner, Slideshow & Walkthrough',
+    shortLabel:'Hero & Slides',
+    description:'Manage the 5 top Hero Banner slides, 8 "Inside ZYNTEK" frames, and 5 sticky Fulfillment Walkthrough stages with Media Library pickers.',
     liveHref:'/',
     liveLabel:'View Homepage Showcase',
     hasImages:true,
@@ -788,6 +798,7 @@ export function mergeCmsModule<K extends CmsModuleKey>(key:K,raw:unknown):CmsMod
   } else if(key==='home_media_walkthrough') {
     const def=fallback as HomeMediaWalkthroughConfig;
     candidate={
+      heroSlides:Array.isArray(obj.heroSlides)&&obj.heroSlides.length?obj.heroSlides:def.heroSlides,
       operationsSlides:Array.isArray(obj.operationsSlides)&&obj.operationsSlides.length?obj.operationsSlides:def.operationsSlides,
       walkthroughSteps:Array.isArray(obj.walkthroughSteps)&&obj.walkthroughSteps.length?obj.walkthroughSteps:def.walkthroughSteps,
     };

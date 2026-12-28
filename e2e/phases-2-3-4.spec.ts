@@ -343,4 +343,80 @@ test.describe('Phases 1–4 Complete Storefront, Free Audit, Mega-Footer & Light
 
     tracker.assertNoErrors('storefront removals, /products compare tray, and desktop CTA alignment');
   });
+
+  test('homepage full-width animated hero renders whole-image overlay copy, platform logos, no number/pause clutter, 3D switch, and animated slides',async({page})=>{
+    const tracker=attachStrictErrorListeners(page);
+    await page.addInitScript(()=>{try{localStorage.setItem('zyntekPopupSubmitted','1');}catch{}});
+    await gotoReady(page,'/');
+
+    const hero=page.locator('section.cinematic-hero .hero-visual');
+    await expect(hero).toBeVisible();
+
+    // True full-width edge-to-edge hero image across viewport
+    const layoutWidth=await page.evaluate(()=>document.documentElement.clientWidth);
+    const heroBox=await hero.boundingBox();
+    expect(heroBox).toBeTruthy();
+    expect(Math.abs((heroBox?.width??0)-layoutWidth)).toBeLessThanOrEqual(2);
+
+    // Strictly one H1 on / inside the hero overlay
+    await expect(page.locator('h1')).toHaveCount(1);
+    const h1=hero.locator('h1.hero-overlay-title');
+    await expect(h1).toBeVisible();
+    const slide1Title=await h1.textContent();
+    expect((slide1Title??'').trim().length).toBeGreaterThan(10);
+
+    // Zero slide counter number & zero Pause/Play button inside hero
+    await expect(hero.locator('.hero-overlay-counter')).toHaveCount(0);
+    await expect(hero.getByRole('button',{name:/Pause slideshow|Play slideshow/i})).toHaveCount(0);
+
+    // Dual CTAs, Whole-image capability pillars, and Dynamic Animated Ecommerce Platform Marquee Strip present cleanly inside hero
+    await expect(hero.locator('.hero-overlay-actions a.button').first()).toBeVisible();
+    const pillarCards=hero.locator('.hero-overlay-pillar-card');
+    await expect(pillarCards).toHaveCount(3);
+    const slide1FirstPillar=await pillarCards.first().textContent();
+    await expect(hero.locator('.hero-platform-strip')).toBeVisible();
+    const stripLabel=hero.locator('.hero-platform-label');
+    const slide1StripLabel=await stripLabel.textContent();
+    expect(await hero.locator('.hero-platform-tile:not(.hero-platform-tile-clone)').count()).toBeGreaterThanOrEqual(7);
+
+    // Animated full-bleed background photo slide visible
+    const heroImg=hero.locator('.photo-slide:not([aria-hidden="true"]) img').first();
+    await expect(heroImg).toBeVisible();
+    const slide1Src=await heroImg.getAttribute('src');
+
+    // Advance via Next button -> updates visible H1, right-side highlight copy, bottom marquee strip mode, and animated slide photo src
+    await hero.getByRole('button',{name:'Next slide'}).click();
+    await expect.poll(()=>h1.textContent(),{timeout:4000}).not.toBe(slide1Title);
+    await expect.poll(()=>pillarCards.first().textContent(),{timeout:4000}).not.toBe(slide1FirstPillar);
+    await expect.poll(()=>stripLabel.textContent(),{timeout:4000}).not.toBe(slide1StripLabel);
+    const slide2Title=await h1.textContent();
+    await expect.poll(
+      ()=>hero.locator('.photo-slide:not([aria-hidden="true"]) img').first().getAttribute('src'),
+      {timeout:4000},
+    ).not.toBe(slide1Src);
+
+    // Jump directly to slide 4 via dot indicator & return with keyboard ArrowLeft
+    const dot4=hero.locator('.hero-overlay-dots > button').nth(3);
+    await dot4.click();
+    await expect(dot4).toHaveAttribute('aria-current','true');
+    await expect.poll(()=>h1.textContent(),{timeout:4000}).not.toBe(slide2Title);
+
+    await hero.locator('.homepage-slideshow-hero').focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(hero.locator('.hero-overlay-dots > button').nth(2)).toHaveAttribute('aria-current','true');
+
+    // Interactive 3D toggle (when WebGL is available in headless Chromium) mounts <canvas>, hides overlay, and restores Photo cleanly
+    const view3dBtn=hero.getByRole('button',{name:'Show 3D view'});
+    if(await view3dBtn.count()) {
+      await view3dBtn.click();
+      await expect(view3dBtn).toHaveAttribute('aria-pressed','true');
+      await expect(hero.locator('.warehouse-hero-layer canvas')).toBeVisible({timeout:8000});
+      await hero.getByRole('button',{name:'Show warehouse photo'}).click();
+      await expect(hero.getByRole('button',{name:'Show warehouse photo'})).toHaveAttribute('aria-pressed','true');
+      await expect(h1).toBeVisible();
+    }
+
+    await assertZeroHorizontalOverflow(page,'homepage animated hero overlay');
+    tracker.assertNoErrors('homepage animated hero overlay E2E');
+  });
 });

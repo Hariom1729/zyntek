@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {canInitializeWarehouseWebGL,canLoadWarehouseScene} from '@frontend/lib/warehouse-hero-policy';
-import {canAutoAdvance,SLIDE_INTERVAL_MS,wrapSlide} from '@frontend/lib/slideshow-policy';
-import {HERO_3D_SLIDES,HERO_SLIDES,OPERATIONS_SLIDES,homepageHeroSlides} from '@shared/hero-media';
+import {canAutoAdvance,HERO_SLIDE_INTERVAL_MS,SLIDE_INTERVAL_MS,wrapSlide} from '@frontend/lib/slideshow-policy';
+import {HERO_3D_SLIDES,HERO_BANNER_SLIDES,HERO_SLIDES,OPERATIONS_SLIDES,homepageHeroSlides} from '@shared/hero-media';
+import {isSafeInternalPath} from '@shared/url-safety';
+import {visuals} from '@shared/visuals';
 import existingCatalogue from '@shared/stock-photography.json';
 import {access,readFile} from 'node:fs/promises';
 
@@ -68,4 +70,30 @@ test('the hero 3D render catalogue provides unique, existing 3D warehouse visual
   assert.equal(new Set(HERO_3D_SLIDES.map(slide=>slide.src)).size,HERO_3D_SLIDES.length);
   assert.equal(new Set(HERO_3D_SLIDES.map(slide=>slide.id)).size,HERO_3D_SLIDES.length);
   for(const slide of HERO_3D_SLIDES)await access('public'+slide.src);
+});
+
+test('split hero banner defines 5 unique ZYNTEK slides with highlights, valid CTAs, and 1.8s autoplay',async()=>{
+  assert.equal(HERO_SLIDE_INTERVAL_MS,SLIDE_INTERVAL_MS);
+  assert.equal(HERO_BANNER_SLIDES.length,5);
+  assert.equal(new Set(HERO_BANNER_SLIDES.map(s=>s.id)).size,5);
+  assert.equal(new Set(HERO_BANNER_SLIDES.map(s=>s.src)).size,5);
+
+  const opsSrcs=new Set(OPERATIONS_SLIDES.map(s=>s.src));
+  const editorialSrcs=new Set(Object.values(visuals).map(v=>v.src));
+
+  for(const slide of HERO_BANNER_SLIDES) {
+    assert.ok(slide.eyebrow.trim().length>=4);
+    assert.ok(slide.title.trim().length>=10);
+    assert.ok(slide.subtitle.trim().length>=20);
+    assert.ok((slide.highlights?.length??0)>=2&&(slide.highlights?.length??0)<=3);
+    assert.ok(slide.cta?.label&&isSafeInternalPath(slide.cta.href),`Unsafe primary CTA href: ${slide.cta?.href}`);
+    assert.ok(
+      slide.secondaryCta?.label&&isSafeInternalPath(slide.secondaryCta.href),
+      `Unsafe secondary CTA href: ${slide.secondaryCta?.href}`,
+    );
+    assert.ok(!opsSrcs.has(slide.src),`Hero banner slide ${slide.id} must not collide with OPERATIONS_SLIDES`);
+    assert.ok(!editorialSrcs.has(slide.src),`Hero banner slide ${slide.id} must not collide with editorial visuals`);
+    assert.ok(!slide.title.includes('From Listing Onboarding'),'Hero banner copy must stay original to ZYNTEK');
+    await access('public'+slide.src);
+  }
 });

@@ -40,6 +40,12 @@ test('1. Zod schemas & partial-override fallback merging for all 8 CMS modules',
   }
 
   // Partial override merges cleanly without losing sibling defaults
+  const legacyHomeMedia=mergeCmsModule('home_media_walkthrough',{
+    operationsSlides:DEFAULT_CMS_MODULES.home_media_walkthrough.operationsSlides,
+    walkthroughSteps:DEFAULT_CMS_MODULES.home_media_walkthrough.walkthroughSteps,
+  });
+  assert.equal(legacyHomeMedia.heroSlides?.length,DEFAULT_CMS_MODULES.home_media_walkthrough.heroSlides?.length);
+
   const partialNav=mergeCmsModule('navigation_i18n',{
     i18nOverrides:{'nav.products':{en:'Commercial Supplies',hi:'व्यावसायिक सप्लाई'}},
   });

@@ -4,7 +4,7 @@ import {useEffect,useRef,useState,type ReactNode} from 'react';
 import Link from 'next/link';
 import {AnimatePresence,m,useIsPresent} from 'framer-motion';
 import {ArrowUpRight,ChevronLeft,ChevronRight,Pause,Play} from 'lucide-react';
-import {canAutoAdvance,SLIDE_INTERVAL_MS,wrapSlide} from '@frontend/lib/slideshow-policy';
+import {canAutoAdvance,HERO_SLIDE_INTERVAL_MS,SLIDE_INTERVAL_MS,wrapSlide} from '@frontend/lib/slideshow-policy';
 import type {HomepageSlide} from '@shared/hero-media';
 
 const position=(index:number)=>String(index+1).padStart(2,'0');
@@ -50,8 +50,8 @@ const SLIDE_EFFECTS=[
   },
 ] as const;
 
-function Slide({slide,index,count,reducedMotion,priority,covered,onError}:{
-  slide:HomepageSlide;index:number;count:number;hero?:boolean;reducedMotion:boolean;priority:boolean;covered:boolean;
+function Slide({slide,index,count,intervalMs,reducedMotion,priority,covered,onError}:{
+  slide:HomepageSlide;index:number;count:number;hero?:boolean;intervalMs:number;reducedMotion:boolean;priority:boolean;covered:boolean;
   onError:()=>void;
 }) {
   const present=useIsPresent();
@@ -89,7 +89,7 @@ function Slide({slide,index,count,reducedMotion,priority,covered,onError}:{
     <m.div className="photo-slide-image"
       initial={reducedMotion?false:{scale:fx.panFrom}} animate={{scale:fx.panTo}}
       transition={reducedMotion?{duration:0}:{
-        scale:{duration:SLIDE_INTERVAL_MS/1000,ease:'linear'},
+        scale:{duration:intervalMs/1000,ease:'linear'},
       }}>
       <picture>
         {mobileSrc&&<source media="(max-width: 680px)" srcSet={mobileSrc}/>}
@@ -102,10 +102,25 @@ function Slide({slide,index,count,reducedMotion,priority,covered,onError}:{
   </m.div>;
 }
 
-export function HomepageSlideshow({slides,variant='gallery',active=true,covered=false,children}:{
-  slides:readonly HomepageSlide[];variant?:'hero'|'gallery';active?:boolean;covered?:boolean;children?:ReactNode;
+export type HeroOverlayContext={
+  slide:HomepageSlide;
+  index:number;
+  count:number;
+  playing:boolean;
+  running:boolean;
+  motionReduced:boolean;
+  cycleMs:number;
+  move:(step:number)=>void;
+  select:(targetIndex:number)=>void;
+  togglePlaying:()=>void;
+};
+
+export function HomepageSlideshow({slides,variant='gallery',active=true,covered=false,renderHeroOverlay,children}:{
+  slides:readonly HomepageSlide[];variant?:'hero'|'gallery';active?:boolean;covered?:boolean;
+  renderHeroOverlay?:(ctx:HeroOverlayContext)=>ReactNode;children?:ReactNode;
 }) {
   const hero=variant==='hero';
+  const intervalMs=hero?HERO_SLIDE_INTERVAL_MS:SLIDE_INTERVAL_MS;
   const root=useRef<HTMLDivElement>(null);
   const touch=useRef<{x:number;y:number}|null>(null);
   const cache=useRef(new Map<string,Promise<boolean>>());
@@ -197,13 +212,19 @@ export function HomepageSlideshow({slides,variant='gallery',active=true,covered=
     if(!running)return;
     const timer=window.setTimeout(()=>setSelection(previous=>({
       index:wrapSlide(previous.index+1,count),revision:previous.revision+1,manual:false,
-    })),SLIDE_INTERVAL_MS);
+    })),intervalMs);
     return ()=>window.clearTimeout(timer);
-  },[running,selection.revision,count]);
+  },[running,selection.revision,count,intervalMs]);
 
   if(!slide)return null;
   function move(step:number) {
     setSelection(previous=>({index:wrapSlide(previous.index+step,count),revision:previous.revision+1,manual:true}));
+    setAnnouncement('');
+  }
+  function select(targetIndex:number) {
+    const safe=wrapSlide(targetIndex,count);
+    if(safe===current&&selection.index===current)return;
+    setSelection(previous=>({index:safe,revision:previous.revision+1,manual:true}));
     setAnnouncement('');
   }
   const hasControls=active&&count>1;
@@ -246,16 +267,28 @@ export function HomepageSlideshow({slides,variant='gallery',active=true,covered=
       }}>
       <div className="photo-slide-stack" data-covered={covered}>
         <AnimatePresence initial={false} mode="sync">
-          <Slide key={displayed.revision} slide={slide} index={current} count={count} hero={hero} reducedMotion={motionReduced}
-            priority={hero&&current===0} covered={covered} onError={()=>setPhotoFailed(true)}/>
+          <Slide key={displayed.revision} slide={slide} index={current} count={count} hero={hero} intervalMs={intervalMs}
+            reducedMotion={motionReduced} priority={hero&&current===0} covered={covered} onError={()=>setPhotoFailed(true)}/>
         </AnimatePresence>
       </div>
+      {hero&&renderHeroOverlay&&!covered&&renderHeroOverlay({
+        slide,
+        index:current,
+        count,
+        playing,
+        running,
+        motionReduced,
+        cycleMs:intervalMs,
+        move,
+        select,
+        togglePlaying:()=>setPlaying(value=>!value),
+      })}
       {children}
       {hasControls&&<div className="photo-hero-controls" role="group" aria-label="Slideshow controls">
         {previous}{next}
       </div>}
       {hasControls&&!covered&&<div className="photo-stage-progress-track" aria-hidden="true">
-        {running&&!motionReduced&&<span key={displayed.revision} className="photo-stage-progress-fill" style={{'--photo-cycle':`${SLIDE_INTERVAL_MS}ms`} as React.CSSProperties}/>}
+        {running&&!motionReduced&&<span key={displayed.revision} className="photo-stage-progress-fill" style={{'--photo-cycle':`${intervalMs}ms`} as React.CSSProperties}/>}
       </div>}
     </div>
     {!hero&&<div className="photo-gallery-footer">

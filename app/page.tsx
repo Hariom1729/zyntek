@@ -27,11 +27,15 @@ export default async function HomePage() {
   ]);
   if(seo?.redirect&&seo.redirect!=='/'&&/^\/(?!\/)[^\\\s]+$/.test(seo.redirect))permanentRedirect(seo.redirect);
 
+  const hydrateSlide=<T extends {mediaKey?:string;src:string;alt:string}>(slide:T)=>{
+    const resolved=slide.mediaKey?resolvedVisual(assets,slide.mediaKey):undefined;
+    return resolved?{...slide,src:resolved.src,alt:slide.alt||resolved.alt}:slide;
+  };
   const hydratedHomeMedia={
-    operationsSlides:cmsModules.home_media_walkthrough.operationsSlides.map(slide=>{
-      const resolved=slide.mediaKey?resolvedVisual(assets,slide.mediaKey):undefined;
-      return resolved?{...slide,src:resolved.src,alt:slide.alt||resolved.alt}:slide;
-    }),
+    ...(cmsModules.home_media_walkthrough.heroSlides?.length
+      ?{heroSlides:cmsModules.home_media_walkthrough.heroSlides.map(hydrateSlide)}
+      :{}),
+    operationsSlides:cmsModules.home_media_walkthrough.operationsSlides.map(hydrateSlide),
     walkthroughSteps:cmsModules.home_media_walkthrough.walkthroughSteps.map(step=>{
       const resolved=step.mediaKey?resolvedVisual(assets,step.mediaKey):undefined;
       return resolved?{...step,image:resolved.src,alt:step.alt||resolved.alt}:step;

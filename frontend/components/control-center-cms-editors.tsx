@@ -467,19 +467,88 @@ export function HomeMediaWalkthroughEditor({
   onChange:(next:HomeMediaWalkthroughConfig)=>void;
   disabled?:boolean;
 }) {
-  const [sub,setSub]=useState<'slides'|'walkthrough'>('slides');
+  const [sub,setSub]=useState<'hero'|'slides'|'walkthrough'>('hero');
+  const heroSlides=value.heroSlides??[];
   const dupCounts=useMemo(()=>{
     const map=new Map<string,number>();
+    for(const s of heroSlides){const k=s.src.trim().toLowerCase();map.set(k,(map.get(k)??0)+1);}
     for(const s of value.operationsSlides){const k=s.src.trim().toLowerCase();map.set(k,(map.get(k)??0)+1);}
     for(const w of value.walkthroughSteps){const k=w.image.trim().toLowerCase();map.set(k,(map.get(k)??0)+1);}
     return map;
-  },[value]);
+  },[heroSlides,value.operationsSlides,value.walkthroughSteps]);
 
   return <div className="cc-cms-editor">
     <div className="cc-cms-subtabs" role="tablist">
+      <button type="button" role="tab" aria-selected={sub==='hero'} className={'cc-pill-mono'+(sub==='hero'?' is-active':'')} onClick={()=>setSub('hero')}>Hero Banner ({heroSlides.length})</button>
       <button type="button" role="tab" aria-selected={sub==='slides'} className={'cc-pill-mono'+(sub==='slides'?' is-active':'')} onClick={()=>setSub('slides')}>Operations Slideshow ({value.operationsSlides.length})</button>
       <button type="button" role="tab" aria-selected={sub==='walkthrough'} className={'cc-pill-mono'+(sub==='walkthrough'?' is-active':'')} onClick={()=>setSub('walkthrough')}>Fulfillment Walkthrough ({value.walkthroughSteps.length} stages)</button>
     </div>
+
+    {sub==='hero'&&<div className="cc-cms-stack">
+      <div className="cc-cms-section-head">
+        <h4>Homepage Top Split Hero Slides</h4>
+        <button
+          type="button"
+          className="button secondary small"
+          disabled={disabled||heroSlides.length>=8}
+          onClick={()=>onChange({
+            ...value,
+            heroSlides:[...heroSlides,{
+              id:`hero-slide-${Date.now()}`,
+              src:media[0]?.src??'/photography/home-showcase/seller-dashboard.webp',
+              alt:'ZYNTEK ecommerce & warehouse operations hero visual',
+              eyebrow:'ZYNTEK Operations',
+              title:'Scale across marketplaces & warehousing.',
+              subtitle:'Manage listings, dark-store staging, reconciliation audits, and pallet bays in one hub.',
+              highlights:['Dedicated marketplace account pod','10-minute bay hold lock','GST-compliant invoicing'],
+              ctaLabel:'Book a Warehouse Slot',
+              ctaHref:'/warehouse-booking',
+              secondaryCtaLabel:'Talk to an Expert',
+              secondaryCtaHref:'/contact',
+            }],
+          })}
+        ><Plus size={14}/> Add Hero Slide</button>
+      </div>
+      {heroSlides.map((slide,idx)=><details key={slide.id+idx} className="cc-cms-accordion" open={idx===0}>
+        <summary><strong>{String(idx+1).padStart(2,'0')} · {slide.eyebrow||slide.title||slide.id}</strong><span className="muted">{slide.ctaLabel||'Hero slide'}</span></summary>
+        <div className="cc-cms-accordion-body">
+          <CmsMediaPicker
+            label="Hero Stage Photo"
+            src={slide.src}
+            alt={slide.alt}
+            mediaKey={slide.mediaKey}
+            media={media}
+            duplicateCounts={dupCounts}
+            disabled={disabled}
+            onChange={patch=>onChange({...value,heroSlides:heroSlides.map((s,i)=>i===idx?{...s,src:patch.src,alt:patch.alt,mediaKey:patch.mediaKey}:s)})}
+          />
+          <div className="cc-cms-two-col">
+            <label><span>Eyebrow</span><input disabled={disabled} value={slide.eyebrow??''} onChange={e=>onChange({...value,heroSlides:heroSlides.map((s,i)=>i===idx?{...s,eyebrow:e.target.value}:s)})}/></label>
+            <label><span>Headline</span><input disabled={disabled} value={slide.title??''} onChange={e=>onChange({...value,heroSlides:heroSlides.map((s,i)=>i===idx?{...s,title:e.target.value}:s)})}/></label>
+            <label><span>Primary CTA Label</span><input disabled={disabled} value={slide.ctaLabel??''} onChange={e=>onChange({...value,heroSlides:heroSlides.map((s,i)=>i===idx?{...s,ctaLabel:e.target.value||undefined}:s)})}/></label>
+            <label><span>Primary CTA URL</span><input disabled={disabled} value={slide.ctaHref??''} onChange={e=>onChange({...value,heroSlides:heroSlides.map((s,i)=>i===idx?{...s,ctaHref:e.target.value||undefined}:s)})}/></label>
+            <label><span>Secondary CTA Label</span><input disabled={disabled} value={slide.secondaryCtaLabel??''} onChange={e=>onChange({...value,heroSlides:heroSlides.map((s,i)=>i===idx?{...s,secondaryCtaLabel:e.target.value||undefined}:s)})}/></label>
+            <label><span>Secondary CTA URL</span><input disabled={disabled} value={slide.secondaryCtaHref??''} onChange={e=>onChange({...value,heroSlides:heroSlides.map((s,i)=>i===idx?{...s,secondaryCtaHref:e.target.value||undefined}:s)})}/></label>
+          </div>
+          <label><span>Subtitle</span><input disabled={disabled} value={slide.subtitle??''} onChange={e=>onChange({...value,heroSlides:heroSlides.map((s,i)=>i===idx?{...s,subtitle:e.target.value}:s)})}/></label>
+          <div className="cc-cms-three-col">
+            {[0,1,2].map(hiIdx=><label key={hiIdx}>
+              <span>Highlight {hiIdx+1}</span>
+              <input
+                disabled={disabled}
+                value={slide.highlights?.[hiIdx]??''}
+                onChange={e=>{
+                  const padded=[0,1,2].map(i=>i===hiIdx?e.target.value:(slide.highlights?.[i]??''));
+                  const compact=padded.filter(v=>v.length>0);
+                  onChange({...value,heroSlides:heroSlides.map((s,i)=>i===idx?{...s,highlights:compact}:s)});
+                }}
+              />
+            </label>)}
+          </div>
+          <div className="actions"><button type="button" className="button secondary small" disabled={disabled||heroSlides.length<=1} onClick={()=>onChange({...value,heroSlides:heroSlides.filter((_,i)=>i!==idx)})}><Trash2 size={14}/> Remove Slide</button></div>
+        </div>
+      </details>)}
+    </div>}
 
     {sub==='slides'&&<div className="cc-cms-stack">
       <div className="cc-cms-section-head">

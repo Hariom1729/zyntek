@@ -1,4 +1,4 @@
-import {HERO_3D_SLIDES,LEAD_SLIDES,OPERATIONS_SLIDES} from './hero-media';
+import {HERO_3D_SLIDES,HERO_BANNER_SLIDES,LEAD_SLIDES,OPERATIONS_SLIDES} from './hero-media';
 import {buildExtendedProductGallery,EXTENDED_CATALOG_PRODUCTS} from './product-catalog-seed';
 import {visuals} from './visuals';
 
@@ -381,6 +381,7 @@ export function normalizeMediaSrc(src:string):string {
 
 export function collectStaticRegistryEntries():Array<{slot:string;src:string}> {
   const entries:Array<{slot:string;src:string}>=[];
+  for(const slide of HERO_BANNER_SLIDES) entries.push({slot:`heroBanner:${slide.id}`,src:normalizeMediaSrc(slide.src)});
   for(const slide of HERO_3D_SLIDES) entries.push({slot:`hero3d:${slide.id}`,src:normalizeMediaSrc(slide.src)});
   for(const slide of LEAD_SLIDES) entries.push({slot:`heroLead:${slide.id}`,src:normalizeMediaSrc(slide.src)});
   for(const slide of OPERATIONS_SLIDES) entries.push({slot:`operations:${slide.id}`,src:normalizeMediaSrc(slide.src)});

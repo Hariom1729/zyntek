@@ -43,7 +43,7 @@ import type {CrossSellProduct} from './pallet-previewer';
 import {BillingCycleShowcase} from './billing-toggle';
 import {HomepageSlideshow} from './homepage-slideshow';
 import {ProductCardMediaLink} from './hover-secondary-image';
-import {HERO_3D_SLIDES,OPERATIONS_SLIDES,homepageHeroSlides} from '@shared/hero-media';
+import {HERO_3D_SLIDES,HERO_BANNER_SLIDES,OPERATIONS_SLIDES,type HomepageSlide} from '@shared/hero-media';
 import {ProductQuickViewHost,ProductQuickViewTrigger} from './quick-view-drawer';
 import {CompareToggleButton,CompareTrayHost} from './compare-tray';
 import {WhatsAppButton} from './whatsapp-button';
@@ -277,7 +277,55 @@ export function Home({
   const secondaryServices=services.filter(row=>row.featured).slice(0,12);
   const bookingVisual=media.warehouseBooking??media.fulfillment??visuals.fulfillment;
   const workflowVisual=media.fulfillment??visuals.fulfillment;
-  const heroOverride=media.hero??(site.hero&&site.hero!=='/warehouse.jpg'?{src:site.hero,alt:site.heroAlt}:undefined);
+  const defaultHeadline='Scale your marketplace business with smarter fulfillment.';
+  const defaultPrimaryCta='Book a Warehouse Slot';
+  const defaultSecondaryCta='Talk to an Expert';
+  const heroOverride=media.hero&&media.hero.src&&media.hero.src!=='/warehouse.jpg'&&media.hero.src!==visuals.hero.src?media.hero
+    :(site.hero&&site.hero!=='/warehouse.jpg'&&site.hero!==visuals.hero.src?{src:site.hero,alt:site.heroAlt}:undefined);
+  const usedPublicPhotos=[
+    ...serviceImages.flatMap(image=>[image.src,image.mobile]),bookingVisual.src,bookingVisual.mobile,workflowVisual.src,workflowVisual.mobile,
+    ...secondaryServices.flatMap(row=>[row.thumbnail?.src,row.thumbnail?.mobile]),
+    ...featured.flatMap(row=>[row.thumbnail?.src,row.thumbnail?.mobile,row.visuals?.[1]?.src,row.visuals?.[1]?.mobile]),
+    ...testimonials.flatMap(row=>[row.visual?.src??row.image,row.visual?.mobile]),
+  ];
+  const baseHeroSlides:readonly HomepageSlide[]=cmsModules?.home_media_walkthrough?.heroSlides?.length
+    ?cmsModules.home_media_walkthrough.heroSlides.map(slide=>{
+      const builtIn=HERO_BANNER_SLIDES.find(b=>b.id===slide.id);
+      return {
+        id:slide.id,
+        src:slide.src,
+        alt:slide.alt,
+        eyebrow:slide.eyebrow??'',
+        title:slide.title??'',
+        ...(builtIn?.titleAccent?{titleAccent:builtIn.titleAccent}:{}),
+        subtitle:slide.subtitle??'',
+        ...(slide.highlights?.length?{highlights:slide.highlights}:{}),
+        ...(slide.ctaLabel&&slide.ctaHref?{cta:{label:slide.ctaLabel,href:slide.ctaHref}}:{}),
+        ...(slide.secondaryCtaLabel&&slide.secondaryCtaHref?{secondaryCta:{label:slide.secondaryCtaLabel,href:slide.secondaryCtaHref}}:{}),
+        objectPosition:slide.objectPosition,
+      };
+    })
+    :HERO_BANNER_SLIDES;
+  const heroSlides:HomepageSlide[]=[
+    ...baseHeroSlides.map((slide,idx)=>{
+      if(idx!==0)return slide;
+      const next:HomepageSlide={...slide};
+      if(site.headline&&site.headline!==defaultHeadline)next.title=site.headline;
+      if(site.primaryCTA&&site.primaryCTA!==defaultPrimaryCta) {
+        next.cta={label:site.primaryCTA,href:site.primaryCTALink||slide.cta?.href||'/warehouse-booking'};
+      }
+      if(site.secondaryCTA&&site.secondaryCTA!==defaultSecondaryCta) {
+        next.secondaryCta={label:site.secondaryCTA,href:site.secondaryCTALink||slide.secondaryCta?.href||'/contact'};
+      }
+      if(heroOverride&&!usedPublicPhotos.includes(heroOverride.src)&&!baseHeroSlides.some(s=>s.src===heroOverride.src)) {
+        next.src=heroOverride.src;
+        next.alt=heroOverride.alt||slide.alt;
+        if(heroOverride.mobile)next.mobileSrc=heroOverride.mobile;
+      }
+      return next;
+    }),
+    ...HERO_3D_SLIDES,
+  ];
   const operationsSlides=cmsModules?.home_media_walkthrough?.operationsSlides?.length
     ?cmsModules.home_media_walkthrough.operationsSlides.map(slide=>({
       id:slide.id,
@@ -290,16 +338,8 @@ export function Home({
       ...(slide.ctaLabel&&slide.ctaHref?{cta:{label:slide.ctaLabel,href:slide.ctaHref}}:{}),
     }))
     :OPERATIONS_SLIDES;
-  const customSlides=Array.isArray(site.heroSlides)?site.heroSlides.filter((s:Row)=>s?.src).map((s:Row,idx:number)=>({id:'custom-'+idx,src:String(s.src),alt:String(s.alt||site.heroAlt||'ZYNTEK warehouse'),eyebrow:'',title:String(s.caption||s.alt||site.brand||'ZYNTEK warehouse'),subtitle:String(s.caption||''),caption:s.caption?String(s.caption):undefined})):[];
-  const opsIds=new Set(OPERATIONS_SLIDES.map(s=>s.id));
-  const heroSlides=[...customSlides,...HERO_3D_SLIDES,...homepageHeroSlides(heroOverride,[
-    ...serviceImages.flatMap(image=>[image.src,image.mobile]),bookingVisual.src,bookingVisual.mobile,workflowVisual.src,workflowVisual.mobile,
-    ...secondaryServices.flatMap(row=>[row.thumbnail?.src,row.thumbnail?.mobile]),
-    ...featured.flatMap(row=>[row.thumbnail?.src,row.thumbnail?.mobile,row.visuals?.[1]?.src,row.visuals?.[1]?.mobile]),
-    ...testimonials.flatMap(row=>[row.visual?.src??row.image,row.visual?.mobile]),
-  ]).filter(s=>!opsIds.has(s.id))];
   return <>
-    <AnimatedHero headline={site.headline} description={site.description} primary={site.primaryCTA} secondary={site.secondaryCTA} slides={heroSlides}/>
+    <AnimatedHero slides={heroSlides}/>
     {!!site.statistics?.length&&<section className="shell section"><SpotlightCardGroup className="steps">{site.statistics.slice(0,4).map((stat:Row)=><SpotlightCard key={stat.label} tilt={false}><strong className="stat">{/^\d+$/.test(stat.value)?<RollingNumber value={Number(stat.value)}/>:<RollingNumber value={String(stat.value)}/>}</strong><p>{stat.label}</p></SpotlightCard>)}</SpotlightCardGroup></section>}
     <section className="section service-editorial" id="services">
       <div className="shell">

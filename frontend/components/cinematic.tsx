@@ -47,11 +47,10 @@ export function ImageReveal({image,className='',sizes}:{image:Visual;className?:
     {image.caption&&<figcaption>{image.caption}</figcaption>}
   </figure>;
 }
-export function AnimatedHero({headline,slides}:{
-  headline:string;description?:string;primary?:string;secondary?:string;slides:readonly HomepageSlide[];
+export function AnimatedHero({slides}:{
+  headline?:string;description?:string;primary?:string;secondary?:string;slides:readonly HomepageSlide[];
 }) {
   return <section className="cinematic-hero">
-    <h1 className="sr-only">{headline}</h1>
     <ScrollScaleFrame variant="hero" className="hero-scroll-frame">
       <div className="hero-stage layer-stack">
         <WarehouseHero slides={slides}/>

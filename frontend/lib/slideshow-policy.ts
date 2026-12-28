@@ -1,4 +1,5 @@
 export const SLIDE_INTERVAL_MS=1800;
+export const HERO_SLIDE_INTERVAL_MS=SLIDE_INTERVAL_MS;
 
 export function wrapSlide(index:number,count:number) {
   return count>0?((index%count)+count)%count:0;
